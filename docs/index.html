@@ -1449,7 +1449,7 @@ body.easy8{background:#eff3f8;color:#12172e;color-scheme:light}
  const html=document.documentElement
  const body=document.body
  const message=document.getElementById('boot58')
- const expected=[[948752,"12166fd2dbd6826b5402b6109d61f930d94197613d971b90df0637c2ff7edb3a"],[26169,"23f64fea0bd6c8efaf0f484cbaf8dc3dda2e62550ba73ab703ddd52d7fe47b3f"],[6046349,"485f03ccb10b1c4a3a2c85b3e727bfc0a26c95dcbe42e208ac7c5e256235c3d7"],[410264,"465ea6a71f7bb5bcb2812b7cf6d1e23a4e24ac8a5450c0bd6924cfd51de88ff0"],[811484,"5eeafebd7f286976db7266fc2457cf3a38117c6e300e62d3e4d3487fa4217a5a"],[1172919,"466e97dcee05df7352c7edfd73d5ae6fdf6d52390f797941dc05f776f6260ed0"]]
+ const expected=[[948752,"12166fd2dbd6826b5402b6109d61f930d94197613d971b90df0637c2ff7edb3a"],[26169,"23f64fea0bd6c8efaf0f484cbaf8dc3dda2e62550ba73ab703ddd52d7fe47b3f"],[6046354,"bf19c7822b96dfdea7c64016444645e700a4645c67e99995da83a8923426b6db"],[410264,"465ea6a71f7bb5bcb2812b7cf6d1e23a4e24ac8a5450c0bd6924cfd51de88ff0"],[811484,"5eeafebd7f286976db7266fc2457cf3a38117c6e300e62d3e4d3487fa4217a5a"],[1176057,"901aa18a396a1670ecb1ac6ac80a6e1e9e030f8c51197b8654be823c312f2173"]]
  html.dataset.startup58='checking'
  let settle27
  Object.defineProperty(globalThis,'assetCheck27',{value:new Promise(ok=>settle27=ok),writable:false})
@@ -5682,7 +5682,7 @@ async function rates(){
  if(autoCurrency8(true)){draw();return msg(point17(S.date,official.fx8[S.date]))}
  dialog8('bank17')
 }
-document.addEventListener('input',e=>{let x=e.target,k=x.dataset.k;if(!k)return;let v=x.value;if(MoneyChoice29.open(x,k,v,true))return;if(/\.(code|origin|factory|pref)$/.test(k)||k==='date'){
+document.addEventListener('input',e=>{let x=e.target,k=x?.dataset?.k;if(!k)return;let v=x.value;if(MoneyChoice29.open(x,k,v,true))return;if(/\.(code|origin|factory|pref)$/.test(k)||k==='date'){
  S.goods.forEach((p,i)=>{if(k!=='date'&&!k.startsWith('goods.'+i+'.'))return
  if(k.endsWith('.origin'))p.maker17='';p.bridgeBasis18='';p.checked8='';let changes=k.endsWith('.factory')?{ad:pending,confirm5:''}:k.endsWith('.pref')?{proof:'',balance17:0,issue17:'',purpose17:'',evid17:''}:{license17:'',importQuota17:0,balance17:0,issue17:'',scope17:'',purpose17:'',evid17:'',ruDuty:'',category:excTypes[0],measure:skip5,confirm5:'',abv:0,ml5:0,pieces:0,power:0,retail:0,vm:taxModes[0],bear:makers[0],basis:'',kind:types[0],pref:normal,proof:'',ad:pending,factory:'',effective:''}
  if(k==='date'||/\.(origin|code)$/.test(k)){
@@ -10713,7 +10713,7 @@ if(was&&was!==S.date){for(let c in S.rates)S.rates[c].cb='';S.rateDate=''}
  }
  $('guide8').addEventListener('input',input8)
  $('guide8').addEventListener('change',change8)
- document.addEventListener('pointerdown',e=>{if(!e.target.closest('.search8'))closeSearch8()})
+ document.addEventListener('pointerdown',e=>{if(!e.target?.closest?.('.search8'))closeSearch8()})
  $('modal8').addEventListener('click',e=>{if(e.target===$('modal8')&&e.target.getBoundingClientRect){let a=e.target.getBoundingClientRect();if(e.clientX<a.left||e.clientY<a.top||e.clientX>a.right||e.clientY>a.bottom)e.target.close()}})
 }
 function jumpSide8(){
@@ -21205,7 +21205,7 @@ window.Lot43=(()=>{
 
     const aTag=(url,label,cls='')=>url&&Feed27.link(url.split('#')[0])?'<a class="'+ent(cls)+'"'+papers.route(view,url)+' target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+ent(label)+'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg>'+'</a>':'<span class="v271warn">Источник не проверен</span>'
     let view=null,timer=0,task=0
-    const clear=()=>{clearTimeout(timer);Atlas272.remove(view);Measure272.clear(view);papers.cancel();view=null;task++}
+    const clear=()=>{waiting272?.cancel();clearTimeout(timer);Atlas272.remove(view);Measure272.clear(view);papers.cancel();view=null;task++}
     const current=s=>!!s&&s===view&&s.at===Feed27.active()&&s.when===official.date&&!!id('body')&&dialog.open
     const inScope=s=>current(s)&&!Feed27.live.busy&&!Feed27.live.loading&&!Feed27.live.blocked&&(!s.lot||
      (s.lot===selected()&&!loading&&!ask&&!warning&&s.lot.q.date===s.when&&s.stamp===s.lot.a.stamp43&&still58()&&
@@ -21368,7 +21368,9 @@ window.Lot43=(()=>{
        ['notes','Все сноски'],['noteRate','Примечания к ЕТТ'],['noteCode','Примечания к ТН ВЭД'],['adjust','Ставка по примечанию'],
        ['fee','Фиксированный сбор'],['tech','Технологический сбор'],['defense','Защитные меры'],['monitor','Особые условия решений'],['nt','Нетарифные меры'],['high','Повышенная пошлина'],['vat','Условия по НДС'],['excise','Проверить акциз'],['vehicle','Транспорт и утильсбор'],['specific','Зависит от количества'],['known','Совпало с базовой колонкой ЕТТ'],['paperMissing','Проверить источник'],['unverified','Нет полной сверки ставки'],['manual','Ручная ставка']]
      const group=(title,rows)=>'<optgroup label="'+ent(title)+'">'+rows.map(([k,t])=>n.has(k)||s.filter===k||k==='mismatch'?opt(k,t):'').join('')+'</optgroup>'
-     return opt('',s.invoice?'Все позиции':'Все коды')+areas271.option(s)+(n.has('external')?group('Мои данные',[['external','Из списка'],['externalExact','Без отличий'],['review','К разбору'],['externalDiff','Отличаются'],['noValue','Нет значения'],['unfilled','Без сверки']]):'')+
+     // Total code count already appears in the heading and the result range.
+     const initial=s.invoice?opt('','Все позиции'):'<option value=""'+(!s.filter?' selected':'')+'>Все коды</option>'
+     return initial+areas271.option(s)+(n.has('external')?group('Мои данные',[['external','Из списка'],['externalExact','Без отличий'],['review','К разбору'],['externalDiff','Отличаются'],['noValue','Нет значения'],['unfilled','Без сверки']]):'')+
       group('Проверки',base)+(s.invoice||!n.has('fts')?'':group('Подбор кода',[['fts','Примеры ФТС'],['clash','Несколько кодов ФТС']]))+(n.has('season')?group('Сезон и цена',[['season','Все сезонные коды'],['seasonStop','Не подходит на дату'],['seasonOutside','Вне периода'],['seasonQuote','Проверить цену ЕЭК'],['seasonMatch','Условия даты выполнены']]):'')+group('Вид базовой ставки',Object.entries(rateTypes271).map(([k,t])=>['type:'+k,t]))
     }
     function districts(s){
@@ -21700,7 +21702,52 @@ window.Lot43=(()=>{
      dialog.scrollTop=0
      update(s,focus)
     }
+    // A button may be visible while the local snapshot or web manifest is still being verified.
+    // Retain one request to open a view. Never retain a calculation, rate or confirmation.
+    let waiting272=null
+    const waitingForData272=()=>Feed27.live.loading||Feed27.live.busy
+    function deferOpening272(k,b){
+     if(waiting272?.button===b)return
+     waiting272?.cancel()
+     const ctrl=new AbortController(),handle={capture:true,signal:ctrl.signal}
+     const keep=[...b.childNodes],old=b.getAttribute('aria-busy'),disabled=b.getAttribute('aria-disabled')
+     const status=document.createElement('span')
+     status.textContent='Проверяем базу…'
+     const snapshot={tab:location.href,own,stage,ask,started:performance.now(),code:b.dataset.code,row:b.dataset.n}
+     const cancel=()=>{
+      if(waiting272?.cancel!==cancel)return
+      waiting272=null;ctrl.abort();clearTimeout(deadline)
+      if(status.parentNode===b)b.replaceChildren(...keep)
+      for(const [key,v]of [['aria-busy',old],['aria-disabled',disabled]])if(v===null)b.removeAttribute(key);else b.setAttribute(key,v)
+     }
+     const expire=()=>{
+      cancel()
+      if(b.isConnected)flash('Проверка занимает больше времени. Посмотрите состояние базы в разделе «О данных» и откройте сверку ещё раз.',true)
+     }
+     const deadline=setTimeout(expire,30000)
+     const open=()=>{
+      if(waiting272?.cancel!==cancel||waitingForData272())return
+      if(performance.now()-snapshot.started>=30000)return expire()
+      const valid=b.isConnected&&b.getClientRects().length>0&&!b.disabled&&status.parentNode===b&&location.href===snapshot.tab&&
+       snapshot.own===own&&snapshot.stage===stage&&snapshot.ask===ask&&snapshot.code===b.dataset.code&&snapshot.row===b.dataset.n&&
+       !document.hidden&&b.dataset.w58===k&&(!dialog.open||dialog.contains(b))
+      cancel()
+      if(!valid)return
+      // Re-read the current data, including a possible withdrawal or a failed integrity check.
+      try{start(k,b)}catch(e){flash(e?.message||'Сверка недоступна. Проверьте состояние базы в разделе «О данных».',true)}
+     }
+     waiting272={button:b,cancel,open}
+     b.replaceChildren(status)
+     b.setAttribute('aria-busy','true');b.setAttribute('aria-disabled','true')
+     for(const event of ['pointerdown','focusin','click'])document.addEventListener(event,e=>{if(!b.contains(e.target))cancel()},handle)
+     for(const event of ['input','change'])document.addEventListener(event,cancel,handle)
+     document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Tab')cancel()},handle)
+     document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel()},handle)
+     for(const event of ['pagehide','popstate','hashchange'])window.addEventListener(event,cancel,handle)
+    }
+    Feed27.on(()=>{if(waiting272&&!waitingForData272())queueMicrotask(waiting272.open)})
     function start(k,b){
+     if(waitingForData272()&&!Feed27.live.blocked&&b?.isConnected)return deferOpening272(k,b)
      const legacy=Feed27.historic(),db=Display271.view(Feed27.currentDB()||(legacy?Feed27.initial():null))
      if(!db||!Feed27.witness()||!integrityGood58()||Feed27.live.busy||Feed27.live.loading||Feed27.live.blocked)
       throw Error('Нет проверенной редакции для сверки. Откройте «О данных» и проверьте состояние базы.')
