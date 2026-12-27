@@ -1,0 +1,206 @@
+"""GET only, public HTTPS with strict redirect validation. Zero API keys, cookies or forms."""
+from __future__ import annotations
+from .core import *
+import concurrent.futures as cf
+import dataclasses, threading, time, urllib.error, urllib.request, email.utils, random, io, http.client, ssl
+MAX=50_000_000
+UA='ImportPRO-OpenData/2.7 (public tariff synchronization; polite conditional GET)'
+def headersafe(v):
+    return isinstance(v,str)and len(v)<512 and not re.search(r'[\r\n\x00]',v)
+class Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        official(newurl)
+        require(urllib.parse.urlsplit(req.full_url).hostname==urllib.parse.urlsplit(newurl).hostname,'Редирект на другой узел')
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+@dataclasses.dataclass(frozen=True)
+class Fetch:
+    url:str
+    path:P
+    sha:str
+    receivedAt:str
+    checkedAt:str
+    status:int=200
+    changed:bool=True
+    size:int=0
+    def read(self):
+        require(checksum(self.path)==self.sha,'Кэш не совпадает с SHA-256')
+        return self.path.read_bytes()
+    def proof(self):
+        return {k:v for k,v in dataclasses.asdict(self).items()if k!='path'}
+class Download:
+    def __init__(self,cache,*,workers=3,delay=.65,retries=2,timeout=34,transport=None):
+        require(1<=workers<=6 and retries in range(4) and timeout>0,'Лимиты загрузчика')
+        self.dir=P(cache)
+        self.workers=workers;self.lock=threading.Lock()
+        self.delay=max(.35,delay)if not transport else delay
+        self.timeout=timeout;self.retries=retries
+        self.timing={};self.seen={};self.events=[]
+        self.transport=transport or self._open
+        self.custom=transport is not None
+        self.until=None
+    def one_run(self,seconds=1920,failures=4):
+        # Bound one scan, not its publication. No cached receipt is reused
+        # across attempts or calendar days, including after hourly retries.
+        require(self.until is None and not self.events and 0<seconds<=2040 and 1<=failures<=8,
+                'Повторное использование попытки')
+        self.until=time.monotonic()+seconds
+        self.max_fail=failures;self.misses={};self.gates={};self.stopped=set()
+        return self
+    def reserve(self,url,seconds=0):
+        if self.until is None:return
+        host=urllib.parse.urlsplit(url).netloc
+        if time.monotonic()+seconds>=self.until:
+            raise TimeoutError('Исчерпано время попытки. Публикация остановлена.')
+        with self.lock:
+            if host in self.stopped:raise ConnectionError('Источник не отвечает. Повтор при следующей попытке.')
+    def _open(self,url,headers,limit):
+        # TLS is verified using the system trust store. Never retry with certificate checks disabled.
+        request=urllib.request.Request(official(url),headers=headers,method='GET')
+        op=urllib.request.build_opener(Redirect())
+        try:
+            with op.open(request,timeout=self.timeout)as fp:
+                official(fp.geturl())
+                status=fp.getcode()
+                l=fp.headers.get('Content-Length')
+                if l is not None:require(l.isdigit()and 0<int(l)<=limit,'Неожиданный размер ответа')
+                data=bytearray()
+                while len(data)<=limit:
+                    self.reserve(url)
+                    chunk=fp.read1(min(limit+1-len(data),256*1024))
+                    if not chunk:break
+                    data.extend(chunk)
+                b=bytes(data)
+                require(len(b)<=limit and (l is None or int(l)==len(b)),'Превышение размера или обрыв ответа')
+                enc=(fp.headers.get('Content-Encoding')or'identity').lower()
+                if enc=='gzip':b=gzip.GzipFile(fileobj=io.BytesIO(b)).read(limit+1)
+                else:require(enc=='identity','Неподдерживаемое сжатие ответа')
+                return status,fp.headers,b
+        except urllib.error.HTTPError as ex:
+            ex.close()
+            return ex.code,ex.headers,b''
+        except urllib.error.URLError as ex:
+            if isinstance(ex.reason,ssl.SSLCertVerificationError) and not os.environ.get('IMPORT_PRO_NO_CURL'):
+                return self._system_tls(url,headers,limit)
+            raise
+    def _system_tls(self,url,headers,limit):
+        # curl uses e.g. SecureTransport on macOS, where Python/OpenSSL may lack an intermediate CA.
+        # No shell, no config file, no auth, no -k or following redirects. Validate the response as before.
+        import subprocess,shutil,email.parser
+        exe=shutil.which("curl")
+        require(exe,"Для системного TLS нужен curl")
+        with tempfile.TemporaryDirectory() as d:
+            body=P(d)/'data';head=P(d)/'headers'
+            args=[exe,'-q','--silent','--show-error','--proto','=https','--connect-timeout','12',
+                  '--max-time',str(self.timeout),'--max-filesize',str(limit),
+                  '--dump-header',str(head),'--output',str(body),'--write-out','%{http_code}']
+            for k,v in headers.items():
+                require(headersafe(v),'Ошибка условного заголовка')
+                args.extend(['--header',k+': '+v])
+            proc=subprocess.run([*args,'--url',official(url)],capture_output=True,timeout=self.timeout+4)
+            if proc.returncode:raise OSError('TLS curl · код '+str(proc.returncode))
+            st=int(proc.stdout);packet=head.read_bytes().strip().split(b'HTTP/')[-1].split(b'\n',1)
+            rsp=email.parser.BytesHeaderParser().parsebytes(packet[-1])
+            require(not body.exists()or body.stat().st_size<=limit,'Размер ответа')
+            return st,rsp,body.read_bytes()if body.exists()else b''
+    def _pause(self,url):
+        key=urllib.parse.urlsplit(url).netloc
+        with self.lock:
+            nowt=time.monotonic();due=max(self.timing.get(key,nowt),nowt)
+            self.timing[key]=due+self.delay
+        if due>nowt:time.sleep(due-nowt)
+    def get(self,url,*,limit=MAX):
+        official(url);require(type(limit)is int and 1<=limit<=MAX,'Предельный размер документа')
+        if self.until is None:return self._fetch(url,limit)
+        # Multiple sections may cite the same live card. Read once and use
+        # exactly those bytes in every calculation during the current attempt.
+        with self.lock:guard=self.gates.setdefault(url,threading.Lock())
+        with guard:
+            host=urllib.parse.urlsplit(url).netloc
+            if url in self.seen:
+                row=self.seen[url]
+                require(row.size<=limit and row.path.stat().st_size==row.size and checksum(row.path)==row.sha,
+                        'Изменился документ в пределах одной проверки')
+                with self.lock:self.events.append({**row.proof(),'attempts':0,'sameRun':True})
+                return row
+            self.reserve(url)
+            try:row=self._fetch(url,limit)
+            except Exception:
+                with self.lock:
+                    n=self.misses.get(host,0)+1
+                    self.misses[host]=n
+                    if n>=self.max_fail:self.stopped.add(host)
+                raise
+            with self.lock:
+                self.seen[url]=row
+                self.misses[host]=0
+            return row
+    def _fetch(self,url,limit):
+        meta=self.dir/'urls'/(sha(url.encode())+'.json')
+        prev=read(meta)if meta.exists()else {}
+        h={'User-Agent':UA,'Accept-Encoding':'identity','Accept':'*/*'}
+        cached=None
+        if prev.get('url')==url and re.fullmatch('[a-f0-9]{64}',prev.get('sha','')):
+            f=self.dir/'objects'/prev['sha']
+            if f.is_file()and f.stat().st_size<=limit and checksum(f)==prev['sha']:
+                cached=f
+                for field,head in (('etag','If-None-Match'),('modified','If-Modified-Since')):
+                    if prev.get(field)and headersafe(prev[field]):h[head]=prev[field]
+        reason=''
+        for attempt in range(self.retries+1):
+            self.reserve(url)
+            self._pause(url);self.reserve(url);retrieved=now()
+            try:
+                status,resp,b=self.transport(url,dict(h),limit)
+                if status==304:
+                    if cached is None or not(h.get('If-None-Match')or h.get('If-Modified-Since')):
+                        raise Refuse('304 без проверенного предыдущего файла')
+                    require(checksum(cached)==prev['sha'],'Искажение кэша 304')
+                    row=Fetch(url,cached,prev['sha'],prev['receivedAt'],now(),304,False,cached.stat().st_size)
+                elif status==200:
+                    require(isinstance(b,bytes)and 0<len(b)<=limit,'Пустой или слишком длинный документ')
+                    key=sha(b);f=self.dir/'objects'/key
+                    if f.exists():
+                        require(checksum(f)==key,'Кэш повреждён · повторная загрузка нужна в чистый каталог')
+                    else:put(f,b,immutable=True)
+                    changed=cached is None or prev['sha']!=key
+                    row=Fetch(url,f,key,retrieved if changed else prev['receivedAt'],now(),200,changed,len(b))
+                    prev={'url':url,'sha':key,'receivedAt':row.receivedAt,'etag':resp.get('ETag'),'modified':resp.get('Last-Modified')}
+                else:
+                    reason='HTTP '+str(status)
+                    if status not in (408,425,429,500,502,503,504):break
+                    if attempt<self.retries:
+                        retry=resp.get('Retry-After','')
+                        wait=int(retry)if str(retry).isdigit() else 2**attempt
+                        if wait>75:break # let the hourly job handle a long Retry-After
+                        self.reserve(url,max(1,wait))
+                        if not self.custom:time.sleep(max(1,wait))
+                    continue
+                prev['checkedAt']=row.checkedAt
+                put(meta,prev)
+                with self.lock:self.events.append({**row.proof(),'attempts':attempt+1})
+                return row
+            except (TimeoutError,ConnectionError,OSError,http.client.HTTPException,urllib.error.URLError,EOFError) as exc:
+                reason=type(exc).__name__+' '+str(exc)[:155]
+                if attempt<self.retries and not self.custom:time.sleep(2**attempt)
+        with self.lock:self.events.append({'url':url,'error':reason,'attempts':attempt+1,'checkedAt':now()})
+        raise Refuse('Нет ответа источника · '+url[:128]+' · '+reason)
+    def batch(self,urls):
+        unique=list(dict.fromkeys(urls))
+        for url in unique: official(url)
+        with cf.ThreadPoolExecutor(self.workers)as pool:
+            jobs={u:pool.submit(self.get,u) for u in unique}
+            return {u:f.result()for u,f in jobs.items()}
+class Replay:
+    """Strict reader of previously saved public bytes. Never represents a live request."""
+    def __init__(self,rows):
+        self.rows=rows
+        self.events=[]
+        self.custom=True
+    def get(self,url,*,limit=MAX):
+        official(url)
+        v=self.rows.get(url)
+        require(v is not None,'Нет архивных байтов '+url)
+        require(v.path.is_file()and v.path.stat().st_size<=limit and checksum(v.path)==v.sha,'Источник повреждён')
+        self.events.append(v.proof())
+        return v
+    def batch(self,urls):return {u:self.get(u)for u in dict.fromkeys(urls)}

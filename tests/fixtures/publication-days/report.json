@@ -1,0 +1,83 @@
+{
+  "failed": {},
+  "result": {
+    "10420": {
+      "left": {
+        "hash": "70e3ea30d5fc28854d2611f01b43f6c217a3a6bd703c9fe8ae04bf32e8cfeb6b",
+        "includes": true,
+        "n": 20,
+        "publications": {
+          "2025-12-26": 20
+        },
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2025-12-25&date_published_to=2025-12-26"
+      },
+      "right": {
+        "hash": "700d052fee0843c1610a6193e317a6d24fa520f5f65fb4e8c54bff6748f9fd6a",
+        "includes": false,
+        "n": 0,
+        "publications": {},
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2025-12-26&date_published_to=2025-12-27"
+      },
+      "same": {
+        "hash": "700d052fee0843c1610a6193e317a6d24fa520f5f65fb4e8c54bff6748f9fd6a",
+        "includes": false,
+        "n": 0,
+        "publications": {},
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2025-12-26&date_published_to=2025-12-26"
+      }
+    },
+    "6108": {
+      "left": {
+        "hash": "b271c9e2de76d6ddb949ebb2743569bb6530aee02c888c2fc0c370f3149bb133",
+        "includes": true,
+        "n": 13,
+        "publications": {
+          "2021-10-07": 13
+        },
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2021-10-06&date_published_to=2021-10-07"
+      },
+      "right": {
+        "hash": "fa5d12f4d2d5ed2890b2db90cd02079789509fae741c8ab86e3a2ba5fe187a7f",
+        "includes": false,
+        "n": 3,
+        "publications": {
+          "2021-10-08": 3
+        },
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2021-10-07&date_published_to=2021-10-08"
+      },
+      "same": {
+        "hash": "700d052fee0843c1610a6193e317a6d24fa520f5f65fb4e8c54bff6748f9fd6a",
+        "includes": false,
+        "n": 0,
+        "publications": {},
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2021-10-07&date_published_to=2021-10-07"
+      }
+    },
+    "6209": {
+      "left": {
+        "hash": "8ed12cda8859c210ecdfc289fc5a8f807c7382ae4403b407419c5ea91af7d527",
+        "includes": true,
+        "n": 15,
+        "publications": {
+          "2021-11-19": 15
+        },
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2021-11-18&date_published_to=2021-11-19"
+      },
+      "right": {
+        "hash": "700d052fee0843c1610a6193e317a6d24fa520f5f65fb4e8c54bff6748f9fd6a",
+        "includes": false,
+        "n": 0,
+        "publications": {},
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2021-11-19&date_published_to=2021-11-20"
+      },
+      "same": {
+        "hash": "700d052fee0843c1610a6193e317a6d24fa520f5f65fb4e8c54bff6748f9fd6a",
+        "includes": false,
+        "n": 0,
+        "publications": {},
+        "url": "https://docs.eaeunion.org/api/documents.php?page_size=100&page_number=1&date_published_from=2021-11-19&date_published_to=2021-11-19"
+      }
+    }
+  },
+  "when": "2026-12-26T20:38:44+00:00"
+}

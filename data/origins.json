@@ -1,0 +1,9 @@
+{
+  "tariff": "https://eec.eaeunion.org/comission/department/catr/ett/",
+  "nt": "https://eec.eaeunion.org/comission/department/catr/nontariff/ep.new.php",
+  "quota": "https://eec.eaeunion.org/comission/department/catr/ttr/quotas.php",
+  "class": "https://eec.eaeunion.org/comission/department/dep_tamoj_zak/klassifikatsiya-tovarov-v-sootvetstvii-s-tn-ved-eaes/resheniya-o-klassifikatsii-tovarov.php",
+  "protect": "https://remedies.eaeunion.org/dimd/ru/security/actions?actual=true",
+  "customs": "https://customs.gov.ru/uchastnikam-ved/informacziya-o-klassifikaczii-i-proisxozhdenii-tovara/dejstvuyushhie-predvaritel-nye-resheniya-o-klassifikaczii-tovarov",
+  "tires": "https://eec.eaeunion.org/news/kollegiya-eek-prinyala-resheniya-po-antidempingovym-meram-v-otnoshenii-gruzovykh-shin/"
+}

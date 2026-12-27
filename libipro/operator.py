@@ -1,0 +1,92 @@
+"""Entrypoint for an isolated, user-controlled runner. No schedule is installed by this package."""
+from __future__ import annotations
+from .daily import *
+from . import dailylog
+from .release import NAME,all_files
+import shutil
+def safe_copy(src,dst,key):
+    require(NAME.fullmatch(key),'Ошибка ключа согласования')
+    q=src/key
+    for f in q.rglob('*'):
+        if not f.is_file():continue
+        rel=f.relative_to(q)
+        require(not f.is_symlink()and re.fullmatch(r'candidate\.json|manifest\.json|changelog\.md|checks/[a-f0-9]{64}\.json\.gz|(?:diff|snapshots|deltas)/[\d-]+[a-f0-9]{64}\.json\.gz',str(rel)),'Посторонний файл в запросе')
+        put(dst/key/rel,f.read_bytes(),immutable=True)
+def pages(st,path,html,expected_hash):
+    require(not st.test,'Пробная база не публикуется')
+    require(checksum(html)==expected_hash,'Неверный файл программы')
+    dest=P(path);require(not dest.exists()or not any(dest.iterdir()),'Выберите пустой каталог сайта')
+    m=st.export(dest/'data');put(dest/'index.html',P(html).read_bytes())
+    allowed={'index.html','data/manifest.json','data/changelog.md'}|{'data/'+s for s in all_files(m)}
+    supplements=dailylog.for_web(st.home,dest/'data',m)
+    allowed.update('data/'+p for p in supplements)
+    require({str(f.relative_to(dest))for f in dest.rglob('*')if f.is_file()}==allowed,'В каталог сайта попали лишние файлы')
+    require(sum(f.stat().st_size for f in dest.rglob('*')if f.is_file())<400_000_000,'Лимит выпуска сайта')
+    return m
+def cache_bound(st,max_bytes=450_000_000):
+    # Compact only the runner's HTTP object cache, never a published or historical folder.
+    path=st.home/'cache'
+    if not path.exists():return
+    require(not path.is_symlink()and path.resolve().parent==st.home,'Неверная папка кэша')
+    ids=set();size=0
+    for f in sorted((path/'urls').glob('*.json'),key=lambda f:f.stat().st_mtime,reverse=True):
+        v=read(f);h=v['sha']
+        require(re.fullmatch(r'[a-f0-9]{64}',h)and f.stem==sha(official(v['url']).encode()),'Недоверенный кэш')
+        obj=path/'objects'/h
+        if not obj.exists()or obj.is_symlink()or (h not in ids and size+obj.stat().st_size>max_bytes):
+            f.unlink();continue
+        if h not in ids:ids.add(h);size+=obj.stat().st_size
+    for obj in (path/'objects').glob('*'):
+        if obj.name not in ids and re.fullmatch('[a-f0-9]{64}',obj.name):obj.unlink()
+def runner(st,op,ref,html,path,expected_hash,*,bot=None):
+    require(op in ('rollback','review','update','redeploy'),'Операция недоступна')
+    require(not st.test,'Нельзя разместить модельный прогон')
+    bot=bot or Messenger()
+    require(checksum(html)==expected_hash,'Изменена программа')
+    first=not st.current()
+    if first:st.initialize()
+    if op=='rollback':
+        require(re.fullmatch(r'\d{4}-\d\d-\d\d|[a-f0-9]{16,64}',ref),'Требуется дата или номер редакции для отката')
+        d=tell(st,bot,st.rollback(ref))
+    elif op=='review':
+        require(re.fullmatch('[0-9a-f]{24,64}',ref),'Неверный номер согласования')
+        obj=read(one((st.repo/'pending').glob(ref+'*.json'),'Нет единственного кандидата'))
+        safe_copy(st.home/'review',st.home/'candidates',obj['key'])
+        d=review_pending(st,bot,ref)
+    elif op=='redeploy':
+        d={'state':'unchanged','id':st.current()['head']}
+    else:
+        d=job(st,bot=bot,retries=3,wait=300)
+    # Candidates under review are not part of Pages, nor are temporary source files or logs.
+    if d['state']=='review':
+        safe_copy(st.home/'candidates',st.home/'review',d['key'])
+    failed=d['state']in('invalid','error','blocked')
+    deploy=d['state']in('published','rollback')or op=='redeploy'
+    journal=dailylog.last_report(st.home)
+    if journal and op=='review'and d['state'] in dailylog.OUTCOMES:
+        journal=dailylog.reflect(st.home,st.current()['head'],d['state'])
+    # On a rejected download, a fresh status/independent references may be
+    # published alongside the unchanged, known-good financial manifest.
+    status_only=bool(not deploy and op=='update'and journal and journal['day']==today()
+                     and journal['head']==st.current()['head']and journal['status']==d['state'])
+    if deploy or status_only:pages(st,path,html,expected_hash)
+    dailylog.trim(st.home)
+    row={k:d[k] for k in ('date','id','changes','request','release','state','telegram','attempt','tags')if k in d}
+    row.update(at=now(),action=op,active=st.current()['head'],exported=deploy or status_only,healthOnly=status_only)
+    log=st.home/'joblog.json'
+    put(log,((read(log)if log.exists()else[])+[row])[-180:])
+    cache_bound(st)
+    return row,failed
+def cli():
+    ref=os.environ.get('REFERENCE','');op=os.environ.get('REQUEST','update')
+    from .distribute import program
+    page,pin=program(ROOT/'dist')
+    row,failed=runner(Store(ROOT/'state'),op,ref,page,ROOT/'site',pin)
+    print(text(row))
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'],'a')as f:
+            f.write('publish='+('yes'if row['exported']else'no')+'\nfailed='+('yes'if failed else 'no')+'\n')
+        return 0
+    return 2 if failed else 0
+if __name__=='__main__':sys.exit(cli())
+
