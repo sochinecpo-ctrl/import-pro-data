@@ -1449,7 +1449,7 @@ body.easy8{background:#eff3f8;color:#12172e;color-scheme:light}
  const html=document.documentElement
  const body=document.body
  const message=document.getElementById('boot58')
- const expected=[[948752,"12166fd2dbd6826b5402b6109d61f930d94197613d971b90df0637c2ff7edb3a"],[26169,"23f64fea0bd6c8efaf0f484cbaf8dc3dda2e62550ba73ab703ddd52d7fe47b3f"],[6045646,"177507944143931c7c6435533b38eeb6bdded90eb27421458a03e639dd6235a1"],[410264,"465ea6a71f7bb5bcb2812b7cf6d1e23a4e24ac8a5450c0bd6924cfd51de88ff0"],[811484,"5eeafebd7f286976db7266fc2457cf3a38117c6e300e62d3e4d3487fa4217a5a"],[1172919,"466e97dcee05df7352c7edfd73d5ae6fdf6d52390f797941dc05f776f6260ed0"]]
+ const expected=[[948752,"12166fd2dbd6826b5402b6109d61f930d94197613d971b90df0637c2ff7edb3a"],[26169,"23f64fea0bd6c8efaf0f484cbaf8dc3dda2e62550ba73ab703ddd52d7fe47b3f"],[6046349,"485f03ccb10b1c4a3a2c85b3e727bfc0a26c95dcbe42e208ac7c5e256235c3d7"],[410264,"465ea6a71f7bb5bcb2812b7cf6d1e23a4e24ac8a5450c0bd6924cfd51de88ff0"],[811484,"5eeafebd7f286976db7266fc2457cf3a38117c6e300e62d3e4d3487fa4217a5a"],[1172919,"466e97dcee05df7352c7edfd73d5ae6fdf6d52390f797941dc05f776f6260ed0"]]
  html.dataset.startup58='checking'
  let settle27
  Object.defineProperty(globalThis,'assetCheck27',{value:new Promise(ok=>settle27=ok),writable:false})
@@ -2988,6 +2988,19 @@ const Feed27=(()=>{
  }
  // A single offline file and its smaller static-site layout share the exact same
  // executable scripts. Optional binary assets are addressed by their digest only.
+ // Fetch exposes the decoded response stream but Content-Length describes
+ // the HTTP payload. A CDN can gzip an already-compressed part a second time.
+ // Keep separate limits and still check the decoded length AND digest.
+ function transferOK272(response,limit){
+  if(!response.ok||!response.body||!Number.isSafeInteger(limit)||limit<1)return false
+  const codings=(response.headers.get('content-encoding')||'identity').trim().toLowerCase()
+  if(!/^(?:identity|gzip|x-gzip|deflate|br|zstd)$/.test(codings))return false
+  const length=response.headers.get('content-length')
+  if(length===null)return true
+  if(!/^[0-9]{1,10}$/.test(length))return false
+  const slack=codings==='identity'?0:Math.min(65536,1024+Math.ceil(limit/128))
+  return Number(length)<=limit+slack
+ }
  async function webAsset272(raw,limit){
   if(!raw?.startsWith('web272:'))return raw
   const p=/^web272:([a-f0-9]{64}):([1-9]\d{0,7})$/.exec(raw)
@@ -2997,7 +3010,7 @@ const Feed27=(()=>{
   const c=new AbortController(),timeout=setTimeout(()=>c.abort(),80000)
   try{
    const r=await fetch(u,{mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:c.signal})
-   must(r.ok&&r.body&&+(r.headers.get('content-length')||0)<=limit)
+   must(transferOK272(r,limit))
    const buf=await stream(r.body,limit)
    must(buf.length===limit&&await hash(buf)===p[1])
    const list=[]
@@ -3268,7 +3281,7 @@ const Feed27=(()=>{
   const ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),cloud272.allowed(path)?70000:22000)
   try{
    const r=await fetch(u,{signal:ctrl.signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',mode:'same-origin'})
-   must(r.ok&&r.body&&+(r.headers.get('content-length')||0)<=limit,'Файл обновления недоступен.')
+   must(transferOK272(r,limit),'Файл обновления недоступен.')
    return await stream(r.body,limit)
   }finally{clearTimeout(t)}
  }
