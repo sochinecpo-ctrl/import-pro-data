@@ -1449,7 +1449,7 @@ body.easy8{background:#eff3f8;color:#12172e;color-scheme:light}
  const html=document.documentElement
  const body=document.body
  const message=document.getElementById('boot58')
- const expected=[[948752,"12166fd2dbd6826b5402b6109d61f930d94197613d971b90df0637c2ff7edb3a"],[26169,"23f64fea0bd6c8efaf0f484cbaf8dc3dda2e62550ba73ab703ddd52d7fe47b3f"],[6046354,"bf19c7822b96dfdea7c64016444645e700a4645c67e99995da83a8923426b6db"],[410264,"465ea6a71f7bb5bcb2812b7cf6d1e23a4e24ac8a5450c0bd6924cfd51de88ff0"],[811484,"5eeafebd7f286976db7266fc2457cf3a38117c6e300e62d3e4d3487fa4217a5a"],[1176057,"901aa18a396a1670ecb1ac6ac80a6e1e9e030f8c51197b8654be823c312f2173"]]
+ const expected=[[948752,"12166fd2dbd6826b5402b6109d61f930d94197613d971b90df0637c2ff7edb3a"],[26169,"23f64fea0bd6c8efaf0f484cbaf8dc3dda2e62550ba73ab703ddd52d7fe47b3f"],[6046758,"0a6a6bde24cef4453ad39c200bf8fd9cc8acc07256691ce0a24dd35761c6c3ad"],[410264,"465ea6a71f7bb5bcb2812b7cf6d1e23a4e24ac8a5450c0bd6924cfd51de88ff0"],[811484,"5eeafebd7f286976db7266fc2457cf3a38117c6e300e62d3e4d3487fa4217a5a"],[1176057,"901aa18a396a1670ecb1ac6ac80a6e1e9e030f8c51197b8654be823c312f2173"]]
  html.dataset.startup58='checking'
  let settle27
  Object.defineProperty(globalThis,'assetCheck27',{value:new Promise(ok=>settle27=ok),writable:false})
@@ -5107,6 +5107,8 @@ function charge17(p,s){
 function inGuard17(p,s,bad){
  let v=adCase17(p,s)
  if(!v)return
+ if(!v.suspended&&clearedAD19(p,v)&&!flag8(p,'scopeAD19'))bad('checked8','Перед исключением меры подтвердите проверку описания товара и срока решения ЕЭК.')
+ if(!v.suspended&&flag8(p,'noAD')&&(p.anti>0||v.rate!=null||(!v.blocked&&chargeByCode17.has(v.id))))bad('checked8','Нельзя одновременно исключить меру и начислить пошлину. Снимите исключение или уберите ставку.')
  if(flag8(p,'noAD')&&!p.confirm5?.trim()&&!p.anti)bad('confirm5','Укажите причину исключения из меры и сведения о товаре или документе.')
  if(v.blocked&&p.anti>0&&!p.confirm5?.trim())bad('confirm5','Укажите решение и основание для ручного начисления.')
  if(p.ad===yes&&v.id==='1947'&&!p.confirm5?.trim())bad('confirm5','Укажите изготовителя и документ, по которому проверен вид шин.')
@@ -5221,8 +5223,8 @@ function anti17(p){
   }
   if(v.blocked&&(p.measure!==skip5||p.ad===yes||p.bear!==makers[0]||p.scope17))z.push(b8('Снять прежний выбор','invalidateMaker17(S.goods[idx8]);paint8()','out8'))
   if(linkText)z.push(fold8('Решения ЕЭК и сверка редакций',hint8(linkText)))
-  if((v.blocked||!chargeByCode17.has(k)&&!needMaker17.has(k)&&k!=='1947')&&!p.anti&&v.rate==null)z.push(checkBox8('noAD','Проверил применимость. Оснований для начисления нет.',flag8(p,'noAD')))
-  if(flag8(p,'noAD')&&!p.anti&&v.rate==null||v.blocked&&p.anti>0)z.push(x8(key8('confirm5'),p.anti?'Основание для ручного начисления':'Причина исключения из меры','Характеристики или реквизиты документа'))
+  if((v.blocked||!chargeByCode17.has(k)&&!needMaker17.has(k)&&k!=='1947')&&!p.anti&&v.rate==null)z.push(checkBox8('noAD','Товар не подпадает под меру. Укажу причину ниже.',flag8(p,'noAD')))
+  if(flag8(p,'noAD')&&!p.anti&&v.rate==null||v.blocked&&p.anti>0)z.push(x8(key8('confirm5'),p.anti?'Основание для ручного начисления':'Причина исключения из меры','Какая характеристика исключает товар? Где это указано?'))
  }
  z.push(news)
  if(manual)z.push(hint8('Есть ручные защитные платежи. Проверьте основание и сумму в дополнительных ставках.'))
@@ -8664,7 +8666,7 @@ function adPanel19(p,s){
 function adTodo19(p,s,todo){
  const ad=adCase17(p,s)
  if(!ad||ad.suspended)return
- if(clearedAD19(p,ad))return
+ if(clearedAD19(p,ad)&&flag8(p,'scopeAD19'))return
  if(flag8(p,'scopeAD19')&&(!chargeByCode17.has(ad.id)||p.maker17)){
   const w=makerRisk19(p,s)
   if(w)todo.push(['maker19',w])
