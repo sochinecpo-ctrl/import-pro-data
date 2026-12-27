@@ -1,0 +1,226 @@
+"""Read-only evidence of a single GitHub run and an exact Pages deployment.
+No job is installed here. Never read secrets or private uploads from an environment.
+"""
+from __future__ import annotations
+import json, os, re, sys, time
+from pathlib import Path as P
+import urllib.request as request
+from .core import ROOT, sha, day, digest, put, read, decode, now, require, Refuse
+from . import dailylog
+from .distribute import PUBLIC, CHECK, seal_files
+
+OWNER='sochinecpo-ctrl/import-pro-data'
+PAGE='https://sochinecpo-ctrl.github.io/import-pro-data/'
+IDENTITY='importpro-hosted/1'
+ACTIONS={'update','review','rollback','redeploy'}
+RUNS={'schedule','workflow_dispatch'}
+FULL={'published','unchanged'}
+STATUSES=FULL|{'error','invalid','review','blocked','rollback'}
+HASH=re.compile('[0-9a-f]{64}')
+POSIT=re.compile(r'[1-9][0-9]{0,18}')
+PATH='.github/workflows/daily.yml'
+TEMPLATE='ci/daily.yml.example'
+SCOPES=('ok','review','error')
+RECENT='.local/started.json'
+LIMIT=49_000_000
+TOTAL=400_000_000
+def ident(h):
+    require(type(h)is str and HASH.fullmatch(h),'Неверная контрольная сумма')
+    return h
+def instant(s):
+    return dailylog.canonical_time(s)
+def verified_runner(env):
+    require(all(env.get(k)==s for k,s in {
+        'GITHUB_ACTIONS':'true','GITHUB_SERVER_URL':'https://github.com',
+        'RUNNER_ENVIRONMENT':'github-hosted','RUNNER_OS':'Linux',
+        'GITHUB_REPOSITORY':OWNER,'GITHUB_REF':'refs/heads/main','GITHUB_REF_TYPE':'branch',
+        'GITHUB_WORKFLOW_REF':OWNER+'/'+PATH+'@refs/heads/main',
+        'IMPORTPRO_VISIBILITY':'public'}.items()),'Нужен открытый основной проект со стандартным исполнителем GitHub')
+    event=env.get('GITHUB_EVENT_NAME')
+    require(event in RUNS and env.get('GITHUB_SHA')==env.get('GITHUB_WORKFLOW_SHA') and
+        re.fullmatch('[0-9a-f]{40}',env.get('GITHUB_SHA','')),'Другой тип запуска или код задания')
+    for k in ('GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT'):
+        require(POSIT.fullmatch(env.get(k,'')),'Проверьте номер запуска или попытки')
+    return dict(version=IDENTITY,run=int(env['GITHUB_RUN_ID']),attempt=int(env['GITHUB_RUN_ATTEMPT']),
+                event=event,revision=env['GITHUB_SHA'])
+def workflow_digest(root):
+    def content(f):
+        p=root/f
+        require(p.is_file() and p.resolve()==p and p.stat().st_size<=48000,'Проверьте файл задания')
+        return p.read_text('utf-8').strip('\n')
+    a=content(TEMPLATE);b=content(PATH)
+    require(a==b,'Рабочий файл задания отличается от проверенного образца')
+    return sha(a.encode())
+def point(m):
+    require(type(m)is dict and m.get('simulation')is not True and type(m.get('release'))is int
+            and m['release']>0 and type(m.get('codes'))is int and m['codes']>0,'Не опубликованный снимок')
+    return dict(id=ident(m['head']),date=day(m['date']),release=m['release'],codes=m['codes'])
+def start(root,env,at):
+    record=verified_runner(env)
+    require(env.get('REQUEST')in ACTIONS and (record['event']!='schedule'or env['REQUEST']=='update'),
+            'Неподходящая операция для этого события')
+    instant(at)
+    m=read(root/'state/public/manifest.json')
+    stamp=root/'state/joblog.json'
+    prior=read(stamp)if stamp.is_file()else[]
+    require(type(prior)is list and len(prior)<=180 and all(type(row)is dict for row in prior),'Изменён журнал предыдущих запусков')
+    for row in prior:
+        if 'cloud' in row:
+            old=row['cloud']
+            require(old['version']==IDENTITY and (old['run']!=record['run']or old['attempt']<record['attempt']),
+                    'Попытка уже была записана')
+    if prior:require(prior[-1].get('active')==m['head'],'Запуск следует за другой редакцией')
+    record.update(start=at,operation=env['REQUEST'],before=point(m),workflow=workflow_digest(root),
+                  prior=digest(prior[-179:]))
+    return record
+def compare(before,after,op,state,report,at,finish):
+    require(op in ACTIONS and state in STATUSES and instant(at)<=instant(finish),'Противоречивое состояние запуска')
+    moved=before['id']!=after['id']
+    require((not moved and before==after and state not in {'published','rollback'})or
+            (moved and state in {'published','rollback'} and after['release']==before['release']+1),
+            'Смена редакции не соответствует операции')
+    if op=='rollback':
+        require(state=='rollback'and moved,'Откат не переключил базу')
+    elif op=='redeploy':
+        require(state=='unchanged'and not moved,'Повторная публикация изменила ставки')
+    else:
+        require(state!='rollback','Непредусмотренный откат')
+    if op=='review':require(state in {'review','published','blocked','invalid','error'},'Статус согласования не совпал')
+    if moved and op!='rollback':
+        require(after['date']>=before['date'],'Выпуск новее, дата базы старее')
+    full=False
+    fresh=None
+    if report is not None:
+        dailylog.valid(report,after['id'])
+        t=instant(report['at']);a=instant(report['started'])
+        require(t<=instant(finish),'Сводка из будущего')
+        if op=='update'and a>=instant(at)and report['status']==state:
+            counts={k:sum(q['state']==k for q in report['steps'].values()) for k in SCOPES}
+            require(report['day']==dailylog.at_day(at)==dailylog.at_day(report['at']),'Переход суток в сводке')
+            full=(state in FULL and counts['ok']==len(dailylog.STEPS) and after['date']==report['day'])
+            fresh=dict(stamp=digest(report),at=report['at'],started=report['started'],date=report['day'],
+                       result=state,counts=counts,attempt=report['attempt'],trace=report['trace']['sha256'])
+    if op=='update' and state in FULL:require(full,'Нет полного журнала источников для этой попытки')
+    return dict(checked=fresh,full=full,changed=moved)
+def finish(root,env,started,at):
+    base=verified_runner(env)
+    require(all(started[k]==v for k,v in base.items())and started['workflow']==workflow_digest(root),
+            'Не тот запуск, повтор или код задания')
+    history=read(root/'state/joblog.json')
+    require(type(history)is list and 1<=len(history)<=180 and digest(history[:-1][-179:])==started['prior'],
+            'Не найдена ровно одна новая запись оператора')
+    entry=history[-1]
+    op=started['operation']
+    require('cloud'not in entry and op==entry['action']==env.get('REQUEST')and
+            instant(started['start'])<=instant(entry['at'])<=instant(at),'Ранее использованная запись')
+    after=point(read(root/'state/public/manifest.json'))
+    require(entry['active']==after['id'],'Другая активная редакция')
+    if entry['state'] in {'published','rollback','unchanged'}:
+        require(entry.get('id')==after['id'],'Результат оператора относится к другой базе')
+    report=dailylog.last_report(root/'state')
+    result=compare(started['before'],after,op,entry['state'],report,started['start'],at)
+    expected=None
+    require(type(entry['exported'])is bool and type(entry['healthOnly'])is bool,'Неизвестное состояние передачи')
+    if result['changed']:
+        require(read(root/'state/public/manifest.json').get('previous')==started['before']['id'],
+                'Потеряна связь с предыдущей редакцией')
+    if result['changed']or result['full']or op=='redeploy':require(entry['exported'],'Нет подготовленных данных')
+    if entry['healthOnly']:require(op=='update'and not result['changed']and entry['exported']and result['checked'],
+                                   'Не подтверждена свежесть отдельного отчёта')
+    if op=='update'and entry['exported']:require(result['checked'],'Источник не проверялся при этом запуске')
+    if entry['exported']:
+        site=root/'site'
+        expected=seal_files(site,verify=True)['sha256']
+        current=read(site/'data/manifest.json')
+        require(point(current)==after and current.get('sync')==report,'Сайт и журнал содержат разные редакции')
+        require({k:v for k,v in current.items()if k!='sync'}==read(root/'state/public/manifest.json'),
+                'Публикуемый манифест изменён')
+        if result['checked']:require(digest(current['sync'])==result['checked']['stamp'],'Другая проверка')
+    entry['cloud']={**{k:v for k,v in started.items() if k!='prior'},**result,
+                    'after':after,'finished':at,'site':expected}
+    return history
+def print_receipt(row):
+    c=row['cloud'];g=c['checked'];f='нет новой проверки источников'
+    if g:
+        f='прошли {ok} из {all}, на разборе {review}, ошибок {error}'.format(**g['counts'],all=len(dailylog.STEPS))
+    kind={'schedule':'по расписанию','workflow_dispatch':'вручную'}[c['event']]
+    action={'update':'проверка данных','redeploy':'повторное размещение сайта','review':'проверка решения','rollback':'откат'}[c['operation']]
+    if not c['site']:msg='Передача на сайт не запрошена.'
+    else:msg='Публикацию подтверждает только проверка открытой страницы после размещения.'
+    return '\n'.join([
+        '## Проверка импорта', '',
+        f"[Запуск {c['run']}](https://github.com/{OWNER}/actions/runs/{c['run']}) · попытка {c['attempt']} · {kind} · {action}",
+        '', f"Источники — {f}.", '',
+        '| База | Дата | Номер | Кодов | SHA-256 |','|---|---|---|---|---|',
+        *(f"| {a} | {v['date']} | {v['release']} | {v['codes']} | \x60{v['id']}\x60 |"for a,v in (('До',c['before']),('После',c['after']))),
+        '',msg,''])
+def remote_map(body,expected):
+    require(type(body)is bytes and len(body)<=1_000_000 and sha(body)==ident(expected),'Контрольный список на сайте другой')
+    found={}
+    for line in body.decode('utf-8').splitlines():
+        h,sep,k=line.partition('  ')
+        require(sep and PUBLIC.fullmatch(k) and k not in found,'Посторонняя или повторная строка списка')
+        found[k]=ident(h)
+    require(3<=len(found)<=2000 and {'index.html','data/manifest.json','data/changelog.md'}<=set(found),
+            'Нет приложения, манифеста или списка изменений')
+    return found
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self,*args):return None
+def public_file(key,limit,tag):
+    require((key==CHECK or PUBLIC.fullmatch(key))and (tag==''or re.fullmatch('[0-9-]{3,60}',tag)),'Незапланированный адрес')
+    op=request.build_opener(request.ProxyHandler({}),NoRedirect())
+    url=PAGE+('' if not tag and key=='index.html'else key)+('?check='+tag if tag else '')
+    req=request.Request(url,headers={'User-Agent':'Import-Pro-Pages-Check','Cache-Control':'no-cache','Accept-Encoding':'identity'})
+    with op.open(req,timeout=20)as f:
+        require(f.status==200 and f.url==url,'Переадресация или ответ с ошибкой')
+        b=f.read(limit+1)
+        require(0<len(b)<=limit,'Некорректный размер файла')
+        return b
+def web_read(expected,reader,tag):
+    # Check the ordinary path too. A new cache-busted feed alone is insufficient.
+    table=reader(CHECK,1_000_000,tag)
+    files=remote_map(table,expected)
+    size=0; desc=None
+    for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
+        b=reader(k,LIMIT,tag)
+        require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
+        size+=len(b);require(size<TOTAL,'Сайт превысил контрольный размер')
+        if k=='data/manifest.json':
+            m=decode(b);desc=point(m)
+            if 'sync'in m:dailylog.valid(m['sync'],desc['id'])
+    for key in ('data/manifest.json','index.html'):
+        require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
+    require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
+    return dict(site=expected,files=len(files),bytes=size,manifest=files['data/manifest.json'],html=files['index.html'],active=desc)
+def retries(expected,run,reader=public_file,sleep=time.sleep,waits=(0,10,25,50,90)):
+    require(POSIT.fullmatch(str(run)),'Неизвестный номер проверки')
+    ident(expected)
+    for i,w in enumerate(waits,1):
+        if w:sleep(w)
+        try:return {**web_read(ident(expected),reader,f'{run}-{i}'),'readAttempt':i}
+        except (OSError,ValueError,KeyError,TypeError)as e:
+            if i==len(waits):raise Refuse('Сайт не подтвердил этот выпуск. Проверьте GitHub Pages и повторите redeploy.')from e
+    raise Refuse('Нет попыток сверки')
+def write_summary(body):
+    with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8')as f:f.write(body+'\n')
+def main(cmd):
+    env=os.environ
+    if cmd=='begin':
+        put(ROOT/RECENT,start(ROOT,env,now()),private=True)
+    elif cmd=='record':
+        history=finish(ROOT,env,read(ROOT/RECENT),now())
+        put(ROOT/'state/joblog.json',history)
+        row=history[-1];write_summary(print_receipt(row))
+        with open(env['GITHUB_OUTPUT'],'a',encoding='utf-8')as f:
+            f.write('site_sha='+(row['cloud']['site']or'')+'\n')
+    elif cmd=='readback':
+        ident0=verified_runner(env)
+        expected=ident(env['EXPECTED_SITE'])
+        report=retries(expected,ident0['run'])
+        write_summary('## Сайт проверен\n\n'+
+            f"[Открыть калькулятор]({PAGE}) · файлов {report['files']} · попытка чтения {report['readAttempt']}\n\n"+
+            f"Дата расчётной базы {report['active']['date']} · SHA-256 списка \x60{report['site']}\x60\n")
+        print(json.dumps(report,ensure_ascii=False))
+    else:raise Refuse('Команда не предусмотрена')
+if __name__=='__main__':main(sys.argv[1])
+

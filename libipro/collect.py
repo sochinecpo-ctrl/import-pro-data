@@ -189,8 +189,11 @@ class Collector:
         old=self.prior.get('classification',{})
         unchanged=all(old.get('sources',{}).get(k,{}).get('sha')==records[u].sha for k,u in idx.items())and set(old.get('sources',{}))==set(idx)
         if not unchanged:
-            corpus=ft_index({m:fts_xls(records[url].read())for m,url in idx.items()})
+            from .fts_links import locations
+            originals={m:fts_xls(records[url].read())for m,url in idx.items()}
+            corpus=ft_index(originals)
             corpus['sources']={m:records[u].proof()for m,u in idx.items()}
+            corpus['locations']=locations(originals,corpus)
             self.db['classification']=corpus
         stats=self.db['classification']
         self.stats['fts']={'latest':max(idx),'files':len(idx),'reparsed':not unchanged,'months':stats['months'],

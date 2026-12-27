@@ -1,0 +1,233 @@
+"""Local checks only. Synthetic events have no standing as GitHub evidence."""
+from libipro.core import *
+from libipro import hosted as h, dailylog, distribute
+from tests.test_cloud import Work, DAY, AT, HEAD
+from unittest.mock import patch
+
+T0='2026-12-27T03:05:11+00:00'
+T1='2026-12-27T03:14:15+00:00'
+T2='2026-12-27T03:15:16+00:00'
+V1=dict(head=HEAD,release=7,codes=5,date=DAY)
+V0=dict(head=sha(b'old'),release=6,codes=5,date='2026-12-26')
+V2=dict(head=sha(b'older'),release=8,codes=4,date='2026-12-23')
+ENV=dict(GITHUB_ACTIONS='true',GITHUB_SERVER_URL='https://github.com',
+    RUNNER_ENVIRONMENT='github-hosted',RUNNER_OS='Linux',GITHUB_REPOSITORY=h.OWNER,
+    GITHUB_REF='refs/heads/main',GITHUB_REF_TYPE='branch',
+    GITHUB_WORKFLOW_REF=h.OWNER+'/'+h.PATH+'@refs/heads/main',IMPORTPRO_VISIBILITY='public',
+    GITHUB_RUN_ID='123',GITHUB_RUN_ATTEMPT='1',GITHUB_EVENT_NAME='schedule',
+    GITHUB_SHA='1'*40,GITHUB_WORKFLOW_SHA='1'*40,REQUEST='update')
+
+class Case(Work):
+    def setUp(self):
+        super().setUp()
+        self.home=self.home.resolve()
+        self.base=self.home
+        self.home=self.base/'state'
+        self.manifest=self.home/'public/manifest.json'
+        self.log=self.home/'joblog.json'
+        self.site=self.base/'site'
+        self.pins=patch.object(h,'workflow_digest',return_value=sha(b'test stub'))
+        self.pins.start();self.addCleanup(self.pins.stop)
+        self.env=ENV.copy()
+        self.stamp()
+    def prepare(self,op='update',old=V0,new=V1,state='published',prior=None,publish=True):
+        if op!='update':self.env.update(GITHUB_EVENT_NAME='workflow_dispatch')
+        self.env.update(REQUEST=op)
+        put(self.manifest,old)
+        past=prior or []
+        if past:put(self.log,past)
+        self.started=h.start(self.base,self.env,T0)
+        new=dict(new,previous=old['head'])if old!=new else dict(new)
+        put(self.manifest,new)
+        if op=='update':
+            self.run_checks(failed=['tariff'] if state=='error'else[],alert=['trade'] if state=='review'else[])
+            report=dailylog.reflect(self.home,new['head'],state)
+        else:report=None
+        self.row=dict(state=state,id=new['head'],at=T1,action=op,active=new['head'],exported=publish,
+                      healthOnly=bool(op=='update'and old==new and publish))
+        put(self.log,(past+[self.row])[-180:])
+        if publish:
+            put(self.site/'index.html',b'example')
+            put(self.site/'data/manifest.json',dict(new,sync=report))
+            put(self.site/'data/changelog.md',b'entry')
+            self.pin=distribute.seal_files(self.site)['sha256']
+        return self
+    def finish(self):
+        return h.finish(self.base,self.env,self.started,T2)
+    def check(self,**opts):return self.prepare(**opts).finish()[-1]['cloud']
+    def read(self,k,limit,tag):return (self.site/k).read_bytes()
+
+class Receipt(Case):
+    def test_all_sources_one_run(self):
+        c=self.check()
+        self.assertEqual((c['before'],c['after']),(h.point(V0),h.point(V1)))
+        self.assertEqual((c['run'],c['attempt'],c['event'],c['site']),(123,1,'schedule',self.pin))
+        self.assertEqual(c['checked']['counts'],dict(ok=15,error=0,review=0))
+        self.assertTrue(c['changed'] and c['full'])
+        self.assertEqual(c['checked']['trace'],dailylog.last_report(self.home)['trace']['sha256'])
+        self.assertIn('/actions/runs/123',h.print_receipt({'cloud':c}))
+    def test_no_change(self):
+        c=self.check(old=V1,state='unchanged')
+        self.assertTrue(c['full']and not c['changed'])
+    def test_failure_holds_financial_version(self):
+        c=self.check(old=V1,state='error')
+        self.assertEqual((c['changed'],c['full'],c['checked']['counts']['error']),(False,False,1))
+    def test_review_not_counted_as_success(self):
+        c=self.check(old=V1,state='review')
+        self.assertEqual((c['changed'],c['full'],c['checked']['counts']['review']),(False,False,1))
+    def test_redeploy_is_never_a_refresh(self):
+        c=self.check(op='redeploy',old=V1,state='unchanged')
+        self.assertEqual((c['event'],c['full'],c['checked'],c['changed']),('workflow_dispatch',False,None,False))
+    def test_manual_update_not_labeled_scheduled(self):
+        self.env.update(GITHUB_EVENT_NAME='workflow_dispatch')
+        self.assertEqual(self.check()['event'],'workflow_dispatch')
+    def test_rollback_goes_back_in_date_not_release(self):
+        c=self.check(op='rollback',state='rollback',old=V1,new=V2)
+        self.assertTrue(c['changed']and not c['full']and not c['checked'])
+    def test_review_without_publication(self):
+        c=self.check(op='review',old=V1,state='review',publish=False)
+        self.assertIsNone(c['site'])
+    def test_retention(self):
+        original=[dict(active=V0['head'],i=n)for n in range(180)]
+        history=self.prepare(prior=original).finish()
+        self.assertEqual(history[:-1],original[1:])
+    def test_private_details_excluded(self):
+        self.env['API_NOTE']='not public'
+        self.assertNotIn(self.env['API_NOTE'],text(self.check()))
+    def test_duplicate_attempt(self):
+        put(self.log,self.prepare().finish())
+        self.assertRaises(Refuse,h.start,self.base,self.env,T2)
+        self.env['GITHUB_RUN_ATTEMPT']='2'
+        self.assertEqual(h.start(self.base,self.env,T2)['attempt'],2)
+    def test_source_day_changed(self):
+        self.prepare()
+        self.started['start']='2026-12-26T20:59:59+00:00'
+        self.assertRaises(Refuse,self.finish)
+    def test_attempt_changed(self):
+        self.prepare()
+        self.env.update(GITHUB_RUN_ATTEMPT='2')
+        self.assertRaises(Refuse,self.finish)
+    def test_report_belongs_to_previous_launch(self):
+        self.prepare(old=V1,state='error')
+        self.started['start']='2026-12-27T03:13:59+00:00'
+        self.assertRaises(Refuse,self.finish)
+    def test_changed_site(self):
+        self.prepare();put(self.site/'index.html',b'wrong')
+        self.assertRaises(Refuse,self.finish)
+    def test_resealed_wrong_manifest(self):
+        self.prepare();put(self.site/'data/manifest.json',dict(V1,sync=None))
+        distribute.seal_files(self.site)
+        self.assertRaises(Refuse,self.finish)
+    def test_no_ledger_append(self):
+        self.prepare();put(self.log,[])
+        self.assertRaises(Refuse,self.finish)
+    def test_previous_entry_edited(self):
+        self.prepare(prior=[dict(active=V0['head'])]);put(self.log,[{'edit':1},self.row])
+        self.assertRaises(Refuse,self.finish)
+    def test_wrong_parent(self):
+        self.prepare();put(self.manifest,dict(V1,previous='b'*64))
+        self.assertRaises(Refuse,self.finish)
+    def test_no_files(self):
+        self.prepare(publish=False)
+        self.assertRaises(Refuse,self.finish)
+    def test_missing_source_record(self):
+        self.prepare();(self.home/'health.json').unlink()
+        self.assertRaises(Refuse,self.finish)
+    def test_same_as_template(self):
+        with patch.object(h,'PATH','active-copy.txt'):
+            put(self.base/h.TEMPLATE,'name: example\n');put(self.base/h.PATH,'name: example\r\n')
+            # Use the real verifier in a temporary directory outside any repository.
+            self.pins.stop()
+            self.assertEqual(h.workflow_digest(self.base),sha(b'name: example'))
+            put(self.base/h.PATH,'different')
+            self.assertRaises(Refuse,h.workflow_digest,self.base)
+    def test_no_scheduled_rollback(self):
+        self.assertRaises(Refuse,h.start,self.base,dict(ENV,REQUEST='rollback'),T0)
+    def test_reversed_clock(self):
+        self.prepare()
+        self.assertRaises(Refuse,h.finish,self.base,self.env,self.started,T0)
+    def test_no_staged_snapshot(self):
+        self.assertRaises(Refuse,h.point,dict(V1,simulation=True))
+    def test_source_cannot_claim_rollback(self):
+        self.assertRaises(Refuse,h.compare,h.point(V1),h.point(V2),'update','rollback',None,T0,T2)
+    def test_review_cannot_be_substituted(self):
+        self.assertRaises(Refuse,h.compare,h.point(V0),h.point(V1),'update','review',None,T0,T2)
+    def test_old_release(self):
+        self.assertRaises(Refuse,h.compare,h.point(V1),h.point(V2),'update','published',None,T0,T2)
+    def test_no_increment(self):
+        self.assertRaises(Refuse,h.compare,h.point(V0),h.point(dict(V1,release=6)),'update','published',None,T0,T2)
+    def test_deployment_only_after_prepare(self):
+        cfg=(ROOT/h.TEMPLATE).read_text()
+        for a,b in [('hosted begin','libipro.operator'),('hosted record','git add -- state'),
+                    ('uses: actions/deploy-pages@','hosted readback')]:
+            self.assertLess(cfg.index(a),cfg.index(b))
+        self.assertIn('needs.prepare.outputs.site_sha',cfg)
+        self.assertIn('persist-credentials: false',cfg)
+        self.assertIn("github.repository == '"+h.OWNER+"'",cfg)
+
+
+class ReadBack(Case):
+    def test_hashes_and_normal_page(self):
+        self.prepare()
+        got=[]
+        def audit(k,n,t):
+            got.append((k,t))
+            return self.read(k,n,t)
+        r=h.web_read(self.pin,audit,'123-1')
+        self.assertEqual(r['files'],3);self.assertEqual(r['active'],h.point(V1))
+        self.assertIn(('index.html',''),got);self.assertIn(('data/manifest.json',''),got)
+        self.assertEqual(got[0],(h.CHECK,'123-1'));self.assertEqual(got[-1],(h.CHECK,'123-1-1'))
+    def test_wrong_plain_index(self):
+        self.prepare()
+        def stale(k,n,t):return b'older'if not t and k=='index.html'else self.read(k,n,t)
+        self.assertRaises(Refuse,h.web_read,self.pin,stale,'123-1')
+    def test_wrong_plain_manifest(self):
+        self.prepare()
+        def stale(k,n,t):return b'older'if not t and k.startswith('data/')else self.read(k,n,t)
+        self.assertRaises(Refuse,h.web_read,self.pin,stale,'123-1')
+    def test_switched_during_read(self):
+        self.prepare()
+        def swap(k,n,t):return b'newer'if t=='123-1-1'else self.read(k,n,t)
+        self.assertRaises(Refuse,h.web_read,self.pin,swap,'123-1')
+    def test_backoff(self):
+        self.prepare()
+        def delayed(k,n,t):
+            if t in ('123-1','123-2'):raise TimeoutError()
+            return self.read(k,n,t)
+        waits=[]
+        self.assertEqual(h.retries(self.pin,123,delayed,waits.append)['readAttempt'],3)
+        self.assertEqual(waits,[10,25])
+    def test_give_up(self):
+        self.prepare();elapsed=[]
+        self.assertRaises(Refuse,h.retries,'0'*64,123,self.read,elapsed.append)
+        self.assertEqual(elapsed,[10,25,50,90])
+    def test_hash_injection_rejected(self):
+        self.assertRaises(Refuse,h.retries,'0'*64+'\nmore',123,self.read)
+    def test_external_path_rejected(self):
+        self.assertRaises(Refuse,h.public_file,'https://invalid.example/',5,'123-1')
+    def test_missing_core_files(self):
+        b=b'0'*64+b'  index.html\n'
+        self.assertRaises(Refuse,h.remote_map,b,sha(b))
+    def test_unlisted_path(self):
+        b=b'0'*64+b'  ../example\n'
+        self.assertRaises(Refuse,h.remote_map,b,sha(b))
+    def test_duplicate(self):
+        b=(b'0'*64+b'  index.html\n')*2
+        self.assertRaises(Refuse,h.remote_map,b,sha(b))
+    def test_no_site_files(self):
+        self.prepare()
+        def unavailable(k,n,t):raise ConnectionError('temporary')
+        self.assertRaises(Refuse,h.retries,self.pin,123,unavailable,lambda n:None)
+    def test_mixed_case_bad_hash(self):
+        self.assertRaises(Refuse,h.ident,'AB'*32)
+
+def fault(field,bad):
+    def run(self):self.assertRaises(Refuse,h.verified_runner,{**ENV,field:bad})
+    return run
+for key,value in dict(GITHUB_ACTIONS='false',GITHUB_SERVER_URL='http://example.invalid',
+    RUNNER_ENVIRONMENT='self-hosted',RUNNER_OS='Windows',GITHUB_REPOSITORY='other/project',
+    GITHUB_REF='refs/heads/other',GITHUB_REF_TYPE='tag',GITHUB_WORKFLOW_REF='unrelated',
+    IMPORTPRO_VISIBILITY='private',GITHUB_RUN_ID='0',GITHUB_RUN_ATTEMPT='-1',GITHUB_EVENT_NAME='dynamic',
+    GITHUB_SHA='b'*40,GITHUB_WORKFLOW_SHA='wrong').items():
+    setattr(Receipt,'test_wrong_'+key.lower(),fault(key,value))
+

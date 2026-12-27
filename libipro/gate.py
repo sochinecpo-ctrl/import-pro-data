@@ -157,6 +157,9 @@ def validate(db,policy=REAL):
             k=code(row[0]);f=(k,row[6])
             require(len(row)==8 and f not in seen and row[2]in c['months']and standard(row[1]),'Повреждён индекс ФТС')
             seen.add(f)
+        if 'locations'in c:
+            from .fts_links import check_index
+            check_index(c,c['locations'])
     for k,x in db['items'].items():item_check(k,x,db,policy)
     return True
 

@@ -46,7 +46,19 @@ class Runner(TestCase):
         pins=read(ROOT/'reports/action-pins.json')
         self.assertEqual(set(pins),{'checkout','setup-python','upload-pages-artifact','deploy-pages'})
         uses=re.findall(r'(?m)^\s*-?\s*uses:\s+([^\s#]+)',a)
-        self.assertCountEqual(uses,['actions/'+name+'@'+row['digest'] for name,row in pins.items()])
+        # The publication job gets only the verifier, without persisted credentials.
+        sequence=['checkout','setup-python','upload-pages-artifact','checkout','deploy-pages']
+        self.assertEqual(uses,['actions/'+name+'@'+pins[name]['digest'] for name in sequence])
+        prepare,deploy=a.split('\n  deploy:\n')
+        self.assertIn('contents: write',prepare)
+        self.assertNotIn('pages: write',prepare)
+        self.assertIn('contents: read',deploy)
+        for flag in ('contents: write','secrets.', 'continue-on-error', 'git push'):
+            self.assertNotIn(flag,deploy)
+        self.assertEqual(deploy.count('persist-credentials: false'),1)
+        self.assertEqual(deploy.count('sparse-checkout: libipro'),1)
+        self.assertLess(deploy.index('sparse-checkout: libipro'),deploy.index('uses: actions/deploy-pages@'))
+        self.assertLess(deploy.index('uses: actions/deploy-pages@'),deploy.index('libipro.hosted readback'))
         for name,row in pins.items():
             self.assertRegex(row['digest'],r'^[0-9a-f]{40}$')
             self.assertEqual(row['url'],'https://github.com/actions/'+name+'/releases/tag/'+row['tag'])
