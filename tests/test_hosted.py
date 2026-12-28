@@ -30,6 +30,11 @@ class Case(Work):
         self.pins.start();self.addCleanup(self.pins.stop)
         self.env=ENV.copy()
         self.stamp()
+        # Drive both the instant and the Moscow calendar from the same fixture.
+        # Keep the real stale-day rule active in reflect() and cover it below.
+        clock_day=patch.object(dailylog,'today',side_effect=lambda:dailylog.at_day(self.clock.return_value))
+        clock_day.start()
+        self.addCleanup(clock_day.stop)
     def prepare(self,op='update',old=V0,new=V1,state='published',prior=None,publish=True):
         if op!='update':self.env.update(GITHUB_EVENT_NAME='workflow_dispatch')
         self.env.update(REQUEST=op)
@@ -66,6 +71,16 @@ class Receipt(Case):
         self.assertTrue(c['changed'] and c['full'])
         self.assertEqual(c['checked']['trace'],dailylog.last_report(self.home)['trace']['sha256'])
         self.assertIn('/actions/runs/123',h.print_receipt({'cloud':c}))
+    def test_moscow_day_changes_at_2100_utc(self):
+        self.clock.return_value=DAY+'T20:59:59+00:00'
+        self.assertEqual(dailylog.today(),DAY)
+        self.clock.return_value=DAY+'T21:00:00+00:00'
+        self.assertEqual(dailylog.today(),shift(DAY))
+    def test_yesterdays_result_is_not_fresh(self):
+        with patch.object(dailylog,'today',return_value=shift(DAY)):
+            self.prepare()
+        self.assertEqual(dailylog.last_report(self.home)['status'],'review')
+        self.assertRaises(Refuse,self.finish)
     def test_no_change(self):
         c=self.check(old=V1,state='unchanged')
         self.assertTrue(c['full']and not c['changed'])
