@@ -49,6 +49,9 @@ button:disabled{color:#314c5c;background:#e8edef;cursor:wait}button.primary:hove
 #display{min-height:24px;font-size:14px;margin-bottom:6px}
 ul{list-style:none;padding:0;border:1px solid var(--line);border-radius:15px;background:white}
 li{border-bottom:1px solid var(--line)}
+.foot details a{display:inline-flex;align-items:center;min-height:46px;max-width:100%;line-height:1.3;overflow-wrap:anywhere}
+.foot details li{padding:4px 14px 12px;overflow-wrap:anywhere}
+.foot details li:last-child{border-bottom:0}
 li:last-child{border:0}summary{list-style:none;display:flex;gap:8px 14px;align-items:center;min-height:48px;padding:16px 20px;border-radius:12px}summary::-webkit-details-marker{display:none}
 summary:hover{background:#f1f7f7}summary:after{content:"";width:8px;height:8px;flex:0 0 8px;border-right:2px solid #466876;border-bottom:2px solid #466876;transform:rotate(45deg);margin:0 3px 4px 4px}
 [open]>summary:after{transform:rotate(225deg);margin-block:5px 0}

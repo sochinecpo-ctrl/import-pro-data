@@ -26,7 +26,7 @@
     const detail=(s,body,show=false)=>'<details'+(show?' open':'')+'><summary>'+ent(s)+'</summary>'+body+'</details>'
     const field=(k,v)=>'<div><dt>'+ent(k)+'</dt><dd>'+ent(v)+'</dd></div>'
     const facts=items=>'<dl>'+items.map(([k,v])=>field(k,v)).join('')+'</dl>'
-    const links=t=>'<div class="docLinks24">'+out(registry,'Реестр ЕАЭС')+
+    const links=t=>'<div class="docLinks24">'+out(registry,'Полный реестр ЕАЭС')+
       (!['10','20'].includes(t)?out(cert,'Сертификаты РФ'):'')+
       (!['05','15'].includes(t)?out(decl,'Декларации РФ'):'')+'</div>'
     const timeline=()=>detail('Что дополнительно проверить в России',
@@ -34,18 +34,31 @@
       wrap(out(group,'Реестры Росаккредитации')+out(agency,'Аккредитованные лица'),'docLinks24')+
       note('Вступление решения № 118 приостановлено с 24.09.2026. Решение № 157 об отмене опубликовано 09.12.2026. Указанная дата вступления в силу — 08.01.2027. Проверьте документы и последующие изменения.')+
       wrap(out('https://docs.eaeunion.org/documents/463/10915/','Решение № 118')+out('https://docs.eaeunion.org/documents/463/11080/','Решение № 157'),'docLinks24'))
-    function coverage(db){
+    function coverage(db,absent=false){
      if(!db?.received?.length)return warn('Выпуски ЕАЭС недоступны. Поиск не выполнен. Откройте реестр по ссылке.')+arrow('retry','Повторить загрузку')
      const {q,received,held,total,fail,complete}=db
      const last=received[0].s.stamp,first=received.at(-1).s.stamp
-     const gap=held||fail.length||complete!==7
-     const stale=last!==today()
-     return (gap?warn('Есть пропуски или неподтверждённые файлы. Сверьте номер в полном реестре.'):'')+
-       (stale?warn((last<today()?'Последний доступный выпуск на ':'Дата выпуска позже даты устройства — ')+date(last)+'. Проверьте свежесть данных.'):'')+
-       detail((gap?'Получено выпусков — '+received.length+' из 7':'Изменения за '+dayAfter(first)+' — '+dayAfter(last))+' · '+nfmt(total)+' записей',
+     const wanted=Array.from({length:7},(_,i)=>shifted(q.target,-i))
+     const files=new Set(received.map(({s})=>s.stamp))
+     const misses=wanted.filter(t=>!files.has(t)||q.tried?.[t]&&q.tried[t]!=='ok')
+     const currentFiles=wanted.length-misses.length
+     const gap=held||fail.length||complete!==7||misses.length
+     const current=today()
+     const stale=last!==current
+     const saved=d=>!wanted.includes(d)||misses.includes(d)
+     const lost=misses.map(d=>dayAfter(d))
+     const lines=[]
+     if(absent)lines.push('Номера нет в загруженных изменениях. Это не доказывает подделку.')
+     if(gap)lines.push('Сверено '+currentFiles+' из 7 выпусков.'+(lost.length?' Не проверены изменения за '+lost.join(', ')+'.':' Часть файлов требует проверки.'))
+     if(stale&&!(gap&&q.target===current&&last<current&&misses.includes(q.target)))
+      lines.push(last<current?'Последние данные за '+dayAfter(last)+'.':'Дата выпуска '+date(last)+' позже сегодняшней. Проверьте дату устройства.')
+     if(lines.length)lines.push(absent?'Проверьте номер и полный реестр ЕАЭС.':'Сверьтесь с полным реестром ЕАЭС.')
+     return (lines.length?warn(lines.join(' ')):'')+
+       detail((gap?'Период проверки '+dayAfter(wanted.at(-1))+' — '+dayAfter(q.target):'Изменения за '+dayAfter(first)+' — '+dayAfter(last))+' · '+nfmt(total)+' записей'+(gap?' с архивом':''),
         note('Каждый выпуск охватывает сутки до 00:00 МСК указанной в архиве даты. Один документ может встречаться несколько раз.')+
+        note('Проверка источника · '+date(q.target)+'. Сверка файлов не подтверждает действие документа в России.')+
         (fail.length?warn('Не прочитаны файлы на '+fail.map(date).join(', ')+'.'):'')+
-        '<ul>'+received.map(({s})=>'<li>'+out(urlDay(s.stamp),'За '+dayAfter(s.stamp))+ ' · '+nfmt(s.count)+'</li>').join('')+'</ul>'+
+        '<ul>'+received.map(({s})=>'<li>'+out(urlDay(s.stamp),'За '+dayAfter(s.stamp))+' · '+nfmt(s.count)+(saved(s.stamp)?' · архивная копия':'')+'</li>').join('')+'</ul>'+
         wrap(out(passport,'Описание данных ЕЭК'),'docLinks24'))
     }
     const historyData=r=>facts([['Вид',types[r[2]]],['Страна регистрации',states[r[1]]],
@@ -57,11 +70,8 @@
        facts([['Техрегламенты',entry.r[8].join(', ')||'нет сведений'],['Точные коды',entry.r[9].join(', ')||'нет сведений']]))
     function result(db,matches){
      const hit=matches[0]
-     let box=coverage(db)
-     if(!hit){
-      if(db?.received?.length)box=warn('В загруженных изменениях номер не найден. Проверьте написание и полный реестр. Отсутствие здесь не доказывает подделку.')+box
-      return box+links()+timeline()
-     }
+     const box=coverage(db,!hit)
+     if(!hit)return box+links()+timeline()
      const r=hit.r,other=matches.slice(1)
      const name=hit.ambiguous?'Несколько записей':'В файле ЕАЭС — '+statuses[r[3]].toLocaleLowerCase('ru')
      return '<section class="docResult24"><h3>'+ent(name)+'</h3>'+

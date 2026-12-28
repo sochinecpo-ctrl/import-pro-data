@@ -651,22 +651,31 @@
   const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',contents)),n=>n.toString(16).padStart(2,'0')).join('')
   if(sha!==expected.sha256)throw Error('different')
  }
- async function check(){
+ async function check(quiet=false){
   if(busy)return
-  busy=true;state='loading';draw()
+  busy=true
+  if(!quiet){state='loading';draw()}
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),16000)
   try{
    await validate('data/manifest.json',receipt.manifest,ctrl.signal)
-   if(receipt.backup){
-    await validate('reserve.json',receipt.backup,ctrl.signal)
-    await validate('data/manifest.json',receipt.manifest,ctrl.signal)
-   }
+   if(receipt.backup)await validate('reserve.json',receipt.backup,ctrl.signal)
+   // A reference update may not change the financial manifest. Check the
+   // small descriptors as well. Data packets stay lazy and independently pinned.
+   if(receipt.troisMeta)await validate('trois.json',receipt.troisMeta,ctrl.signal)
+   if(receipt.eacMeta)await validate('eac.json',receipt.eacMeta,ctrl.signal)
+   if(receipt.backup||receipt.troisMeta||receipt.eacMeta)await validate('data/manifest.json',receipt.manifest,ctrl.signal)
    state='valid';checked=Date.now()
   }catch(err){state=err?.message==='different'?'mismatch':'offline'}
-  finally{clearTimeout(timer);busy=false;draw()}
+  finally{
+   clearTimeout(timer);busy=false
+   document.documentElement.dataset.iprEdition=state
+   document.dispatchEvent(new Event('ipro:edition'))
+   draw()
+  }
  }
+ document.addEventListener('ipro:poll',()=>check(true))
  document.addEventListener('ipro:roll-day',draw)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-checked>300000)check()})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-checked>300000)check(true)})
  window.addEventListener('pageshow',e=>{if(e.persisted)check()})
  check()
 })

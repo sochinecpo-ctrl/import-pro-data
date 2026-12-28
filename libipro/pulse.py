@@ -163,12 +163,17 @@ def register_html(ip):
 def conform_html(eac):
     if eac is None:return ''
     from .conformity import CARD,FSA,REG,remote,period,summary,WINDOW
+    from .core import shift
     s=summary(eac)
+    stamps={row['stamp']for row in eac['days']}
+    wanted=[shift(eac['target'],-i)for i in range(WINDOW)]
+    covered={stamp for stamp in wanted if stamp in stamps and eac['tried'].get(stamp,'ok')=='ok'}
     months=''
     for o in eac['days']:
         d=o['stamp']
         day0=period(d)['from_date'][:10]
-        months+=(f'<li><a href="{remote(d)}" rel="noreferrer noopener">Изменения за {ru_date(day0)}</a>'
+        hint=''if d in covered else ' · архивная копия'
+        months+=(f'<li><a href="{remote(d)}" rel="noreferrer noopener">Изменения за {ru_date(day0)}</a>{hint}'
            f' · {number(o["count"])} записей. Получено {reading_time(o["at"])} МСК за {o["ms"]/1000:.1f} с.'
            f' Архив {number(o["size"])} байт.<code>{o["archive"]}</code></li>')
     census=''
@@ -193,10 +198,11 @@ def conform_html(eac):
         census=f'<p>{count}Проба CSV — {msg}.</p><p>Росаккредитация. Проверена доступность открытых страниц. Российский статус документов проверяйте отдельно.</p><ul>'+''.join(
             f'<li><a href="{FSA[k]}" rel="noreferrer noopener">{v}</a> · {notes[probe["rf"][k]]}</li>'for k,v in rf.items())+'</ul>'
     labels={'review':'нужна сверка архива','limited':'не хватило времени','unavailable':'нет ответа'}
-    missing=' '.join(ru_date(d)+' — '+labels[v]+'.' for d,v in sorted(eac['tried'].items(),reverse=True) if v!='ok')
+    labels.update(unavailable='выпуск не получен')
+    missing=' '.join('За '+ru_date(shift(d,-1))+' — '+labels.get(eac['tried'].get(d),'нет проверенного выпуска')+'.' for d in wanted if d not in covered)
     return f"""<section class="block foot" aria-labelledby="ec"><h2 id="ec">Сертификаты и декларации</h2>
-<p>Суточные архивы ЕАЭС. Последовательных выпусков к 00:00 МСК {ru_date(eac['target'])} — {s['n']} из {WINDOW}.
-Записей в сохранённых выпусках — {number(s['rows'])}. {missing}</p>
+<p>Изменения ЕАЭС за {ru_date(shift(wanted[-1],-1))} — {ru_date(shift(wanted[0],-1))}. Сверено {len(covered)} из {WINDOW} выпусков. {missing}</p>
+<p>Проверка источника — {reading_time(eac['attempted'])} МСК. Записей в сохранённых выпусках — {number(s['rows'])}.</p>
 <p>Это только изменения. Документы без недавних изменений ищите в полном реестре. Период отсчитывается до начала указанной даты.</p>
 <div class="bar"><a href="{REG}" rel="noreferrer noopener">Полный реестр</a><a href="{CARD}" rel="noreferrer noopener">Карточка ЕЭК</a><a href="./eac.json">Сведения о файлах</a></div>
 <details><summary>Доступность источников и даты</summary>{issuer_label}{census}<ul>{months}</ul></details></section>"""
@@ -236,6 +242,8 @@ def render(who,manifest,backup,ip=None,eac=None):
     script=P(__file__).with_name('pulse.js')
     require(script.is_file()and not script.is_symlink()and 0<script.stat().st_size<20000,FAIL)
     pins=dict(manifest=a['manifest'],backup=a['backup'],day=a['day'],edition=a['date'],at=a['at'],origin=run)
+    for k in ('troisMeta','eacMeta'):
+        if k in a:pins[k]=a[k]
     js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+'\n})();'
     require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
     csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
@@ -250,13 +258,13 @@ def render(who,manifest,backup,ip=None,eac=None):
 <div id="snapshot"><div class="metrics">
 <div class="metric"><span class="meta">База для расчёта</span><strong>{date}</strong><p class="muted">{number(a['codes'])} кодов · № {a['release']}</p></div>
 <div class="metric"><span class="meta">Проверка источников</span><strong>{reading_time(a['at'])}</strong><p class="muted">{'Попытка '+str(sync['attempt'])+' из 4' if sync else 'Журнал не получен'}</p></div>
-<div class="metric"><span class="meta">Файлы сверены</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
+<div class="metric"><span class="meta">Сверено разделов</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
 <div id="validation"><p id="verified" class="hold" role="status">Снимок страницы. Текущий выпуск ещё не подтверждён.</p>
 <button type="button" id="reread" hidden>Сверить с сайтом</button></div></div>
 <section class="block run" aria-labelledby="clock"><div class="line"><h2 id="clock">Ежедневный запуск</h2><span class="tag info">{caption}</span></div>
 <p>{op.capitalize()} · начало {reading_time(run['start'])}.</p>
 <div class="bar"><a href="{ACTIONS}/runs/{run['run']}" rel="noreferrer noopener" target="_blank">Запуск № {run['run']} ↗</a>
-<span class="muted">{run['event']} · попытка {run['attempt']}</span></div>
+<span class="muted">Попытка запуска на GitHub · {run['attempt']}</span></div>
 <div class="notice"><p id="schedule" role="status">{schedule_hint}</p><p id="schedule-note">План — ежедневно в 06:00 МСК. GitHub может задержать запуск.</p></div>
 <div class="bar"><button type="button" class="primary" id="probe" hidden>Проверить расписание</button>
 <a href="{WORKFLOW}?query=event%3Aschedule" target="_blank" rel="noopener noreferrer">Журнал GitHub ↗</a></div>
@@ -267,6 +275,7 @@ def render(who,manifest,backup,ip=None,eac=None):
 <section class="block foot" aria-labelledby="verify"><h2 id="verify">Как проверить выпуск</h2>
 <p>Основные файлы загружаются по HTTPS. Данные резервного канала HTTP требуют сверки с первоисточником. Если основной источник недоступен, новая сумма на основании резерва не появляется.</p>
 <div>Идентификатор расчётной базы<code>{a['edition']}</code></div>
+<div>Тип события в GitHub<code>{run['event']}</code></div>
 <div>SHA-256 манифеста сайта<code>{a['manifest']['sha256']}</code></div>
 <div class="bar"><a href="./data/manifest.json">Манифест выпуска</a><a href="./SHA256SUMS.txt">Контрольные суммы файлов</a></div>
 <p class="muted">Результат калькулятора предварительный. Проверка файлов не подтверждает применимость ставок, льгот или мер по вашей декларации.</p></section>

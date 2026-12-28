@@ -86,9 +86,11 @@ def payload(who,manifest,backup,ip=None,eac=None):
     if ip is not None:
         from .trois import evidence
         out['trois']=evidence(ip)
+        out['troisMeta']=file_info(raw(ip))
     if eac is not None:
         from .conformity import verify
         out['eac']=verify(eac)
+        out['eacMeta']=file_info(raw(eac))
     if log is not None:out['panel']=filter_rows(log,out['reserve'])
     return out
 
@@ -235,7 +237,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1301660,'7f0d270180e5632f9e505c6c1463d9d9b289524b0f1174b7227caa431528454f']
+DISPLAY_NEW=[1318356,'429ad4676e1570cdd1af7990af53b5701ba2e7e605e1ea4b2cdda45cf4e1a0b8']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -289,16 +291,28 @@ DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 DAY_START=b"<script>\n'use strict';\nconst tnvedLookup = {};"
 LOADING_OLD='<strong>Проверяю программу и справочники</strong><p>Если экран остаётся на месте, откройте исходный HTML в браузере с включённым JavaScript. Файл можно восстановить из архива.</p>'.encode()
 LOADING_NEW="""<style>
+#boot58{overflow:auto;box-sizing:border-box;overscroll-behavior:contain;overflow-wrap:anywhere}
 #boot58 .start26{display:block;max-width:490px;margin:10vh auto 0;padding:24px;background:white;border:1px solid #d9e4e9;border-radius:20px}
 #boot58 .start26 b{display:block;font-size:19px;color:#006c56;margin-bottom:14px}
 #boot58 .start26 strong{display:block;font-size:clamp(19px,4vw,26px);line-height:1.25;letter-spacing:-.02em}
 #boot58 .start26 p{font-size:15px;line-height:1.45;margin:12px 0 0;color:#435969}
-#boot58 .later26{visibility:hidden;animation:show26 0s step-end 9s forwards}
-@keyframes show26{to{visibility:visible}}
+#boot58 .start26 .later26{visibility:hidden;max-height:0;overflow:hidden;margin-top:0;animation:show26 0s step-end 9s forwards}
+@keyframes show26{to{visibility:visible;max-height:none;overflow:visible;margin-top:10px}}
+@media(max-height:500px),(max-width:359px){
+ #boot58{padding:16px!important}
+ #boot58 .start26{padding:16px;margin:3vh auto 0}
+ #boot58 .start26 p{margin-top:8px}
+ #boot58 .start26 b{margin-bottom:8px}
+ #boot58 .start26 strong{font-size:19px}
+}
 </style><div class="start26"><b>Импорт PRO</b><strong>Загружаем и проверяем справочники…</strong>
 <p>Файл поставки останется на вашем устройстве.</p>
 <p class="later26">Загрузка занимает больше времени, чем обычно. Если экран не меняется, проверьте соединение и обновите страницу.</p>
-<noscript><p>Откройте программу в браузере с включённым JavaScript.</p></noscript></div>""".encode()
+<noscript><style>
+body>#boot58~*,#boot58 .start26>strong,#boot58 .start26>p{display:none!important}
+#boot58 noscript{display:block!important}
+</style><strong>Для расчёта нужен JavaScript</strong>
+<p>Включите JavaScript в настройках браузера и обновите страницу. Если вы просматриваете файл в почте, откройте его в браузере.</p></noscript></div>""".encode()
 
 def local_day(html,reverse=False):
     """Restore the original script and its exact checksum on unpack."""

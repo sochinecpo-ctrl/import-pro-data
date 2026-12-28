@@ -147,3 +147,53 @@
     return '<div class="tar58"><small>Базовый тариф ЕАЭС · '+ent(dateLabel(info.asOf))+'</small>'+
      '<div class="rate58">'+ent(d.text)+'</div>'+hint+link(d.url+'#page='+d.page,'Страница тарифа')+notes+'</div>'
    }
+
+   // Only a ten-digit tariff number is shared. Never derive links from the active URL.
+   const shareBase27='https://sochinecpo-ctrl.github.io/import-pro-data/#code='
+   function showLink27(c){
+    if(!valid(c)||book58.code!==c)return
+    const url=shareBase27+c
+    modal58('Ссылка на код '+fmt58(c),
+     '<div class="stack58">'+
+     '<p>По ссылке откроется код в справочнике на сайте. Страна, цены и данные поставки в ссылку не входят.</p>'+
+     '<label class="field58">Ссылка на карточку<textarea class="codeLink27" id="publicUrl58" rows="3" readonly spellcheck="false">'+ent(url)+'</textarea></label>'+
+     b58('copyLink27','Скопировать ссылку','primary58')+
+     '<div role="status" id="linkState58"></div>'+
+     tiny58('У получателя может быть другая редакция базы. Сверьте дату и условия ввоза отдельно.')+'</div>')
+    const input=$d('publicUrl')
+    const select=()=>{input.focus();input.select();input.setSelectionRange(0,url.length)}
+    const copy=dialog.querySelector('[data-w58=copyLink27]')
+    copy.addEventListener('click',async ev=>{
+     ev.stopPropagation()
+     const note=$d('linkState')
+     try{
+      await navigator.clipboard.writeText(url)
+      if(note?.isConnected)note.textContent='Ссылка на код скопирована.'
+     }catch{
+      if(note?.isConnected&&input.isConnected&&dialog.open){
+       select()
+       note.textContent='Ссылка выделена. Нажмите «Копировать» в меню устройства.'
+      }
+     }
+    })
+   }
+   function linked27(tab){
+    if(!/^code=[0-9]{10}$/.test(tab)||tab.length!==15)return ''
+    return tab.slice(5)
+   }
+   function openLink27(code){
+    if(!code||document.querySelector('dialog:modal')||current!=='product'||location.hash!=='#code='+code)return
+    // The card is a local view. Keep the browser URL in sync on subsequent searches.
+    try{history.replaceState(history.state,'','#product')}catch{}
+    clearTimeout(catalogDelay58)
+    book58.origin=''
+    changeQuery58(code)
+    if(valid(code)){
+     cardFor58(code,'')
+    }else{
+     const output=$d('directory')
+     if(output)output.innerHTML=note58('Код '+code+' отсутствует в выбранной редакции. Уточните номер и дату.','caution')
+     const message=output?.firstElementChild
+     if(message){message.tabIndex=-1;focus58(message,'center')}
+    }
+   }

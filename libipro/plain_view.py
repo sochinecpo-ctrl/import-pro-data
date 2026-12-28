@@ -59,7 +59,42 @@ JS="""
     new MutationObserver(attach).observe(shell,{childList:true})
     attach()
    })()
+   // Recheck the public files without navigating, accepting a pending edition,
+   // or mutating a user's invoice. Feed27 owns the network and storage checks.
+   function pageChanged27(){
+    return feedState27.web&&document.documentElement.dataset.iprEdition==='mismatch'
+   }
+   function pageAdvice27(){
+    if(!feedState27.web)return ''
+    return '<section class="mismatch27" role="note"'+(pageChanged27()?'':' hidden')+'><strong>Версии файлов различаются</strong>'+
+     '<p>Сохраните расчёт. Откройте сайт в новой вкладке и сверьте дату базы. Эта вкладка останется открытой.</p>'+
+     '<a href="./" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть сайт в новой вкладке ↗</a></section>'
+   }
+   function editionNotice27(){
+    const different=pageChanged27()
+    document.querySelectorAll('#window58 .mismatch27').forEach(e=>{
+     if(!different&&e.contains(document.activeElement))dialog.querySelector('button')?.focus({preventScroll:true})
+     e.hidden=!different
+    })
+    if(inDesk())status()
+   }
+   let releaseRead27=0
+   function receiptPoll27(){
+    const r=feedState27.cloud.lastRead
+    if(r&&r!==releaseRead27){
+     const again=releaseRead27>0
+     releaseRead27=r
+     if(again)document.dispatchEvent(new Event('ipro:poll'))
+    }
+   }
+   function checkVisible27(){
+    const s=feedState27
+    if(document.hidden||document.prerendering||!s.web||s.loading||s.busy||s.blocked||s.pending||s.cloud.reading||!s.cloud.lastRead)return
+    const age=Date.now()-s.cloud.lastRead
+    if(age>=1800000||age<0)void Feed27.check()
+   }
    function verifiedDay22(){
+    if(document.documentElement.dataset.iprEdition!=='valid')return false
     const z=feedState27,s=z.cloud,r=s.log,day=today()
     if(!z.web||!z.online||z.pending||z.loading||z.busy||z.fault||z.blocked||s.reading||s.offline||
      s.failures.length||!s.trace||!r||!['published','unchanged'].includes(r.status)||
@@ -153,13 +188,13 @@ LABELS=(
  ("barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)",
  """if(short22){
      const day='База '+dateLabel(official.date)
-     const help=isNew22?'Сверены все 15 разделов':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
+     const help=pageChanged27()?'Сверьте версии файлов':isNew22?'Сверены все 15 разделов':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
      barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',18)+'<span>'+ent(day)+'<small>'+ent(help)+'</small></span>',oldDate?'status58 accent58 stale58':'status58')+journal22
     }else barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)"""),
  ("node.hidden=!open\n    if(open){",
   "node.hidden=!open||joinJournal22()\n    if(open&&!node.hidden){"),
  ("<p>Excel (.xlsx) · до 12 МБ</p>'+",
-  "<p>Excel (.xlsx) · до 12 МБ · до 500 товаров</p>'+"),
+  "<p>Excel (.xlsx) до 12 МБ · CSV и TSV до 1 МБ<br>До 500 товаров в расчёте</p>'+"),
  ("<span>Обработка на вашем устройстве</span></div><p class=\"drawCaption27\">До 500 товаров на расчёт. Большой инвойс можно разделить.</p><p class=\"notice272\" id=\"startLimit272\">Предварительный расчёт ввоза в Россию. Суммы к уплате уточните по декларации.</p></div>",
   "<span>Файл остаётся на устройстве</span></div></div>"),
  ("'text58 open271')+'</div></div>'+recent58()",
@@ -247,6 +282,11 @@ LABELS+=(
  ("'Требуют внимания · '+b+' из '+Object.keys(labels).length+'. Проблемные источники показаны первыми.'",
   "sourceMeter22(z)+'. Сначала показаны разделы, требующие проверки.'"),
  ("   Feed27.on(sync27)\n   Editions27.listen", """   Feed27.on(sync27)
+   Feed27.on(receiptPoll27)
+   document.addEventListener('ipro:edition',editionNotice27)
+   document.addEventListener('visibilitychange',checkVisible27)
+   window.addEventListener('pageshow',checkVisible27)
+   window.setInterval(checkVisible27,300000)
    let deskDay22=today()
    document.addEventListener('visibilitychange',daySwitch22)
    window.addEventListener('pageshow',daySwitch22)
@@ -255,7 +295,7 @@ LABELS+=(
  ("const oldDate=today()!==official.date\n    const basis=(oldDate?'База '+dateLabel(official.date)+' · сверить дату':'Ставки на '+dateLabel(official.date))+' · '+Feed27.version()",
   """const isNew22=verifiedDay22(),future22=official.date>today()
     const oldDate=!isNew22
-    const help22=isNew22?'Сверена на сегодня':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
+    const help22=pageChanged27()?'Сверьте версии файлов':isNew22?'Сверена на сегодня':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
     const basis='База '+dateLabel(official.date)+' — '+help22
     const warning26=document.getElementById('basis26')
     if(warning26){
@@ -281,9 +321,9 @@ LABELS+=(
  ("Например, робот-пылесос или 8508","Пылесос или 8508"),
  ("Найдите варианты и сверьте характеристики.","Сравните товар с описанием в тарифе."),
  ("if(k==='quoteCode'){single58(c,book58.origin);return true}",
-  "if(k==='codeInfo23'){copyCard23(c);return true}\n    if(k==='quoteCode'){single58(c,book58.origin);return true}"),
+  "if(k==='showLink27'){showLink27(c);return true}\n    if(k==='codeInfo23'){copyCard23(c);return true}\n    if(k==='quoteCode'){single58(c,book58.origin);return true}"),
  ("note58((radio?'Для кода предусмотрен фиксированный сбор за декларацию. ':'Обычный сбор зависит от условий и стоимости всей декларации. ')+link(radio?official.fees17.web.radio:official.fees17.web.tariffs,radio?'Перечень':'Шкала'))+\n     "+QUOTE,
-  "(info23?.duty?b58('codeInfo23','Скачать справку · JSON','text58','data-code=\"'+c+'\"'):'')"),
+  "(info23?.duty?b58('codeInfo23','Скачать справку · JSON','text58','data-code=\"'+c+'\"'):'')+b58('showLink27','Ссылка на код','text58','data-code=\"'+c+'\"')"),
  ("link(official.sources.vat.url,'НДС')+link(official.fees17.web.tariffs,'Шкала сбора')",
   "link(vatFNS23,'НДС · ФНС')+link(feeDoc23(),'Шкала сбора')+link(feeRev23(),'Изменения № 1638')"),
  ("link(official.fees17.web.radio,'Фиксированный сбор')","link(feeDoc23(),'Радиоэлектроника · приложение № 1')"),
@@ -473,4 +513,99 @@ LABELS+=(
   "b58('cloudRead272',feedState27.busy?'Проверяем…':'Проверить выпуск'"),
  ("Кнопка проверяет, появился ли на сайте новый выпуск. Инвойсы и ответы остаются на устройстве.",
   "Можно проверить новый выпуск на сайте. Инвойсы и ответы остаются на устройстве."),
+)
+
+LABELS+=(
+ ("    go(Object.hasOwn(tabs58,tab)?tab:'invoice',false,false)",
+  """    const shared27=linked27(tab)
+    go(shared27?'product':Object.hasOwn(tabs58,tab)?tab:'invoice',false,false)"""),
+ ("    if(tab==='quick'){\n     if(current)leave()",
+  """    const jump27=linked27(tab)
+    if(jump27){
+     if(!document.querySelector('dialog:modal')&&!loading&&!ask&&!warning){
+      if(current!=='product')go('product',false,false)
+      ready.then(()=>openLink27(jump27)).catch(()=>{})
+     }else{
+      try{history.replaceState(history.state,'','#'+(current||'quick'))}catch{}
+     }
+     return
+    }
+    if(tab==='quick'){
+     if(current)leave()"""),
+ ("ready.then(()=>{if(inDesk()){bar();if(['mine','product'].includes(current))view58(false);",
+  """ready.then(()=>{if(inDesk()){bar();if(['mine','product'].includes(current))view58(false);if(shared27)openLink27(shared27);"""),
+)
+
+LABELS+=(
+ ("""id="cloudPanel272">'+banner+why+err+""","""id="cloudPanel272">'+pageAdvice27()+banner+why+err+"""),
+ ("modal58('О данных',updatePanel27()+", "modal58('О данных',pageAdvice27()+updatePanel27()+"),
+)
+
+# Reuse the invoice wizard, local confirmation and calculation rules for text files.
+LABELS+=(
+ ("   if(!file&&!demo)return\n   if(own&&!confirm('Открыть другой инвойс?",
+  "   if(!file&&!demo)return\n   if(!demo&&/\\.(?:csv|tsv)$/i.test(file.name)&&Desk58.inDesk())return Desk58.openDelimited27(file)\n   if(own&&!confirm('Открыть другой инвойс?"),
+ ("""id="file53" aria-label="Выбрать инвойс XLSX" accept=".xlsx" """,
+  """id="file53" aria-label="Выбрать инвойс XLSX, CSV или TSV" accept=".xlsx,.csv,.tsv" """),
+ ("Перетащите один товарный инвойс XLSX.","Перетащите один инвойс в формате XLSX, CSV или TSV."),
+ ("Загрузить инвойс из Excel","Загрузить инвойс из Excel, CSV или TSV"),
+ ("   function pasteWindow58(text=''){",utility('invoice_text.js')+"   function pasteWindow58(text='',source27=''){"),
+ ("    modal58('Вставить таблицу из Excel',\n     tiny58('Скопируйте заголовки",
+  """    modal58(source27?'Проверить '+source27:'Вставить таблицу из Excel',
+     (source27?tiny58('Сверьте названия и суммы с оригиналом. Если исправите таблицу, проверьте строки ещё раз.'):tiny58('Скопируйте заголовки"""),
+ ("страны происхождения и коды ТН ВЭД.')+\n     '<label for=\"pasted58\"", "страны происхождения и коды ТН ВЭД.'))+\n     '<label for=\"pasted58\""),
+ ("    const {rows}=office31().readList(new TextEncoder().encode(clean),'Данные.csv')","    const rows=delimitedRows27(clean)"),
+ ("     $d('pasted').value=text\n     checkPaste58()",
+  "     $d('pasted').value=text\n     foldRows27(source27)\n     checkPaste58()"),
+ ("     const v=preview(doc,0,false,'Таблица из буфера обмена',external)",
+  """     const from27=$d('pasted').dataset.source27
+     const v=preview(doc,0,false,from27||'Таблица из буфера обмена',external)
+     if(v.q.goods.length>500)throw Error('В одном расчёте до 500 товаров. Для разделения загрузите исходную книгу XLSX.')"""),
+ ("v.notes.unshift('Скопированные значения. Сверьте видимые строки и итог с исходной книгой.')",
+  "v.notes.unshift(from27?'Текстовая таблица. Сверьте строки и итог с оригиналом.':'Скопированные значения. Сверьте видимые строки и итог с исходной книгой.')"),
+ ("Заменить текущий инвойс и расходы вставленной таблицей?","Заменить текущий инвойс и расходы проверенной таблицей?"),
+ ("return {inDesk,recordRows58,print58,","return {inDesk,openDelimited27,recordRows58,print58,"),
+)
+
+LABELS+=(
+ ("fail58(/^[А-ЯЁ]/.test(e.message)?e.message:'Таблицу не удалось прочитать. Проверьте разделители и строки.','pasted')",
+  "textProblem27(e)"),
+ ("""tiny58('До открытия инвойса текущая поставка остаётся без изменений. Если у файла есть скрытые строки или формулы, лучше загрузите исходный XLSX.'),'pasted')""",
+  """tiny58(source27?'До открытия инвойса исходный расчёт не меняется.':'До открытия инвойса текущая поставка остаётся без изменений. Если у файла есть скрытые строки или формулы, лучше загрузите исходный XLSX.'),source27?'caption':'pasted')"""),
+)
+
+LABELS+=(
+ ("title('Сверьте с инвойсом',own.file+' · лист «'+own.sheetName+'»')",
+  """title('Сверьте с инвойсом',/^(?:CSV|TSV) · (?:UTF-8|Windows-1251)$/.test(own.file)||own.file==='Таблица из буфера обмена'?own.file:own.file+' · лист «'+own.sheetName+'»')"""),
+)
+
+# The text preview may split a validated list. This never replaces the open invoice.
+LABELS+=(
+ (r"""if(clean.length>1000000||clean.split('\n',515).length>513)throw Error('Объём текста слишком велик. Вставьте до 500 товаров или загрузите Excel.')""",
+  r"""if(clean.length>1000000||clean.split('\n',5001).length>5000)throw Error('Сократите таблицу до 5 000 строк вместе с заголовком и итогом и до миллиона символов.')"""),
+ ("""if(rows.length>502)throw Error('Допустимо не более 500 товаров.')""",
+  """if(rows.length>5000)throw Error('Допустимо до 5 000 строк, включая заголовок и итог.')"""),
+ ("""     if(!t?.ok)throw Error(t?.problem||'Не удалось найти инвойс. Проверьте столбцы и заголовки.')""",
+  """     const large27=!t?.ok&&/500 товарных строк/u.test(t?.problem||'')&&rows.length>=502
+     if(!t?.ok&&!large27)throw Error(t?.problem||'Не удалось найти инвойс. Проверьте столбцы и заголовки.')"""),
+ ("""     const unknown=rows[0].filter((v,i)=>!Object.values(map).includes(i+1)&&rows.slice(1).some(row=>row[i]))
+     if(unknown.length)throw Error('Не распознаны столбцы «'+unknown.join('», «').slice(0,128)+'». Загрузите файл Excel или используйте заголовки шаблона.')""",
+  """     const unknown=rows[0].filter((v,i)=>!Object.values(map).includes(i+1)&&rows.slice(1).some(row=>row[i]))
+     if(unknown.length)throw Error('Не распознаны столбцы «'+unknown.join('», «').slice(0,128)+'». Используйте заголовки шаблона или настройте столбцы в XLSX.')
+     if(large27)return splitText27(bk,external,doc,rows,map,button,currentPaste)"""),
+ ("""    if(!csv27||!warning||stampid!==csv27.stamp||current!=='invoice')return fail58('Повторно выберите файл инвойса.')""",
+  """    if(k==='saveSplit27'&&textParts27.has($d('splitNote27'))){
+     const saved=textParts27.get($d('splitNote27'))
+     if(current!=='invoice'||stampid!==saved.stamp||loading||isRestoring58||ask)return fail58('Таблица изменилась. Проверьте её заново.')
+     return splitSave27(saved)
+    }
+    if(!csv27||!warning||stampid!==csv27.stamp||current!=='invoice')return fail58('Повторно выберите файл инвойса.')"""),
+ ("""      if(!note?.isConnected||csv27!==z||stampid!==z.stamp)return
+      note.textContent=""",
+  """      if(!note?.isConnected||!z||(csv27!==z&&textParts27.get(note)!==z)||stampid!==z.stamp)return
+      note.textContent="""),
+ ("""     if(!note?.isConnected||csv27!==z||stampid!==z.stamp)return
+     dl('Импорт PRO · инвойс""",
+  """     if(!note?.isConnected||!z||(csv27!==z&&textParts27.get(note)!==z)||stampid!==z.stamp)return
+     dl('Импорт PRO · инвойс"""),
 )
