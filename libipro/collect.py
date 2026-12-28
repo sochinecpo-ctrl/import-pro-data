@@ -160,8 +160,9 @@ class Collector:
             self.docs[name]=document('Защита рынка · '+i,ref[1],state='reference')
             self.alert('protect-'+i,'Изменён указатель мер защиты',ref[0][:170],[name])
         acts=bulletin(c,self.law_start,self.date)
-        from . import advisories
+        from . import advisories,unlisted
         self.trade_references=advisories.select(rows,acts)
+        unlisted.inspect(self,acts)
         term=re.compile('тариф|номенклатур|ввозн|пошлин|защитн|компенсационн|демпинг|нетарифн|ограничени.{0,48}товар|классификаци|квот|запрет|техническ.{0,8} регламент|лицензир|маркировк|преференц|происхожден|расследован',re.I)
         for i,x in acts.items():
             if not term.search(x['name'])and 'защиты внутреннего' not in x['department'].lower():continue

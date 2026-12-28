@@ -1,0 +1,109 @@
+"""Fixed, read-only comparison of three tax publications noticed 28 December 2026.
+
+First compare the full title and expected PDF bytes from two separate checks
+of the same portal. Separately compare number, signature date and title with
+the Parliamentary Gazette over HTTPS. Neither check confers authority.
+Only the number of an already identified document can be used for a request.
+"""
+from __future__ import annotations
+
+from .core import digest, require, sha
+
+# Portal title hash, size, portal PDF hash, law number, Gazette title hash.
+PINS = {
+    '0001202612280022': ['927ef9b4f89d1a8aaeebafaa65f5b4c79dd447c59dc04a9ee17638d0fed8017e', 2593004,
+                         '6eb26790d28003a1ffa87375c3ecc7d886b0fd94a73230323dae491094b85107',
+                         '414', '03450c1d84b644bfba57ca9ea9a9e40f4951da69ad07e74f7b58007c0a6cdd7d'],
+    '0001202612280030': ['a911ff82ad11c93ad29d3c0b45de8d17eb0d96b54196a68051b5138503ca5566', 290877,
+                         '6ee8237acc1b09b037d63b5f2e84e9e7315cba364b06dafc892ac47d484e5fe6',
+                         '418', 'c78e11dba7ebfc95ebad6bef3505b8df58deb2001706dd24b3bcd51a42e54b3a'],
+    '0001202612280033': ['42e679cfdf9cd9ef3bb081430e4d26f5804852b5d1bae55bf2d5d7858787db1d', 2036464,
+                         '4ad379d1935488bda4f2382f7985b283f4dff50b493396df348622a33867810f',
+                         '421', 'b5a7c6dcd270e1c0320805414a47256b01e6320920fad248596a3a095f9065d4'],
+}
+LOCK = '61e6f4d4931c32a90806f200d7043d5a205ef9970776236c9d56caff64713717'
+SIGNED = '2026-12-28'
+BAD = 'Не подтверждена сверка декабрьских налоговых законов'
+
+
+def locked():
+    require(digest(PINS)==LOCK,BAD)
+    return PINS
+
+
+def selected(section):
+    return sorted(locked().keys() & set((section or {}).get('sample',())))
+
+
+def observe(titles, section, obtain):
+    """Only approved URLs, never a title or link derived from remote text."""
+    from . import portal
+    data={}
+    for key in selected(section):
+        h=titles[key][0]
+        target=PINS[key]
+        size=0
+        checksum=None
+        if h==target[0]:
+            try:
+                b=obtain(portal.DOC+key,target[1])
+                require(type(b)is bytes and 0<len(b)<=target[1],BAD)
+                size=len(b)
+                checksum=sha(b)
+            except Exception:
+                pass
+        data[key]=[h,size,checksum]
+    return data
+
+
+def compare(observation, section, titles=None):
+    from . import portal
+    wanted=selected(section)
+    require(wanted and type(observation)is dict and set(observation)==set(wanted),BAD)
+    ratings={}
+    for k in wanted:
+        expected=PINS[k]
+        row=observation[k]
+        require(type(row)is list and len(row)==3 and portal.valid_hash(row[0]) and
+                (titles is None or row[0]==titles[k][0]),BAD)
+        head,size,file=row
+        require(portal.num(size,0,expected[1]) and
+                (portal.valid_hash(file) if size else file is None) and
+                (file!=expected[2] or size==expected[1]),BAD)
+        if head!=expected[0]:
+            require(not size,BAD)
+            ratings[k]='title'
+        elif size==0:
+            ratings[k]='unread'
+        elif file!=expected[2]:
+            ratings[k]='different'
+        else:
+            ratings[k]='same'
+    return ratings
+
+
+def gazette(key, info):
+    target=locked()[key]
+    index=info['index']
+    if not index or not index['start']<=SIGNED<=index['newest']:
+        return 'waiting'
+    found=[v for v in index['tax'] if v[0][:4]==SIGNED[:4] and v[1]==target[3]]
+    if not found:
+        return 'missing'
+    if len(found)!=1 or found[0][:3]!=[SIGNED,target[3],target[4]]:
+        return 'different'
+    return 'same'
+
+
+def summary(portal,info):
+    if 'taxCopies' not in portal:
+        return {}
+    current=compare(portal['taxCopies'],portal['sections']['tax'])
+    return {k:[v,gazette(k,info)] for k,v in current.items()}
+
+
+def details(portal,info):
+    copies={'same':'копия совпала', 'different':'копия отличается', 'unread':'файл не получен', 'title':'расходится название'}
+    gaz={'waiting':'период ещё не подтверждён', 'missing':'нет совпадения по номеру', 'different':'реквизиты различаются', 'same':'номер, дата и название совпали'}
+    return ['№ '+PINS[k][3]+'-ФЗ · '+copies[local]+' по HTTP. «Парламентская газета» · '+gaz[alt]+'. Без изменения ставки.'
+            for k,(local,alt) in summary(portal,info).items()]

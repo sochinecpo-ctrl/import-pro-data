@@ -1,0 +1,55 @@
+#hub58 .marksStart23,#hub58 .checksStart24{white-space:normal;text-align:left;line-height:1.3;min-height:44px;max-width:100%}
+#hub58 .tradeCheck23{display:flex;align-items:center;flex-wrap:wrap;gap:3px 12px;margin:6px 0 0}
+#hub58 .tradeCheck23 .bt58{justify-content:flex-start}
+#hub58 .tradeCheck23 .bt58 svg{flex-shrink:0}
+.ipPanel23{color:#173c4b;overflow-wrap:anywhere;line-height:1.45;font-size:15px}
+.ipPanel23 :is(p,summary,small,strong,code){white-space:normal;overflow-wrap:anywhere}
+.ipPanel23 p{margin:6px 0}
+.ipPanel23 :is(summary,button,a,select){cursor:pointer;min-height:44px}
+.ipPanel23 summary{font-weight:675;color:#075e66;line-height:1.38;padding:11px 2px}
+.ipPanel23 summary::marker{color:#26817e}
+.ipPanel23 button,.ipPanel23 input,.ipPanel23 select{
+ box-sizing:border-box;min-width:0;max-width:100%;min-height:46px;font:inherit;font-size:16px;
+ border:1px solid #7f9ba8;border-radius:11px;background:white;color:#173c4b;padding:9px 10px
+}
+.ipPanel23 button{font-weight:650;color:#075a64}
+.ipPanel23 button:hover{background:#eef8f8}
+.ipPanel23 :is(a,button,summary,select,input):focus-visible{outline:3px solid #0c7979;outline-offset:1px}
+.ipPanel23 .ipControl23{display:grid;grid-template-columns:167px minmax(0,1fr) auto;gap:7px;padding:4px 0}
+.ipPanel23 .ipFind23{background:#05645f;color:white;border-color:#05645f;padding-inline:17px}
+.ipPanel23 .ipFind23:hover{background:#044e49}
+.ipPanel23 .ipDate23{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 9px;padding:9px 13px;border-radius:10px;background:#fff5df;color:#73430e;margin-bottom:8px}
+.ipPanel23 :is(.ipGuide23,.ipSources23,.ipGroups23){border-top:1px solid #cedee4}
+.ipPanel23 .ipGroups23 div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));max-height:250px;overflow:auto;padding:4px;gap:8px}
+.ipPanel23 .ipGroups23 button{display:grid;gap:2px;text-align:left;overflow-wrap:anywhere}
+.ipPanel23 .ipGroups23 button :is(span,small){font-weight:500;font-size:14px;color:#36596c}
+.ipPanel23 .ipCount23{font-weight:650;min-height:22px}
+.ipPanel23 .ipExplain23{font-size:14px;color:#405d6d;padding:3px 0 7px}
+.ipPanel23 .ipHit23{border:1px solid #bfd5db;margin:0 0 10px;border-radius:13px;overflow-wrap:anywhere}
+.ipPanel23 .ipHit23 summary{display:block;padding:12px 15px;font-weight:500;position:relative}
+.ipPanel23 .ipHit23 summary::-webkit-details-marker{display:none}
+.ipPanel23 .ipHit23 summary:after{content:'+';position:absolute;inset:7px 13px auto auto;font-size:21px}
+.ipPanel23 .ipHit23[open] summary:first-child:after{content:'−'}
+.ipPanel23 .ipHit23 summary strong,.ipPanel23 .ipHit23 summary span{display:block}
+.ipPanel23 .ipHit23 summary strong{font-size:18px;color:#193949;padding:3px 0}
+.ipPanel23 .ipHit23 .ipType23{font-size:14px;color:#365767;padding-right:20px}
+.ipPanel23 .ipHit23 .ipNum23{font-variant-numeric:tabular-nums;font-weight:650}
+.ipPanel23 .ipHit23 .ipParts23{padding:0 14px 10px}
+.ipPanel23 .ipPast23 summary{display:list-item;padding:12px 0}
+.ipPanel23 .ipHit23 .ipPast23 summary:after{display:none}
+.ipPanel23 .ipRow23{border-top:1px solid #cfdee4;padding-top:10px}
+.ipPanel23 .ipRow23 h4{margin:0}
+.ipPanel23 .ipAtt23{color:#794512}
+.ipPanel23 .ipLinks23{display:flex;flex-wrap:wrap;gap:0 14px}
+.ipPanel23 .ipLinks23 a{display:inline-flex;align-items:center;text-decoration:underline;color:#075e66;font-weight:600}
+.ipPanel23 code{display:block;font-size:13px;word-break:break-all}
+.ipPanel23 .ipMore23{width:100%;margin:2px 0 10px}
+.ipPanel23 [hidden]{display:none!important}
+@media(max-width:680px){
+ .ipPanel23 .ipControl23{grid-template-columns:minmax(0,1fr) auto}
+ .ipPanel23 .ipControl23 select{grid-column:1 / -1}
+ .ipPanel23 .ipControl23 .ipFind23{padding-inline:10px}
+ .ipPanel23 .ipControl23 input{width:100%}
+ .ipPanel23 .ipHit23 summary{padding:10px}
+ .ipPanel23 .ipDate23{padding:8px 10px;font-size:14px}
+}

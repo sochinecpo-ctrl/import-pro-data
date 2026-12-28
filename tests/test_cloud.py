@@ -34,7 +34,7 @@ class Work(TestCase):
         p=patch.object(sx,'add_resource',side_effect=stub_asset)
         self.addCleanup(p.stop)
         p.start()
-    def run_checks(self,failed=(),alert=(),start=None,at=AT,epoch=DAY):
+    def run_checks(self,failed=(),alert=(),start=None,at=AT,epoch=DAY,tariff_count=1):
         self.clock.return_value=at
         job=SimpleNamespace(client=SimpleNamespace(events=[],custom=True),issues={})
         ran=[]
@@ -45,7 +45,7 @@ class Work(TestCase):
                 if k in failed:raise ConnectionError('LOCAL ONLY · private raw response')
                 if k in alert:job.issues[k]='raw terms'
                 job.client.events.append(receipt(k,at=at,response=304 if k=='acts' else 200))
-                return 1,sample(k,epoch)
+                return (tariff_count if k=='tariff'else 1),sample(k,epoch)
             return _take
         bad=sweep.process(j,job,{k:plan(k)for k in status.STEPS})
         self.assertEqual(list(status.STEPS),ran)
@@ -54,7 +54,7 @@ class Work(TestCase):
         for k,r in j.body['steps'].items():
             f=k in failed;a=k in alert
             self.assertEqual(r['state'],'error'if f else'review'if a else'ok')
-            self.assertEqual(r['count'],int(not(f or a)))
+            self.assertEqual(r['count'],0 if f or a else tariff_count if k=='tariff'else 1)
             self.assertEqual(r['reason'],'network'if f else'change' if a else'')
             self.assertEqual(r['reused'],int(k=='acts'and not f))
         if failed or alert:self.assertRaises(Refuse,j.seal,'published',HEAD)

@@ -142,9 +142,19 @@ class Tests(unittest.TestCase):
     def test_receipt_is_bound_to_file(self):
         v=sample();x=run(self.h,v)
         loc=p.file(self.h,v);row=c.read(loc)
+        # Two matching scans now reject tampering before the report can be returned.
+        old=copy.deepcopy(row)
         row['sections']['gov']['titles'][LINK][0]='a'*64
         c.put(loc,row)
-        self.assertNotEqual(x,p.evidence(self.h,v))
+        with self.assertRaises(ValueError):p.evidence(self.h,v)
+        # Retain the original test against a one-read archive.
+        old.pop('pairs')
+        c.put(loc,old)
+        y=p.evidence(self.h,v)
+        self.assertNotEqual(x,y)
+        old['sections']['gov']['titles'][LINK][0]='a'*64
+        c.put(loc,old)
+        self.assertNotEqual(y,p.evidence(self.h,v))
     def test_official_downloader_stays_https(self):
         for u in [p.BASE+'/',p.BASE+p.DOC+'0001202203070001',p.BASE+'/search/government']:
             with self.assertRaises(ValueError):c.official(u)

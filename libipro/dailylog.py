@@ -166,11 +166,21 @@ def check_trace(trace,report):
                 require(known.setdefault(u,h)==h,'Две версии исходного файла в одном расчёте')
     return trace
 
+def against_release(log,manifest):
+    """The browser accepts 'published' only for this date and tariff size."""
+    valid(log,manifest['head'])
+    if 'date' in manifest:
+        require(day(manifest['date'])<=log['day'],'Дата проверки предшествует редакции')
+    if log['status'] in ('published','unchanged'):
+        require(manifest.get('date')==log['day'] and type(manifest.get('codes')) is int and
+                manifest['codes']==log['steps']['tariff']['count'],'Дата или число кодов не совпадают с итогами сверки')
+    return log
+
 def for_web(home,site,manifest):
     """Never expose the internal store to the static host. Publish only verified public bytes."""
     log=last_report(home)
     if not log:return set()
-    valid(log,manifest['head']);extra=set()
+    against_release(log,manifest);extra=set()
     q=log['trace']
     blob=read_layer(home,q,'checks')
     check_trace(decode(gzip.decompress(blob)),log)

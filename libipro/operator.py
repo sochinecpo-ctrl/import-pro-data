@@ -3,7 +3,7 @@ from __future__ import annotations
 from .daily import *
 from . import dailylog
 from .release import NAME,all_files
-import shutil
+import shutil,time
 def safe_copy(src,dst,key):
     require(NAME.fullmatch(key),'Ошибка ключа согласования')
     q=src/key
@@ -23,12 +23,21 @@ def pages(st,path,html,expected_hash):
     require({str(f.relative_to(dest))for f in dest.rglob('*')if f.is_file()}==allowed,'В каталог сайта попали лишние файлы')
     require(sum(f.stat().st_size for f in dest.rglob('*')if f.is_file())<400_000_000,'Лимит выпуска сайта')
     return m
-def cache_bound(st,max_bytes=450_000_000):
+def cache_bound(st,max_bytes=450_000_000,*,protect=frozenset()):
     # Compact only the runner's HTTP object cache, never a published or historical folder.
     path=st.home/'cache'
-    if not path.exists():return
-    require(not path.is_symlink()and path.resolve().parent==st.home,'Неверная папка кэша')
+    if not path.exists() and not protect:return
+    require(path.is_dir() and not path.is_symlink()and path.resolve().parent==st.home,'Неверная папка кэша')
+    for name in ('objects','urls'):
+        require(not (path/name).is_symlink(),'Ненадёжное хранилище кэша')
     ids=set();size=0
+    for h in protect:
+        require(type(h)is str and re.fullmatch(r'[a-f0-9]{64}',h),'Неверная контрольная сумма страницы')
+        obj=path/'objects'/h
+        require(not obj.is_symlink() and obj.is_file() and 0<obj.stat().st_size<=9_000_000
+                and checksum(obj)==h,'Нет проверенного оригинала страницы ЕАЭС')
+        if h not in ids:ids.add(h);size+=obj.stat().st_size
+    require(size<=max_bytes,'Объём контрольных страниц ЕАЭС превысил лимит кэша')
     for f in sorted((path/'urls').glob('*.json'),key=lambda f:f.stat().st_mtime,reverse=True):
         v=read(f);h=v['sha']
         require(re.fullmatch(r'[a-f0-9]{64}',h)and f.stem==sha(official(v['url']).encode()),'Недоверенный кэш')
@@ -43,6 +52,8 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     require(not st.test,'Нельзя разместить модельный прогон')
     bot=bot or Messenger()
     require(checksum(html)==expected_hash,'Изменена программа')
+    # Reserve the final portion for recording, verification, upload and deployment.
+    reading_end=time.monotonic()+312*60
     probes=[] if observe else None
     first=not st.current()
     if first:st.initialize()
@@ -85,6 +96,10 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
             # A missing or changed official summary does not replace the primary report.
             older=observer.previous_sources(prior,journal)
             reserve=observer.build(st.home,journal,st.active(),probes,older)
+            if reserve and 'portal' in reserve:
+                from . import bulletin_watch
+                checked=bulletin_watch.finish(st.home,journal,reserve['portal'],reading_end)
+                if checked is not None:reserve['readingWatch']=checked
         else:
             reserve=next((x['reserve'] for x in reversed(prior) if
                           (x.get('reserve')or{}).get('report')==digest(journal)),None)
@@ -94,9 +109,34 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
             print('Дополнительные наблюдения РФ · получено '+
                    str(sum(x['state']!='noData'for x in reserve['sources'].values()))+
                    ' из '+str(len(standby.SOURCES)),flush=True)
+    # The IP reference is an independent layer. It never opens a legal gate
+    # for a tariff or converts an unavailable register into an empty list.
+    if observe and (deploy or status_only):
+        from . import trois
+        info=trois.stage(st.home,path,prior,op,reading_end)
+        row['trois']=info
+        data=info['stats']
+        print('ТРОИС РФ · '+info['status']+' · '+data['ref']['edition']+' · '+
+              str(data['rows'])+' строк · '+str(data['numbers'])+' номеров',flush=True)
+        if info['status'] in ('review','unavailable'):
+            print('::warning::Сведения ТРОИС требуют сверки. Оставлена прежняя выгрузка ФТС.',flush=True)
+        from . import conformity
+        docs=conformity.stage(st.home,path,prior,op,reading_end)
+        row['eac']=docs
+        print('Сертификаты и декларации · последовательных выпусков · '+str(docs['n'])+
+              ' · записей об изменениях в сохранённых выпусках · '+str(docs['rows']),flush=True)
+        meta=read(P(path)/conformity.META)
+        if docs['n']<conformity.WINDOW or any(x!='ok' for x in meta['tried'].values()):
+            print('::warning::Изменения ЕАЭС подтверждены не полностью. Проверьте документ по номеру в реестре.',flush=True)
+        if op=='update' and meta['orgStatus']!='ok':
+            print('::warning::Не подтверждена новая выгрузка реестра органов. Сверьте состояние органа отдельно.',flush=True)
     row.update(at=now(),action=op,active=st.current()['head'],exported=deploy or status_only,healthOnly=status_only)
     put(log,(prior+[row])[-180:])
-    cache_bound(st)
+    protect=frozenset()
+    if op=='update' and 'countries' in row.get('reserve',{}).get('nsiTime',{}):
+        from .registry_rows import cache_pins
+        protect=cache_pins(st.home,journal)
+    cache_bound(st,protect=protect)
     return row,failed
 def cli():
     ref=os.environ.get('REFERENCE','');op=os.environ.get('REQUEST','update')

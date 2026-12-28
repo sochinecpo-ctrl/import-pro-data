@@ -14,6 +14,20 @@
  const css=el('style',null)
  css.textContent=[
  '.iprBox.iprBox .iprNotices{font-size:14px;text-align:left;background:#f6f9fa;border:1px solid #c9d8de;border-radius:9px;padding:0 10px;margin:10px 0}',
+  ':is(#hub58,#window58,body) .iprBox.iprBox .iprReading .iprReadForm{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0 8px}',
+ ':is(#hub58,#window58,body) .iprBox.iprBox .iprReading .iprReadForm label{margin:0;font-weight:620;font-size:14px;text-align:left}',
+ ':is(#hub58,#window58,body) .iprBox.iprBox .iprReading button.iprReadBtn{border:1px solid #7193a0!important;background:#eef6f7!important;color:#15465b!important;display:inline-flex;align-items:center;justify-content:center;font-size:14px;border-radius:10px;min-height:44px}',
+ ':is(#hub58,#window58,body) .iprBox.iprBox .iprReading .iprReadCount{scroll-margin-top:100px!important;margin:9px 0 5px;font-weight:700;color:#105565}',
+ '@media(min-width:600px){.iprBox.iprBox .iprReading .iprReadForm .iprReadBtn{justify-self:flex-start}}',
+ '.iprBox.iprBox .iprReading{padding-inline:1px;text-align:left;overflow-wrap:anywhere;line-height:1.45}',
+ '.iprBox.iprBox .iprReadForm label{display:block;font-size:14px;font-weight:670;color:#234656;margin:8px 0}',
+ '.iprBox.iprBox .iprReadForm :is(input,select){display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;height:46px;font-size:16px;padding:6px 7px;border:1px solid #75909f;background:#fff;color:#153c4d;border-radius:9px;margin-top:4px}',
+ '.iprBox.iprBox .iprReadForm input::placeholder{font-size:14px;color:#526979}',
+ '.iprBox.iprBox .iprReadBtn{font-size:14px;min-height:44px;background:#ecf4f7;color:#163d54;border:1px solid #7796a6;border-radius:9px;padding:7px 11px;font-weight:650}',
+ '.iprBox.iprBox .iprReadControls:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-block:10px}',
+ '.iprBox.iprBox .iprReadCard{display:block;min-width:0;color:#183e54;background:#f0f6f8;padding:10px;margin:8px 0;border-radius:8px;text-align:left;overflow-wrap:anywhere;font-size:14px}',
+ '.iprBox.iprBox .iprReading :is(input,select,button,p):focus-visible{outline:3px solid #ae5000;outline-offset:1px}',
+ '.iprBox.iprBox .iprReading .iprReadBtn:disabled{opacity:.65;cursor:default}',
  '.iprBox.iprBox .iprPortal{margin:6px 0;padding:0 2px;border-block:1px solid #d5e3e7}',
  '.iprBox.iprBox .iprAmend{margin:9px 0;padding:7px 9px;background:#f2f6f9;border-radius:8px;color:#193e53}',
  '.iprBox.iprBox .iprAmend>summary,.iprBox.iprBox .iprPortal>summary{display:list-item;font-weight:650;color:#184967;line-height:1.45;cursor:pointer;padding:12px 0;min-height:44px}',
@@ -148,7 +162,9 @@
   const strip=form.querySelector('.f-steps')
   if(!strip||!handheld.matches)return
   const warning=document.querySelector('#status58 [data-w58="data"]')
-  const value=warning?.innerText.split(/\s*·\s*[a-f0-9]{7,64}\s*$/i)[0].replace(/\s+/g,' ').trim()
+  const label=warning?.querySelector('.summaryDay26')?.textContent
+  const value=label?[warning.querySelector(':scope > span')?.firstChild?.textContent,label].filter(Boolean).join(' · '):
+    warning?.innerText.split(/\s*·\s*[a-f0-9]{7,64}\s*$/i)[0].replace(/\s+/g,' ').trim()
   let banner=form.querySelector('.iprHintMobile')
   if(!value){banner?.remove()}
   else{
@@ -248,6 +264,7 @@
  const displayed=new WeakMap()
  function lookupKey(input){
   const s=String(input?.value||'').slice(0,240).toLowerCase().replace(/ё/g,'е')
+  if(/^(саунд[ ‑–-]?бар|sound[ -]?bar)$/.test(s.trim()))return 'soundbar'
   const code=turnCode(s)
   if(!s||/\d/.test(s)||!receipt.reserve?.tariff?.case150)return code
   const words=s.replace(/[‐‑–—-]/gu,' ').trim().replace(/\s+/g,' ').replace(/волоконно оптическ/g,'волоконнооптическ').split(' ')
@@ -259,14 +276,19 @@
  function condition(c){
   if(current()!=='valid')return ''
   const t=receipt.reserve?.tariff
-  if(!t)return ''
-  if(t.case150&&(c===topic||/^854470000[019]$/.test(c)))return 'cable'
-  if(t.removed.includes(c))return 'removed'
-  if(t.added.includes(c))return 'added'
-  if(t.changed.includes(c))return 'changed'
+  if(t?.case150&&(c===topic||/^854470000[019]$/.test(c)))return 'cable'
+  if(t?.removed.includes(c))return 'removed'
+  if(t?.added.includes(c))return 'added'
+  if(t?.changed.includes(c))return 'changed'
+  if(watchEdition()){
+   if(refIndex.has(c))return 'reference'
+   if(c===rod||isBar(c)||periodMap.has(c)||tyreCodes.has(c))return 'period'
+  }
   return ''
  }
  function renderNotice(c,how){
+  if(how==='reference')return pointerBox(c)
+  if(how==='period')return periodBox(c)
   const q=receipt.reserve.tariff
   const box=el('section',null,'iprChoice')
   box.dataset.iproRoute=c
@@ -329,6 +351,10 @@
   const old=displayed.get(parent)
   const same=old&&how&&old.code===code&&old.day===nowDay()&&old.term===term
   if(same&&old.view.parentNode===parent)return
+  if(old&&!how&&current()!=='valid'&&old.code===code&&old.day===nowDay()&&old.term===term){
+   old.view.remove()
+   return
+  }
   if(old){
    old.view.remove()
    displayed.delete(parent)
@@ -342,6 +368,10 @@
   }
  }
  function match(){
+  for(const el of document.querySelectorAll('span[data-saved22]')){
+   const signal=current()==='valid'?condition(el.dataset.saved22):current()==='loading'?'checking':'offline'
+   el.dispatchEvent(new CustomEvent('ipro:check-saved',{bubbles:true,detail:[signal,receipt.reserve?.tariff?.case150?.status]}))
+  }
   const by=id=>document.getElementById(id)
   const input=by('v271q')
   const key=lookupKey(input)
@@ -360,16 +390,27 @@
    const k=turnCode(result?.textContent||card.id.slice(8))
    placement(card,c&&(key===k||key===topic&&/^854470000[019]$/.test(k))?'':k,true)
   }
+  const desk=by('dayDesk27')
+  if(desk){
+   const date=by('dayDate2758')?.value
+   const k=turnCode(by('dayCode2758')?.value)
+   const relevant=k===rod&&date>='2026-08-16'||audioCodes.includes(k)&&date>='2026-12-18'
+   placement(desk,relevant?k:'',false,desk.querySelector('.row58'))
+  }
+  const heading=by('caption58')
+  for(const k of [rod,...audioCodes])if(heading?.textContent==='История ставки · '+showCode(k))
+   placement(heading.closest('dialog')?.querySelector('.body58>.stack58'),k,true)
   const fix=by('code56')
   if(fix)placement(fix.closest('.correct56'),turnCode(fix.value))
  }
  document.addEventListener('input',e=>{
-  if(['v271q','lookup58','code56','q18_code'].includes(e.target.id))match()
+  if(['v271q','lookup58','code56','q18_code','dayDate2758','dayCode2758'].includes(e.target.id))match()
  },{passive:true})
  // The printed subject and the current result are separate. These notices cannot change a payment.
+ /*PUBLIC-READING-GUIDE*/
  function showPublications(body,sections){
-  const view=el('details',null,'iprPortal')
-  if(body.querySelector('.iprPortal')?.open)view.open=true
+  const view=el('details',null,'iprPortal iprPrimary')
+  if(body.querySelector('.iprPrimary')?.open)view.open=true
   const title=el('summary','Что удалось сверить на правовом портале')
   title.dataset.iprNode='portal'
   view.append(title)
@@ -391,6 +432,7 @@
    if(s.alerts){
     p('По словам в названии выделено для проверки — '+fmt(s.alerts)+'.'+(s.alerts>s.sample.length?' Ниже первые '+s.sample.length+'.':''))
     for(const id of s.sample)attach(view,id)
+    if(key==='tax'&&watchEdition())taxGuide(view,body,s.sample)
    }
    if(s.amendments){
     const box=el('details',null,'iprAmend iprChanges')
@@ -405,7 +447,7 @@
    if(s.untitled){
     const box=el('details',null,'iprAmend iprNoTitle')
     if(body.querySelector('.iprNoTitle')?.open)box.open=true
-    const summary=el('summary','Только реквизиты · '+fmt(s.untitled))
+    const summary=el('summary','Тема не проверена · '+fmt(s.untitled))
     summary.dataset.iprNode='no-title-'+key
     box.append(summary)
     box.append(el('p','В списке есть номер и дата, но нет темы. Чтобы определить применимость к товару, откройте документ.'+(s.untitled>s.untitledIds.length?' Показаны первые '+s.untitledIds.length+'.':''),'iprLine'))
@@ -446,6 +488,8 @@
  }
  function details(box){
   const summary=box.firstElementChild,body=box.lastElementChild,r=receipt,kind=current(),v=r.reserve
+  const snapshot=remembered(body,kind)
+  const source=snapshot?.copy||body
   const list=document.createDocumentFragment()
   const p=(msg,small=false)=>list.append(el('p',msg,'iprLine'+(small?' iprFine':'')))
   const mismatch=kind==='mismatch',fresh=r.day===nowDay()&&r.date===nowDay()
@@ -454,7 +498,10 @@
   const head=kind==='loading'?'Сверяем журнал сайта…':mismatch?'Публикация изменилась · сверить версию':
     kind==='clock'?'Проверьте дату устройства':kind!=='valid'?'Журнал сайта сейчас недоступен':
     r.passed===null?'Отчёт о проверке не получен':
-    'Проверка за '+d(r.day)+' · '+r.passed+' из 15'+(r.passed!==15?' · есть вопросы':!complete?' · нужна сверка':!fresh?' · архив':'')
+    box.classList.contains('iprFront')?
+     (v?.tariff?.case150?.status==='verified'&&v.tariff.gone&&v.tariff.new?'Тариф изменился. Что проверить?':
+      complete&&fresh?'Какие данные проверены?':'Что проверить перед расчётом?'):
+    'Проверка за '+d(r.day)+' · '+r.passed+' из 15 разделов'+(r.passed!==15?' · требуют проверки '+(15-r.passed):!complete?' · нужна сверка':!fresh?' · архив':'')
   if(summary.textContent!==head)summary.textContent=head
   box.dataset.tone=tone
   if(kind==='valid'){
@@ -484,20 +531,40 @@
    }else p('Для этой редакции нет связанного отчёта о проверке.')
    if(v){
     const a=v.archive,c=v.comparison,f=v.federal,w=v.weekly
-    if(v.watch)list.append(showNotices(body,v.watch))
-    if(v.portal)list.append(showPublications(body,v.portal))
+    if(v.watch)list.append(showNotices(source,v.watch))
+    if(watchEdition())list.append(january(source))
+    if(r.day>='2026-12-28')list.append(readingGuide(source))
+    if(v.portal)list.append(showPublications(source,v.portal))
     list.append(el('b','Дополнительные источники по России'))
     p('Резервные сведения помогают найти изменения. Они не устанавливают ставку или льготу для конкретного товара.')
+    if(v.ftsScope){
+     const z=v.ftsScope
+     const part=el('details',null,'iprPortal iprFTS')
+     if(source.querySelector('.iprFTS')?.open)part.open=true
+     const title=el('summary','ФТС · '+fmt(z.cards)+' карточек по трём сборникам')
+     title.dataset.iprNode='fts-months'
+     part.append(title)
+     const line=t=>part.append(el('p',t,'iprLine'))
+     line('При проверке '+d(r.day)+' получены те же три файла ФТС. Всего '+fmt(z.rows)+' строк. Строки с одинаковыми кодом и описанием объединены в карточку.')
+     line('Последний из этих сборников · '+z.month.slice(5)+'.'+z.month.slice(0,4)+'. В нём '+fmt(z.newestRows)+' строк по '+fmt(z.codes)+' кодам и '+fmt(z.newestCards)+' разных пар кода и описания.')
+     line('Только в более ранних файлах · '+fmt(z.cards-z.newestCards)+' карточки. По карточке нельзя установить право на ставку.')
+     list.append(part)
+    }
     if(c)p('ФТС и ЕЭК · '+c.month.slice(5)+'.'+c.month.slice(0,4)+'. '+(c.equal?'Совпало строк — '+fmt(c.rows)+' по '+fmt(c.codes)+' кодам. Отсутствует обоснование в '+fmt(c.missingBasis)+' строках.':'Выявлены расхождения. Нужна сверка оригиналов.')+' Более поздние решения эта сверка не подтверждает.')
     else p('Сопоставление решений ФТС и ЕЭК пока не подтверждено.')
     if(v.nsiTime){
      const z=v.nsiTime
+     if(z.ru){
+      const u=z.ru,span=u.oldest===u.newest?d(u.newest):'с '+d(u.oldest)+' по '+d(u.newest)
+      p('Российские записи в ЕАЭС · проверены '+d(r.day)+'. Метки изменения записей (UTC) · '+span+'.',true)
+      p('Связано с кодами исходной базы · '+fmt(u.matched)+'. Разных кодов · '+fmt(u.codes)+'. Без сопоставления · '+fmt(u.held)+'. Дата изменения строки не определяет срок действия решения.')
+     }
      p('Дата обновления общего сборника ЕАЭС — '+d(z.updated)+'. До и после чтения всех страниц ('+z.pages+') дата совпала. Она относится ко всем странам вместе.')
     }
-    if(c&&r.issues.some(z=>z.key==='classification')){
+    if((c||v.nsiTime?.ru)&&r.issues.some(z=>z.key==='classification')){
      const a=outdoor('https://nsi.eaeunion.org/portal/1999/passport','Российские решения в реестре ЕАЭС')
      a.dataset.iprNode='ru-practice'
-     p('Новый сборник ФТС напрямую не проверен. Российские записи в реестре ЕАЭС сверены за '+d(r.day)+'.',true)
+     p('Новый сборник ФТС напрямую не проверен.'+(v.nsiTime?.ru?' Уточните более поздние решения перед использованием кода.':' Российские записи в реестре ЕАЭС сверены за '+d(r.day)+'.'),true)
      list.append(a)
     }
     p('Архив от '+d(a.date)+' · '+fmt(a.pdf)+' документов, '+fmt(a.pages)+' страниц. Сравнение с архивом не подтверждает полноту последующих изменений.')
@@ -519,16 +586,23 @@
   btn.type='button'
   btn.setAttribute('aria-disabled',String(busy))
   btn.addEventListener('click',e=>{e.stopPropagation();if(!busy)check()})
-  const link=el('a','Запуск страницы на GitHub ↗')
-  link.href=tasks+r.source.run;link.target='_blank';link.rel='noopener noreferrer';link.referrerPolicy='no-referrer'
-  tools.append(btn,link);list.append(tools)
+  const link=outdoor(tasks+r.source.run,'Запуск страницы на GitHub')
+  const health=outdoor('./status.html','Состояние источников')
+  health.dataset.iprNode='status'
+  tools.append(btn,link,health);list.append(tools)
   const focus=document.activeElement
   const previous=body.contains(focus)?focus?.tagName:null
-  const node=previous&&focus.dataset?.iprNode
+  const restore=previous&&kind==='valid'&&snapshot&&focus.hasAttribute('data-ipr-waiting')
+  const node=restore?snapshot.node:previous&&focus.dataset?.iprNode
+  if(kind==='valid')suspendedPanels.delete(body)
+  const wait=previous&&kind!=='valid'&&snapshot?.node&&(focus.dataset?.iprNode===snapshot.node||focus.hasAttribute('data-ipr-waiting'))
   body.replaceChildren(list)
+  jumper(box)
   if(previous){
-   const next=node&&Array.from(body.querySelectorAll('[data-ipr-node]')).find(t=>t.dataset.iprNode===node)
+   const next=wait?tools.firstElementChild:node&&Array.from(body.querySelectorAll('[data-ipr-node]')).find(t=>t.dataset.iprNode===node)
+   if(wait)next.setAttribute('data-ipr-waiting','')
    ;(next||(previous==='BUTTON'?btn:link)).focus({preventScroll:true})
+   if(restore&&next?.type==='search'&&snapshot.range)next.setSelectionRange(...snapshot.range)
   }
  }
  function draw(){
@@ -550,6 +624,7 @@
    if(inline)x.after(box)
    else if(x.matches('.v271card')&&x.firstElementChild)x.firstElementChild.after(box)
    else x.append(box)
+   jumper(box)
   }
  }
  const pending=new MutationObserver(mutations=>{
@@ -590,6 +665,7 @@
   }catch(err){state=err?.message==='different'?'mismatch':'offline'}
   finally{clearTimeout(timer);busy=false;draw()}
  }
+ document.addEventListener('ipro:roll-day',draw)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-checked>300000)check()})
  window.addEventListener('pageshow',e=>{if(e.persisted)check()})
  check()

@@ -6,7 +6,7 @@ anything in the HTTPS cache. A matching archive proves identity of old bytes,
 not completeness of a search. An unexpected document is never parsed as PDF.
 """
 from __future__ import annotations
-import time,urllib.request,urllib.parse
+import time,urllib.request,urllib.parse,urllib.error
 from .core import P,day,read,put,now,sha,digest,raw,dt,re,require,Refuse
 from .dailylog import at_day,canonical_time,HEX
 from .federal import national_window
@@ -57,13 +57,43 @@ def addresses(k,d,p=1):
     require(q.startswith(TLS+'/search/'),BAD)
     return q
 
+def wait_for_entry(path,limit):
+    # Full-text search can spend much longer preparing headers than a PDF.
+    return min(27 if path.startswith('/search/') else 12,limit)
+
+def issue(ex):
+    """Use a fixed vocabulary. Never log a URL, body or server message."""
+    if isinstance(ex,urllib.error.HTTPError):
+        return ('HTTP '+str(ex.code) if num(ex.code,400,599) else 'HTTP'),False
+    cause=ex.reason if isinstance(ex,urllib.error.URLError) else ex
+    if isinstance(cause,TimeoutError):return 'время ожидания',True
+    if isinstance(cause,ConnectionResetError):return 'соединение сброшено',True
+    if isinstance(cause,OSError):return 'нет соединения',False
+    if isinstance(ex,(ValueError,KeyError,TypeError)):return 'содержание ответа не прошло проверку',False
+    return 'не удалось получить список',False
+
 def get(path,cap,end):
     """No redirects, proxy, cookies, referrer, dynamic host or file content execution."""
     from .crosscheck import reference
     require(type(path)is str and 2<len(path)<650 and path.isascii()and not re.search(r'[\s#\\]',path),BAD)
     if path.startswith(DOC):
-        pin=reference()['pdf'].get(path[len(DOC):])
-        require(pin and cap==pin['bytes'] and num(cap,1,HARD),BAD)
+        key=path[len(DOC):]
+        pin=reference()['pdf'].get(key)
+        if pin:
+            expected=pin['bytes']
+        else:
+            # The pinned reading list belongs to a separate observation. It
+            # cannot extend the mandatory 34-file payment inventory.
+            from .bulletin_watch import locked
+            other=locked().get(key)
+            if other:
+                expected=other[2]
+            else:
+                from . import tax_watch
+                law=tax_watch.locked().get(key)
+                require(law,BAD)
+                expected=law[1]
+        require(cap==expected and num(cap,1,HARD),BAD)
     else:
         require(cap==LIMIT and path.startswith('/search/'),BAD)
         params=urllib.parse.parse_qs(urllib.parse.urlsplit(path).query,keep_blank_values=True,strict_parsing=True,max_num_fields=12)
@@ -78,7 +108,7 @@ def get(path,cap,end):
     limit=min(100 if cap>LIMIT else 45,end-time.monotonic())
     require(limit>1,BAD)
     deadline=time.monotonic()+limit
-    with op.open(q,timeout=min(12,limit)) as rx:
+    with op.open(q,timeout=wait_for_entry(path,limit)) as rx:
         require(rx.status==200 and rx.url==url and rx.headers.get('Content-Encoding','identity').lower()=='identity',BAD)
         rawsize=rx.headers.get_all('Content-Length')or[]
         require(not rawsize or len(rawsize)==1 and rawsize[0].isdigit()and num(int(rawsize[0]),1,cap),BAD)
@@ -162,8 +192,33 @@ def inventory(rows,ref):
     return dict(total=len(pins),equal=same,changed=len(rows)-same,unread=len(pins)-len(rows),
                 pages=pages,bytes=bytes_ok,body=digest(rows))
 
+def stable_read(k,d,first,obtain):
+    """Require a matching pair of complete observations. Never mix pages or titles."""
+    prior=first
+    for n in (2,3):
+        current=catalogue(k,d,obtain)
+        if prior['titles']==current['titles']:
+            return current,dict(scans=n,previous=prior['pages'],matched=digest(prior['titles']))
+        prior=current
+    raise Refuse('Список публикаций меняется во время чтения')
+
+def check_pairs(record):
+    # Older privately archived observations have one scan. They can still be
+    # checked against their original receipt, never described as a double read.
+    if 'pairs' not in record:return
+    pairs=record['pairs']
+    ok={k for k,v in record['sections'].items() if k in ('tax','gov') and v is not None}
+    require(type(pairs)is dict and set(pairs)==ok,BAD)
+    for k,stamp in pairs.items():
+        fields(stamp,'scans previous matched')
+        item=record['sections'][k]
+        proof=stamp['previous']
+        require(num(stamp['scans'],2,3) and type(proof)is list
+                and len(proof)==len(item['pages'])==len(set(proof))
+                and all(valid_hash(z)for z in proof) and stamp['matched']==digest(item['titles']),BAD)
+
 def reconcile(record,log,ref,old):
-    fields(record,'link begin at sections')
+    fields(record,'link begin at sections'+(' pairs'if 'pairs'in record else '')+(' taxCopies'if 'taxCopies'in record else ''))
     require(record['link']==identity(log),BAD)
     sections=record['sections']
     require(type(sections)is dict and sections and set(sections)<=set(scope(log)),BAD)
@@ -175,14 +230,20 @@ def reconcile(record,log,ref,old):
             rule=ref['titles'][k]
             require(digest(old[k])==rule['fingerprint']and len(old[k])==rule['rows'],BAD)
             view[k]=section(k,log['day'],v,old)
+    check_pairs(record)
     obj=dict(format=FORMAT,method='http',authority=False,link=record['link'],begin=record['begin'],at=record['at'],
              sections=view,receipt=digest(record))
+    if 'taxCopies' in record:
+        from . import tax_watch as tw
+        require('tax' in record.get('pairs',{}) and view.get('tax'),BAD)
+        tw.compare(record['taxCopies'],view['tax'],sections['tax']['titles'])
+        obj['taxCopies']=record['taxCopies']
     check(obj,log)
     return obj
 
 def check(obj,log):
     """Validate only a bounded display receipt. Also runs on the standard-library-only Pages job."""
-    fields(obj,'format method authority link begin at sections receipt')
+    fields(obj,'format method authority link begin at sections receipt'+(' taxCopies'if 'taxCopies'in obj else ''))
     require(obj['method']=='http' and obj['format']==FORMAT and obj['authority']is False
             and obj['link']==identity(log) and valid_hash(obj['receipt']) and log['status']=='error'
             and at_day(obj['begin'])==at_day(obj['at'])==log['day']
@@ -219,6 +280,10 @@ def check(obj,log):
         ids=v['sample']
         require(type(ids)is list and len(ids)==min(SAMPLE,v['alerts']) and all(
                v['fromDay']<=stamp(q)<=v['lastDay']for q in ids) and ids==sorted(set(ids))and not set(ids)&(set(changes)|set(unnamed)),BAD)
+    if 'taxCopies' in obj:
+        from . import tax_watch as tw
+        require(view.get('tax') and view['tax']['fromDay']<=tw.SIGNED<=view['tax']['lastDay'],BAD)
+        tw.compare(obj['taxCopies'],view['tax'])
     return obj
 
 def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,current=now,announce=None,budget=720):
@@ -250,8 +315,46 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
     for k in which:
         if k=='documents':pieces[k]=documents(obtain,ref,announce)
         else:
-            try:pieces[k]=catalogue(k,log['day'],obtain)
-            except Exception:pieces[k]=None
+            label='Налоговые законы'if k=='tax'else'Акты Правительства'
+            pieces[k]=None
+            for n in (1,2):
+                try:
+                    pieces[k]=catalogue(k,log['day'],obtain)
+                    break
+                except Exception as exc:
+                    why,transient=issue(exc)
+                    again=n==1 and transient and failures<3 and clock()+65<end
+                    announce(label+' · первое чтение, попытка '+str(n)+' · '+why+
+                             ('. Через 5 секунд читаем заново с первой страницы.' if again
+                              else '. Раздел оставлен непроверенным.'))
+                    if not again:break
+                    pause(5)
+    record['pairs']={}
+    for k in ('tax','gov'):
+        first=pieces.get(k)
+        if first is None:continue
+        label='Налоговые законы'if k=='tax'else'Акты Правительства'
+        try:
+            second,pair=stable_read(k,log['day'],first,obtain)
+        except Exception as exc:
+            pieces[k]=None
+            why,_=issue(exc)
+            announce(label+' · повторное чтение · '+why+'. Нет двух совпадающих списков. Раздел оставлен непроверенным.')
+        else:
+            record['pairs'][k]=pair
+            pieces[k]=second
+            announce(label+' · совпали два последовательных списка, чтений '+str(pair['scans'])+
+                     ', записей '+str(len(second['titles']))+'. Без переноса в расчёт.')
+    if pieces.get('tax'):
+        from . import tax_watch as tw
+        part=pieces['tax']
+        expected=section('tax',log['day'],part,read_locks())
+        if tw.selected(expected):
+            copies=tw.observe(part['titles'],expected,obtain)
+            record['taxCopies']=copies
+            results=tw.compare(copies,expected,part['titles'])
+            announce('Новые налоговые публикации · файлы совпали с подборкой от 28.12.2026 по HTTP — '+
+                     str(list(results.values()).count('same'))+' из '+str(len(results))+'. Без изменения ставок.')
     record['at']=current()
     if at_day(record['at'])!=log['day']:return None
     obj=reconcile(record,log,ref,read_locks())

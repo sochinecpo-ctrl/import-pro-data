@@ -56,7 +56,7 @@ class Case(Work):
         new.update(versions=[item],sha256=new['head'],schema=SCHEMA,diff=changes,changes=0)
         put(self.manifest,new)
         if op=='update':
-            self.run_checks(failed=['tariff'] if state=='error'else[],alert=['trade'] if state=='review'else[])
+            self.run_checks(failed=['tariff'] if state=='error'else[],alert=['trade'] if state=='review'else[],tariff_count=new['codes'])
             report=dailylog.reflect(self.home,new['head'],state)
         else:report=None
         self.row=dict(state=state,id=new['head'],at=T1,action=op,active=new['head'],exported=publish,

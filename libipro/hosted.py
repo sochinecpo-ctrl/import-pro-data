@@ -6,7 +6,7 @@ import json, os, re, sys, time
 from pathlib import Path as P
 import urllib.request as request
 from .core import ROOT, SCHEMA, sha, day, digest, put, read, decode, now, require, Refuse
-from . import dailylog, standby, sitebadge
+from . import dailylog, standby, sitebadge, pulse
 from .distribute import PUBLIC, CHECK, seal_files
 
 OWNER='sochinecpo-ctrl/import-pro-data'
@@ -139,11 +139,15 @@ def finish(root,env,started,at):
         expected=seal_files(site,verify=True)['sha256']
         current=read(site/'data/manifest.json')
         inventory=remote_map((site/CHECK).read_bytes(),expected)
+        from . import trois, conformity
+        conformity.validate_site(site,root/'state',entry,started['start'])
+        trois.validate_site(site,root/'state',entry,started['start'])
         require(('reserve.json'in inventory)==('reserve'in entry),'Потеряна связь с резервными сведениями')
         if 'reserve'in entry:
             require(read(site/'reserve.json')==entry['reserve'],'Публикуется другое наблюдение РФ')
         if (root/RECENT).is_file():
-            sitebadge.strip((site/'index.html').read_bytes(),*sitebadge.read_files(site),started)
+            pulse.local(site,(site/'index.html').read_bytes(),started)
+        else:require('status.html'not in inventory,pulse.FAIL)
         data=verify_data_files(current,inventory)
         require(all((site/k).stat().st_size==n for k,n in data.items()),'Размер данных отличается от манифеста')
         require(point(current)==after and current.get('sync')==report,'Сайт и журнал содержат разные редакции')
@@ -191,7 +195,7 @@ def verify_data_files(m,files):
             and current['diff']==m.get('diff') and current['changes']==m.get('changes'),
             'Сведения об активной редакции расходятся с историей')
     if 'sync'in m:
-        sync=dailylog.valid(m['sync'],active['id'])
+        sync=dailylog.against_release(m['sync'],m)
         for ref in [sync['trace'],*sync['layers'].values()]:bind(ref)
     listed={path for path in files if path.startswith('data/')and path.endswith('.json.gz')}
     require(set(refs)==listed,'В каталоге данных есть лишние архивы')
@@ -264,7 +268,7 @@ def web_read(expected,reader,tag):
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
-        if k in ('index.html','data/manifest.json','reserve.json'):badge_files[k]=b
+        if k in ('index.html','data/manifest.json','reserve.json','status.html','trois.json','trois.json.gz','eac.json')or k.startswith('eac-'):badge_files[k]=b
         if k in lengths:require(len(b)==lengths[k],'Размер опубликованных данных не совпал')
         size+=len(b);require(size<TOTAL,'Сайт превысил контрольный размер')
         if k=='reserve.json':
@@ -273,10 +277,14 @@ def web_read(expected,reader,tag):
             m=decode(b);desc=point(m)
             lengths=verify_data_files(m,files)
     html=badge_files['index.html']
-    if sitebadge.OPEN in html:
-        sitebadge.strip(html,badge_files['data/manifest.json'],badge_files.get('reserve.json'))
-    for key in ('data/manifest.json','index.html','reserve.json'):
-        if key=='reserve.json' and key not in files:continue
+    from . import trois
+    ip=trois.check_pair(badge_files.get('trois.json'),badge_files.get('trois.json.gz'))
+    from . import conformity
+    packets={k:v for k,v in badge_files.items()if conformity.group(k)}
+    eac=conformity.check_files(badge_files.get('eac.json'),packets)
+    pulse.confirm(html,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),ip=ip,eac=eac)
+    for key in ('data/manifest.json','index.html','reserve.json','status.html','trois.json','trois.json.gz','eac.json',*sorted(packets)):
+        if key not in files:continue
         require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
     return dict(site=expected,files=len(files),bytes=size,manifest=files['data/manifest.json'],html=files['index.html'],active=desc)

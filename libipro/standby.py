@@ -73,6 +73,14 @@ def check(row, log):
         from . import portal
         portal.check(row['portal'],log)
         keys+=' portal'
+    if type(row)is dict and 'readingWatch'in row:
+        from . import bulletin_watch
+        bulletin_watch.check(row['readingWatch'],log,row.get('portal'))
+        keys+=' readingWatch'
+    if type(row)is dict and 'ftsScope'in row:
+        from . import fts_scope
+        fts_scope.validate(row['ftsScope'],log)
+        keys+=' ftsScope'
     if type(row)is dict and 'nsiTime'in row:
         from . import registry_time
         registry_time.check(row['nsiTime'],log)
@@ -122,6 +130,9 @@ def check(row, log):
                 comp['equal']==(comp['held']==0 and
                     digest([comp['month'],pieces])==XLS_RECEIPTS[comp['month']]),
                 'Состав российской практики не подтверждён сборником ФТС')
+    if 'nsiTime'in row:
+        from .registry_rows import check_comparison
+        check_comparison(row['nsiTime'],comp)
     require(type(row['sources'])is dict and set(row['sources'])==set(SOURCES),'Нет всех резервных наблюдений')
     for k,s in row['sources'].items():
         fields(s,'state at fault raw content rows latest')
@@ -146,11 +157,19 @@ def summary(row, log):
     header=ettcheck.summary(row.get('tariff'))
     lines=['','### Резервные сведения по России','',
         'Справочные данные. Они не дают разрешения на обновление ставок.','']
+    if 'ftsScope'in row:
+        from . import fts_scope
+        lines.extend(fts_scope.lines(row['ftsScope']))
     if 'nsiTime'in row:
         clock=row['nsiTime']
         lines.append(f"Сборник предварительных решений ЕАЭС · до и после чтения {clock['pages']} страниц "
                      f"источник указывал дату {clock['updated']}. Это метка всего сборника, включая другие страны. "
-                     "Выход нового файла ФТС не подтверждён.")
+                     "Срок действия решения и месяц публикации ФТС проверяются отдельно.")
+        if 'countries' in clock:
+            z=clock['countries']['RU']
+            lines.append(f"Российская часть реестра ЕАЭС · сопоставлено {z['matched']}, "
+                         f"кодов {z['codes']}, без сопоставления {z['held']}. "
+                         f"Метки изменений записей с {z['oldest']} по {z['newest']} (UTC).")
     if header:lines[:0]=['','### Состав ТН ВЭД в источнике','',header]
     if c:
         status='состав совпал' if c['equal'] else '**есть расхождения**'
@@ -176,6 +195,12 @@ def summary(row, log):
     if 'portal'in row:
         from . import portal
         lines+=['','### Сопоставление каталога правового портала','']+['- '+z for z in portal.lines(row['portal'])]+['']
+        if 'taxCopies'in row['portal']:
+            from . import tax_watch
+            lines+=['- '+z for z in tax_watch.details(row['portal'],row['taxBackup'])]+['']
+        if 'readingWatch'in row:
+            from . import bulletin_watch
+            lines+=['- '+z for z in bulletin_watch.lines(row['readingWatch'],row['portal'])]+['']
     notice=weekly.summary(row['weekly'])
     if notice:lines+=['',notice,'']
     detail=federal.summary(row['taxBackup'])

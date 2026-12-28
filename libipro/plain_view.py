@@ -1,0 +1,476 @@
+"""Visible labels and layout for the pinned 2.7.2 calculator.
+
+Reversible on the exact sixth block only. This module and its style sheet
+are not part of the tariff, the receipt, a saved invoice or an export.
+"""
+from pathlib import Path
+from .core import require
+
+def styles(name='plain.css'):
+    p=Path(__file__).with_name(name)
+    require(not p.is_symlink() and p.is_file() and 0<p.stat().st_size<16000,'Не удалось сверить стили')
+    css=p.read_text(encoding='utf-8')
+    require(all(s not in css.lower() for s in ('url(','@import','<','\x60','\x24{','\\','\r')),'Проверьте стили')
+    return css
+
+# A plain landing strip is used only before an invoice exists, with storage
+# available and no outstanding actions. All other states retain their own alerts.
+JS="""
+   const viewStyle22=document.createElement('style')
+   viewStyle22.textContent=\x60"""+styles()+styles('trois.css')+styles('documents.css')+"""\x60
+   document.head.append(viewStyle22)
+   // Keep the selected declaration day and the snapshot day distinct.
+   // The stock date input clears date-dependent choices and asks before doing so.
+   ;(()=>{
+    const shell=document.getElementById('guide8')
+    if(!shell)return
+    function attach(){
+     const stage=document.getElementById('stage8')
+     if(!stage||stage===attached)return
+     observer.disconnect();attached=stage
+     observer.observe(stage,{childList:true})
+     view()
+    }
+    function view(){
+     const bar=attached?.querySelector(':scope > .staleDay19')
+     const pick=document.getElementById('date8')
+     if(!bar||!pick||!pick.value||pick.value===official.date||today()<=official.date||draftConflict27||bar.dataset.dated25)return
+     const selected=pick.value,day=official.date
+     const choose=document.createElement('button')
+     choose.type='button';choose.className='out8 past27';choose.textContent='Считать на '+fmtDate8(day)
+     const heading=document.createElement('span')
+     heading.textContent='Выбрано '+fmtDate8(selected)+'. Ставки и курс в базе на '+fmtDate8(day)+'. Для другой даты сверьте их отдельно.'
+     bar.dataset.dated25='1'
+     bar.replaceChildren(heading,choose)
+     choose.addEventListener('click',()=>{
+      if(!bar.isConnected||pick.value!==selected||day!==official.date||day>=today()||draftConflict27){paint8();return}
+      if(!confirm('Сменить дату расчёта на '+fmtDate8(day)+'? Это архивные ставки. Проверьте курсы и условия поставки на выбранную дату.'))return
+      if(!bar.isConnected||pick.value!==selected||day!==official.date||day>=today()||draftConflict27){paint8();return}
+      pick.value=day
+      pick.dispatchEvent(new Event('change',{bubbles:true}))
+      if(pick.value!==day||S.date!==day||official.date!==day||draftConflict27)return
+      staleAccepted27=staleKey27();paint8()
+      const next=document.querySelector('#stage8 > .staleDay19')
+      if(next){next.tabIndex=-1;next.focus({preventScroll:true})}
+     })
+    }
+    let attached
+    const observer=new MutationObserver(view)
+    new MutationObserver(attach).observe(shell,{childList:true})
+    attach()
+   })()
+   function verifiedDay22(){
+    const z=feedState27,s=z.cloud,r=s.log,day=today()
+    if(!z.web||!z.online||z.pending||z.loading||z.busy||z.fault||z.blocked||s.reading||s.offline||
+     s.failures.length||!s.trace||!r||!['published','unchanged'].includes(r.status)||
+     day!==official.date||day!==r.day||r.head!==Feed27.active()||r.head!==Feed27.installed()||
+     r.head!==z.remote?.head||r.trace?.sha256!==s.trace?.meta?.sha256)return false
+    const rows=Object.values(r.steps)
+    return rows.length===15&&rows.every(a=>a.state==='ok'&&a.seen>0&&a.count>0&&a.last===a.checked)
+   }
+   function sourceMeter22(r){
+    const steps=Object.values(r.steps),ok=steps.filter(x=>x.state==='ok').length
+    const net=steps.filter(x=>x.state==='error'&&x.reason==='network').length
+    const changes=steps.filter(x=>x.state==='review'&&x.reason==='change').length
+    const other=steps.length-net-changes-ok
+    const parts=['Сверено '+ok+' из '+steps.length+' разделов']
+    if(net)parts.push('нет ответа — '+net)
+    if(changes)parts.push('изменения — '+changes)
+    if(other)parts.push('проверить — '+other)
+    return parts.join(' · ')
+   }
+   function daySwitch22(){
+    const now=today()
+    if(now===deskDay22||document.hidden)return
+    deskDay22=now
+    document.dispatchEvent(new Event('ipro:roll-day'))
+    if(inDesk()){
+     sync27()
+     const notice=document.querySelector('#cloudPanel272 .cloud-hero272 strong')
+     if(notice&&feedState27.cloud.log?.day!==now)notice.textContent='Есть только предыдущая проверка'
+    }
+   }
+   function plainHome22(){
+    return !expert&&current==='invoice'&&!own&&!warning&&!ask&&!loading&&saveLabel58()==='На устройстве'
+   }
+   function joinJournal22(){
+    const z=feedState27
+    return z.web&&!z.pending&&!z.blocked&&!z.fault&&!watchHits27.length&&
+     (!Feed27.installed()||Feed27.active()===Feed27.installed())&&
+     (!CloudDesk272.notice()||!z.cloud.failures.length&&(z.cloud.offline||z.cloud.log?.day<today())||CloudDesk272.strip().startsWith('Сверено '))
+   }
+   function journalButton22(){
+    const z=feedState27,s=z.cloud,r=s.log
+    if(!r||s.reading){
+     const name=s.reading||z.loading||z.busy?'Проверяем…':'Нет отчёта'
+     return b58('data','Источники<small>'+name+'</small>','secondary58 cloud-route272')
+    }
+    const passed=Object.values(r.steps).filter(k=>k.state==='ok').length
+    const shown=(s.offline?'Копия ':r.day===today()?'Проверка ':'Отчёт за ')+dateLabel(r.day)
+    return CloudDesk272.route('<span class="sr26">Журнал. </span><span class="date26">'+ent(shown)+'</span><small>'+passed+' из 15 разделов</small>')
+   }
+   // The saved snapshot and later documentary signals are different. A
+   // failed or stale read never asserts that the code stayed unchanged.
+   function watchTag22(c,changed){
+    const base=changed?'Сверьте изменения':'Сохранённая ставка'
+    return '<span data-original22="'+base+'" data-saved22="'+c+'">'+flag(changed?'wait':'info',base)+'</span>'
+   }
+   document.addEventListener('ipro:check-saved',e=>{
+    const t=e.target
+    if(!t.matches?.('span[data-saved22]'))return
+    const [kind,proof]=e.detail
+    const code=t.dataset.saved22
+    const view={
+     cable:proof==='disputed'?'Проверьте решение № 150':
+      (code.endsWith('0')?'Код разделён':'Новый код')+' с 27.12.2026'+(proof==='saved'?' · по копии':''),
+     removed:'Код исключён из нового перечня',added:'Новый код в перечне',
+     changed:'Строка тарифа изменилась',period:'Сверьте срок действия',reference:'Проверьте новый документ',
+     offline:'Свежесть кода не подтверждена',checking:'Сверяем источники…'
+    }[kind]
+    if(view){
+     if(t.textContent!==view)t.innerHTML=flag('wait',view)
+    }else if(t.textContent!==t.dataset.original22){
+     const first=t.dataset.original22
+     if(!first)return
+     t.innerHTML=flag(first==='Сохранённая ставка'?'info':'wait',first)
+    }
+   })
+"""
+
+LABELS=(
+ ("   function status(){\n    if(!inDesk())return",JS+"   function status(){\n    if(!inDesk())return"),
+ ("const warn=warning?'Проверить файл':n?'Вопросов · '+n:own?'Вопросов по сумме · 0':''",
+  "const warn=warning?'Проверить файл':n?'Вопросов · '+n:own&&expert?'Вопросов по сумме · 0':''"),
+ ("const barEl=$d('status'),shape=JSON.stringify([oldDate,basis,warn,!!n,!!warning,savedOK58()])",
+  """const short22=plainHome22(),fold22=joinJournal22()
+    const journal22=(fold22?journalButton22():'')+Docs24.mark()
+    const barEl=$d('status'),shape=JSON.stringify([oldDate,basis,warn,!!n,!!warning,savedOK58(),short22,journal22,feedState27.cloud.log?.at])
+    barEl.classList.toggle('home22',short22)
+    barEl.classList.toggle('joined22',fold22)"""),
+ ("if(keeper&&barEl.dataset.shape===shape){","if((keeper||short22)&&barEl.dataset.shape===shape){"),
+ ("if(keeper.textContent!==saveLabel58())keeper.textContent=saveLabel58()",
+  "if(keeper&&keeper.textContent!==saveLabel58())keeper.textContent=saveLabel58()"),
+ ("barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)",
+ """if(short22){
+     const day='База '+dateLabel(official.date)
+     const help=isNew22?'Сверены все 15 разделов':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
+     barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',18)+'<span>'+ent(day)+'<small>'+ent(help)+'</small></span>',oldDate?'status58 accent58 stale58':'status58')+journal22
+    }else barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)"""),
+ ("node.hidden=!open\n    if(open){",
+  "node.hidden=!open||joinJournal22()\n    if(open&&!node.hidden){"),
+ ("<p>Excel (.xlsx) · до 12 МБ</p>'+",
+  "<p>Excel (.xlsx) · до 12 МБ · до 500 товаров</p>'+"),
+ ("<span>Обработка на вашем устройстве</span></div><p class=\"drawCaption27\">До 500 товаров на расчёт. Большой инвойс можно разделить.</p><p class=\"notice272\" id=\"startLimit272\">Предварительный расчёт ввоза в Россию. Суммы к уплате уточните по декларации.</p></div>",
+  "<span>Файл остаётся на устройстве</span></div></div>"),
+ ("'text58 open271')+'</div></div>'+recent58()",
+  """'text58 open271')+'</div><p class="notice272" id="startLimit272">Предварительный расчёт ввоза в Россию. Суммы к уплате уточните по декларации.</p></div>'+recent58()"""),
+ ("details.id='distribution58';details.open=true",
+  "details.id='distribution58';details.open=expert||!get('allocation')?.value||!get('deduct')?.value"),
+ ("<summary>Распределение расходов и вычет НДС<small><span id=\"allocationLabel58\">",
+  "<summary>Распределение и НДС<small><span id=\"allocationLabel58\">"),
+ ("Указывайте суммы в рублях за всю партию. Добавляйте только расходы сверх инвойса.",
+  "В рублях за всю партию. Не добавляйте то, что уже вошло в инвойс."),
+ ("По стоимости — больше расходов у дорогих товаров. По весу — у тяжёлых. Поровну — одна доля на строку. Вычет меняет себестоимость. Сумма платежей на таможне остаётся той же.",
+  "По стоимости больше расходов у дорогих товаров, по весу — у тяжёлых. Поровну — одна доля на строку. Частичный вычет можно сравнить в «Результат» → «Себестоимость». В файлах останется выбранный здесь вариант."),
+ ("Это учебные данные. На следующем шаге уже указаны расходы из примера.","Это пример. Расходы уже заполнены."),
+ ("Это ваши ориентиры за одну единицу инвойса для одного кода, страны и валюты. Сравнивайте сопоставимые единицы. Контроль не меняет таможенную стоимость. Таможенная статистика здесь не используется.",
+  "Задайте цену за единицу. Сравнение работает для одного кода, страны и валюты. Проверьте единицы измерения. Ваш ориентир не меняет платёж."),
+ ("Сигнал появится, если товар с такой же страной и валютой в вашем инвойсе дешевле указанной цены.",
+  "Покажем, какие строки дешевле. Сравнивайте цены за одинаковую единицу товара."),
+ ("Откройте карточку товара и нажмите «Следить за кодом». При запуске программа сравнит сохранённые ставки, разделы мер и правило сбора с открытой редакцией. Для переноса в другой браузер скачайте список и откройте его в новой версии.",
+  "Нажмите «Следить за кодом» в карточке товара. При открытии списка программа сравнит данные с выбранной базой. Оповещения видны на этом устройстве."),
+ ("flag(n?'wait':'info',n?'Проверить изменения':'Изменений не замечено')","watchTag22(c,n)"),
+ ("if(states.length)body+='<h3>Сохранённые наблюдения</h3>'",
+  "if(states.length)body+=watchTag22(c,changes.length)+'<h3>Сохранённые наблюдения</h3>'"),
+ ("b58('rateLog','История ставки','text58','data-code=\"'+c+'\"')",
+  "b58('rateLog','Мои наблюдения','text58','data-code=\"'+c+'\"')"),
+ ("modal58('История ставки',body)","modal58('Мои наблюдения по коду',body)"),
+ ("focus58($d('codeTitle'),'center')",
+  """const name23=$d('codeTitle'),panel23=$d('directory')
+    if(!name23||!panel23)return
+    name23.focus({preventScroll:true})
+    const align23=()=>{
+     if(document.activeElement!==name23||!name23.isConnected)return
+     const top=panel23.getBoundingClientRect().top
+     if(top<0||top>44)panel23.scrollIntoView({block:'start',behavior:'instant'})
+    }
+    align23();requestAnimationFrame(align23)"""),
+)
+# One rate block. Its evidence stays adjacent. Keep a later notice directly
+# below the heading. The second history belongs to local observations.
+QUOTE="""select58('placeOf', 'Страна производства',countries58(),o)+
+     b58('quoteCode','Рассчитать платежи '+ic('arrow',17),'primary58','data-code="'+c+'"')"""
+RATE="""'<div class="tar58"><small>Базовый тариф ЕАЭС · '+ent(dateLabel(official.date))+'</small><div class="rate58">'+ent(rate||'Нужны условия')+'</div>'+
+     (notes.length?tiny58('Проверьте примечания · '+notes.join(', ')):'')+link(urlFor(c),'Страница тарифа')+'</div>'"""
+LABELS+=(
+ ("const notes=record(c)[2]||[]\n    return '<div class=\"row58 push58\">'+b58('backList'",
+  "const notes=record(c)[2]||[]\n    const info23=sourceCard23(c)\n    const quote23="+QUOTE+"\n    const rateBlock22=dutyBlock23(info23)\n    return '<div class=\"row58 push58\">'+b58('backList'"),
+ ("ent(shortName8(c))+'</p></div>'+reference27(c,o)+",
+  "ent(shortName8(c))+'</p></div>'+(expert?'':rateBlock22+cardTags23(info23)+quote23)+"),
+ ("'<div class=\"grid58\"><div class=\"stack58\">"+RATE[1:]+"+",
+  "'<div class=\"grid58 ar23\"><div class=\"stack58\">'+(expert?rateBlock22+cardTags23(info23)+quote23:'')+supportCard23(info23)+reference27(c,o)+noteLinks23(info23)+"),
+)
+
+LABELS+=(
+ ("layout.append(termsBlock,right)\n    keyboardModes27()",
+  """const prefs22=document.createElement('section')
+    prefs22.className='stack58 terms58 secondary22'
+    layout.append(termsBlock,right,prefs22)
+    keyboardModes27()"""),
+ ("termsBlock.append(details)\n    termsBlock.insertAdjacentHTML('beforeend','<div class=\"row58\">'+b58('makeTemplate'",
+  "prefs22.append(details)\n    prefs22.insertAdjacentHTML('beforeend','<div class=\"row58\">'+b58('makeTemplate'"),
+ ("Распределение и вычет НДС можно изменить в условиях поставки.","Способ распределения и вычет можно изменить в блоке «Распределение и НДС»."),
+ ("const text='Для ДТ '+dateLabel(iso)+' · '+fxDay61(iso).replace(/^К/,'к').replace(/^Н/,'н')",
+  "const text='Дата декларации · '+dateLabel(iso)+' · '+fxDay61(iso)"),
+ ("return '<div id=\"meta264\" class=\"facts264\">'+head.map(t=>'<span>'+ent(t)+'</span>').join('')+'</div>'+",
+  """const meta22='<div id="meta264" class="facts264">'+head.map(t=>'<span>'+ent(t)+'</span>').join('')+'</div>'
+    const detail22=!expert&&!blanks&&a.r&&a.lines.every(g=>g.p.kg>0&&g.p.gross8>0)
+    return (detail22?'':meta22)+"""),
+ ("(a.n>3?'Первые три позиции':'Предпросмотр товаров')+'</summary><div>'+labels",
+  "(a.n>3?'Первые три позиции':'Предпросмотр товаров')+(detail22?' и вес':'')+'</summary><div>'+(detail22?meta22:'')+labels"),
+ ("'Сигналы по документам · '+checked.docs","'Проверить документы по строкам · '+checked.docs+' из '+a.n"),
+ ("Сигналы по документам · '+checked.docs+'. Показать товары", "Проверить документы по строкам · '+checked.docs+' из '+a.n+'. Показать товары"),
+ ("Расчёт предварительный. Проверка оснований частичная. Сверьте суммы с декларацией, подтвердите происхождение, льготы и разрешения.",
+  "Коды, происхождение, льготы и разрешения проверьте отдельно. Сверьте суммы с декларацией."),
+ ("<summary>Нетарифные меры · '+(nt.length?'разделов для проверки '+nt.length:'не проверено')",
+  "<summary>Ограничения ввоза · '+(nt.length?'разделов для проверки · '+nt.length+'':'не проверены')"),
+ ("<summary>Примеры классификации ФТС · '+(rows.length||'нет данных')",
+  "<summary>Примеры ФТС · '+(rows.length||'нет совпадений в базе')"),
+ ("Сопоставьте свойства с оригиналом решения. Название или внешнее сходство не подтверждают классификацию.",
+  "Сравните свойства товара с описанием в решении ФТС. Совпадения по названию недостаточно."),
+)
+
+# The journal counts network errors and documentary changes separately.
+LABELS+=(
+ ("return n?'Источники на '+dateLabel(log.day)+' · уточнить '+n+' из '+Object.keys(labels).length:status()",
+  "return n?sourceMeter22(log):status()"),
+ ("'Требуют внимания · '+b+' из '+Object.keys(labels).length+'. Проблемные источники показаны первыми.'",
+  "sourceMeter22(z)+'. Сначала показаны разделы, требующие проверки.'"),
+ ("   Feed27.on(sync27)\n   Editions27.listen", """   Feed27.on(sync27)
+   let deskDay22=today()
+   document.addEventListener('visibilitychange',daySwitch22)
+   window.addEventListener('pageshow',daySwitch22)
+   window.setInterval(daySwitch22,30000)
+   Editions27.listen"""),
+ ("const oldDate=today()!==official.date\n    const basis=(oldDate?'База '+dateLabel(official.date)+' · сверить дату':'Ставки на '+dateLabel(official.date))+' · '+Feed27.version()",
+  """const isNew22=verifiedDay22(),future22=official.date>today()
+    const oldDate=!isNew22
+    const help22=isNew22?'Сверена на сегодня':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
+    const basis='База '+dateLabel(official.date)+' — '+help22
+    const warning26=document.getElementById('basis26')
+    if(warning26){
+     const s=warning26.querySelector('span'),t='База '+dateLabel(official.date)+' · '+help22
+     if(s.textContent!==t)s.textContent=t
+     warning26.hidden=isNew22
+    }"""),
+ ("""ent(basis.split(' · '+Feed27.version())[0])+'<span class="extra271"> · '+ent(Feed27.version())+'</span></span>'""",
+  """ent(basis.split(' — ')[0])+'<small class="summaryDay26">'+ent(help22)+'</small></span>'"""),
+ ("Ожидаемый вычет, ₽", "Ожидаемый вычет для сравнения, ₽"),
+ ("Вставьте строки сюда • Ctrl + V или ⌘ + V", "Вставьте строки из Excel"),
+ ("' Сверить с ЕТТ','secondary58'", "' Сверить ставку','secondary58'"),
+)
+
+def card():
+    p=Path(__file__).with_name('product_card.js')
+    require(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<18000,'Проверьте карточку товара')
+    script=p.read_bytes()
+    require(all(x not in script.lower() for x in (b'\r',b'</script',b'fetch(',b'xmlhttprequest',b'localstorage',b'http:')),'Неизвестный запрос в карточке')
+    return script.decode()
+LABELS+=(
+ ("   function brief58(c){",card()+"   function brief58(c){"),
+ ("Например, робот-пылесос или 8508","Пылесос или 8508"),
+ ("Найдите варианты и сверьте характеристики.","Сравните товар с описанием в тарифе."),
+ ("if(k==='quoteCode'){single58(c,book58.origin);return true}",
+  "if(k==='codeInfo23'){copyCard23(c);return true}\n    if(k==='quoteCode'){single58(c,book58.origin);return true}"),
+ ("note58((radio?'Для кода предусмотрен фиксированный сбор за декларацию. ':'Обычный сбор зависит от условий и стоимости всей декларации. ')+link(radio?official.fees17.web.radio:official.fees17.web.tariffs,radio?'Перечень':'Шкала'))+\n     "+QUOTE,
+  "(info23?.duty?b58('codeInfo23','Скачать справку · JSON','text58','data-code=\"'+c+'\"'):'')"),
+ ("link(official.sources.vat.url,'НДС')+link(official.fees17.web.tariffs,'Шкала сбора')",
+  "link(vatFNS23,'НДС · ФНС')+link(feeDoc23(),'Шкала сбора')+link(feeRev23(),'Изменения № 1638')"),
+ ("link(official.fees17.web.radio,'Фиксированный сбор')","link(feeDoc23(),'Радиоэлектроника · приложение № 1')"),
+ ("link(official.sources.vat.url,'НДС · ФНС России'),link(a.feeRule.ids.length?official.fees17.web.radio:official.fees17.web.tariffs,'Сбор · № 1637')",
+  "link(vatFNS23,'НДС · ФНС России'),link(feeDoc23(),'Сбор · № 1637'),link(feeRev23(),'Изменения № 1638')"),
+ ("linkAt(a.feeRule.ids.length?official.fees17.web.radio:official.fees17.web.tariffs,'Постановление № 1637',L,749)","linkAt(feeDoc23(),'Постановление № 1637',L,749)"),
+ ("linkAt(official.sources.vat.url,'НДС',176,749)","linkAt(vatFNS23,'НДС · ФНС',176,749)"),
+ ("link(official.fees17.web.tariffs,'Шкала сбора')+link(official.sources.vat.url,'НДС')",
+  "link(feeDoc23(),'Сбор · № 1637')+link(feeRev23(),'Изменения № 1638')+link(vatFNS23,'НДС')"),
+ ("tiny58(dateLabel(s.asOf)+' · '+s.rate)","tiny58('Сохранено на '+dateLabel(s.asOf)+' · '+s.rate)"),
+ ("' В частых товарах':' Следить за кодом'","' В списке':' Следить за кодом'"),
+)
+
+# A customs book is not the decision date. Keep every example accessible.
+LABELS+=(
+ ("rows.slice(0,8).map(([k,desc,m,row,org,basis,h,amb])=>'<div class=\"subcard58\">'+ent(desc)+'…'+tiny58('Сборник '+m+' · строка '+row+(amb?' · есть неоднозначность':'')+(!basis?' · нет ссылки на основание':''))+'</div>').join('')+",
+  "ftsViews23(rows,d)+"),
+ ("'<h3>Решения по классификации</h3>'+acts.slice(0,5).map(({a})=>'<div>'+link(a[7]||a[8],'№ '+a[1]+' · '+a[4])+'</div>').join('')+",
+  "'<h3>Решения о классификации · '+acts.length+'</h3>'+decisionsView23(acts)+"),
+ ("<span class=\"tag58\">'+ent(tariffBase58(c)||'Уточнить')+'</span>",
+  "<span class=\"tag58\">'+ent(tariffBase58(c)||'Уточнить')+(record(c)?.[2]?.length?' · прим.':'')+'</span>"),
+ ("const snapLabel58={rate:'Базовая ставка'", "const snapLabel58={rate:'Ставка с учётом примечаний'"),
+)
+
+LABELS+=(
+ ("'status58 '+(n||warning?'accent58':'')):'')\n    if(focused)barEl",
+  "'status58 '+(n||warning?'accent58':'')):'')+journal22\n    if(focused)barEl"),
+)
+
+def utility(name):
+    p=Path(__file__).with_name(name)
+    require(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<46000,'Проверьте справочный раздел')
+    script=p.read_bytes()
+    require(all(x not in script.lower() for x in (b'\r',b'</script',b'xmlhttprequest',b'sendbeacon',b'websocket',b'eval(')),'Проверьте справочный раздел')
+    return script.decode()
+
+LABELS+=(
+ ("   function catalog58(){",utility('trois_ui.js')+utility('documents_data.js')+
+        utility('documents_watch.js')+utility('documents_view.js')+utility('documents_ui.js')+utility('exchange.js')+"   function catalog58(){"),
+ ("   function doCmd(k,b){","   function doCmd(k,b){\n    if(['marksSearch23','marksBatch23','marksRow23'].includes(k))return Marks23.open(k,b)\n    if(['docHub24','docList24','docRow24','docCode24'].includes(k))return Docs24.open(k,b)\n    if(k==='xml25'||k==='csv25')return Exchange25.save(k)\n    if(k==='seeTech26'){\n     const wrap=$('rulesGroup26'),tech=$('tech56')\n     if(wrap&&tech){wrap.open=true;tech.open=true;focus58(tech.querySelector('summary'),'center')}\n     return true\n    }"),
+ ("b58('tree',ic('folder',17)+' Все группы','text58')+['Смартфон'",
+  "b58('tree',ic('folder',17)+' Все группы','text58')+Docs24.action()+['Смартфон'"),
+ ("    el.insertAdjacentHTML('afterend',details264(a))",
+  """    el.insertAdjacentHTML('afterend',details264(a))
+    if(!loading&&!ask&&!warning&&a.lines.length&&still58())el.insertAdjacentHTML('afterend','<div class="tradeCheck23">'+Docs24.action()+'</div>')"""),
+ ("+b58('reference','Открыть справку по коду','secondary58'",
+  """+b58('docRow24','Документы и марки','text58 checksStart24','data-n="'+g.pos+'"')+b58('reference','Открыть справку по коду','secondary58'"""),
+)
+
+LABELS+=(
+ ("    ['values','compare','Сверка ДТ и ДТС-1',",
+  """    ['docHub24','paper','Документы и марки','Сертификаты, декларации, сроки и проверка товарных знаков в ТРОИС'],
+    ['values','compare','Сверка ДТ и ДТС-1',"""),
+ ("+part(0,6,'Расчёты и файлы')+part(6,8,'Настройки')+part(8,11,'Как пользоваться')",
+  "+part(0,7,'Расчёты и файлы')+part(7,9,'Настройки')+part(9,12,'Как пользоваться')"),
+ ("      actionCard('v271docs','code','Сверить строки с ЕТТ',",
+  """      actionCard('docHub24','paper','Документы и марки','Сверить номер документа, срок или обозначения из инвойса')+
+      actionCard('v271docs','code','Сверить строки с ЕТТ',"""),
+)
+
+LABELS+=(
+ ("actionCard('linesWithDocs','paper','Документы и маркировка','Строк с подсказками · '",
+  "actionCard('linesWithDocs','paper','Товары с предупреждениями','Строк с подсказками о документах и маркировке · '"),
+)
+
+LABELS+=(
+ ("""actionCard('askFor','q','Вопросы поставщику','Редактируемый текст без цен')+'<p id="fileStatus58" """,
+  """actionCard('askFor','q','Вопросы поставщику','Редактируемый текст без цен')+Exchange25.controls()+'<p id="fileStatus58" """),
+)
+
+# Use complete neutral labels for variable counts. Keep 11–14 in the plural,
+# including after a hundred. Don't change amounts, fields or saved JSON.
+LABELS+=(
+ ("const v='Цены и количество · '+a.n+' строк'",
+  """const v='Цены и количество · '+a.n+' '+(a.n%10===1&&a.n%100!==11?'строка':a.n%10>=2&&a.n%10<=4&&(a.n%100<12||a.n%100>14)?'строки':'строк')"""),
+ ("const head=[new Set(sku).size+' арт.'+(blanks?' · '+blanks+' строк без артикула':''),",
+  "const head=['Артикулов · '+new Set(sku).size+(blanks?'. Строк без артикула · '+blanks:''),"),
+ ("'С вопросами '+a.needs.length+' из '+a.n+' позиций. Итог появится после проверки.'",
+  "'Строк с вопросами · '+a.needs.length+' из '+a.n+'. Итог появится после проверки.'"),
+ ("'. Все '+source.goods.length+' позиций сохранены. Для просмотра списка очистите поиск.'",
+  "'. Данные сохранены. Чтобы увидеть все позиции, очистите поиск.'"),
+ ("dateLabel(x.base)+' · '+x.rows.length+' позиций'","dateLabel(x.base)+' · позиций '+x.rows.length"),
+ ("'Ответ для '+rows.length+' позиций'", "'Общий ответ для строк · '+rows.length"),
+ ("'Ещё '+Math.min(18,n-book58.cap)+' вариантов'","'Ещё варианты · '+Math.min(18,n-book58.cap)"),
+ ("dateLabel(q.date)+' · '+a.n+' товарных позиций. Внешняя проверка оснований частичная.'",
+  "dateLabel(q.date)+' · позиций '+a.n+'. Внешняя проверка оснований частичная.'"),
+ ("'Готовлю PDF по '+rec.a.n+' строкам…'", "'Готовлю PDF. Строк в отчёте · '+rec.a.n"),
+ ("dl('Импорт PRO · '+x.rows.length+' строк · '+x.base+'.json',file,",
+  "dl('Импорт PRO · строк '+x.rows.length+' · '+x.base+'.json',file,"),
+ ("'Проверены суммы по '+active.a.n+' позициям. Распределение · '",
+  "'Проверены суммы. Позиций · '+active.a.n+'. Распределение · '"),
+ ("const splitMsg27=a=>'В инвойсе '+a.rows.length+' позиций. В одном расчёте допускается не более 500 товарных строк. Можно подготовить '+Math.ceil(a.rows.length/500)+' '+(Math.ceil(a.rows.length/500)<5?'файла':'файлов')+' и сверить их с исходной таблицей.'",
+  "const splitMsg27=a=>'Строк в инвойсе · '+a.rows.length+'. В одном расчёте допускается не более 500 товарных строк. Разделите список и сверьте с оригиналом. Минимум файлов · '+Math.ceil(a.rows.length/500)+'.'"),
+ ("ic('code',20)+'<strong>'+num(n)+' кодов</strong><span> · '+num(uniq(s.rows.map(r=>r.k.slice(0,2))).length)+' групп</span></div>'",
+  "ic('code',20)+'<strong>Кодов · '+num(n)+'</strong><span> · групп '+num(uniq(s.rows.map(r=>r.k.slice(0,2))).length)+'</span></div>'"),
+)
+
+# Distinguish counts of different codes and brands from checks on each item.
+# An invoice line can raise several document signals. Each line counts once.
+LABELS+=(
+ ("fact('Кодов ТН ВЭД',String(own.a.nc))+fact('Марок',String(own.a.nb))",
+  "fact('Разных кодов',String(own.a.nc))+fact('Разных марок',String(own.a.nb))"),
+ ("<h2>Последние расчёты</h2>'+route('mine','Мои поставки ",
+  "<h2>Недавние расчёты</h2>'+route('mine','Все поставки "),
+ ("ic('plus',17)+' Шаблон поставщика','text58')+b58('termInfo','О терминах'",
+  "ic('plus',17)+' Создать шаблон поставщика','text58')+b58('termInfo','Условия поставки простыми словами'"),
+ ("'Один фиксированный сбор за ДТ включён · '+money(r.fee):'Один сбор за ДТ включён · '+money(r.fee)",
+  "'Таможенный сбор за ДТ включён один раз · '+money(r.fee):'Таможенный сбор за ДТ включён · '+money(r.fee)"),
+ ("a.tech.length?'С НДС, без техсбора':'Товары, расходы и платежи с НДС'",
+  "'Товары, расходы и платежи с НДС'"),
+ ("(deducted?'При полном вычете НДС':'Без вычета НДС')+(a.tech.length?' · без техсбора':'')",
+  "deducted?'При полном вычете НДС':'Без вычета НДС'"),
+ ("ic('compare',18)+' Сверить позиции','secondary58 open271')+b58('checks','Что проверить '",
+  "ic('compare',18)+' Сверить строки инвойса','secondary58 open271')+b58('checks','Что проверить перед ввозом '"),
+ ("'База '+dateLabel(official.date)+' · 2.7.2-rc'].map(z=>",
+  "'База '+dateLabel(official.date)].map(z=>"),
+ ("<small>Вопросов по сумме ДТ · 0</small><details id=\"tech56\">",
+  "<details id=\"tech56\">"),
+ ("Техсбор отдельно · позиций для проверки — ", "Технологический сбор · проверьте строки · "),
+ ("Сбор не включён в платежи по декларации, бюджет и себестоимость. Сверьте условия.",
+  "Если сбор применим, проверьте основание и сумму по каждой строке."),
+ ("Вопросы по суммам ДТ закрыты. Технологический сбор проверяется отдельно.",
+  "Проверьте применимость технологического сбора отдельно."),
+ ("     terms27(q)+", """     terms27(q)+
+     '<div class="baseNote26" id="basis26" role="note"'+(verifiedDay22()?' hidden':'')+'>'+ic('warn',17)+'<span>База '+dateLabel(official.date)+' · '+(official.date>today()?'Проверьте дату устройства':'На сегодня не подтверждена')+'</span></div>'+"""),
+ ("     '<div class=\"statusline58\"><div>'+flag('yes','Арифметика сверена')+",
+  """     (a.tech.length?'<div class="feeNote26">Технологический сбор не входит в эти три суммы. '+b58('seeTech26','Проверить сбор','text58')+'</div>':'')+
+     '<div class="statusline58"><div>'+flag('yes','Суммы по строкам сверены')+"""),
+ ("     summary264(a,q,r)+timing61(own)+extra+tech56(a,q)+budgetWithReserve264(a,r)+",
+  """     extra+
+     '<details class="fold264" id="dateGroup26"><summary>Даты расчёта и курс</summary><div>'+timing61(own)+summary264(a,q,r)+'</div></details>'+
+     '<details class="fold264" id="rulesGroup26"><summary>Допущения расчёта</summary><div><p>'+
+     (deducted?'Показана себестоимость с полным вычетом НДС. Право на вычет нужно подтвердить.':'НДС учтён в себестоимости без вычета.')+
+     ' Таможенный сбор включён один раз за декларацию. Технологический сбор в три суммы не входит.</p>'+
+      tech56(a,q)+budgetWithReserve264(a,r)+'</div></details>'+"""),
+ ("b58('photo',ic('camera',20)+' По фото','secondary58')+'</div><div class=\"row58 quickList58\">'",
+  """'<div class="findTools26">'+b58('findCode26',ic('search',18)+' Найти','primary58')+
+      b58('photo',ic('camera',18)+' По фото','secondary58')+'</div></div>'+
+      '<small class="photoNote26">По фото ищем текст этикетки. Код выберите по описанию товара.</small><div class="row58 quickList58">'"""),
+ ("actionCard('regions','code','Ввоз и вывоз','Россия, Беларусь, Казахстан и перемещение внутри союза')",
+  "actionCard('regions','code','Ограничения и запреты','Выберите товар и маршрут ввоза или вывоза в ЕАЭС')"),
+ ("   function catalogOp58(k,b){",
+  """   function catalogOp58(k,b){
+    if(k==='findCode26'){
+     const input=$d('lookup')
+     if(!input)return true
+     if(!input.value.trim()){focus58(input);$d('ann').textContent='Введите название или код товара';return true}
+     updateLookup58(input,true)
+     const first=$d('directory').querySelector('.match58')
+     if(first&&first.dataset.code&&first.dataset.code===headCode58(input.value))cardFor58(first.dataset.code)
+     else focus58(first||$d('directory'),'center')
+     return true
+    }"""),
+)
+
+# The service reads approved public branches only. Keep the observation
+# time, the accepted edition, and today's Moscow calendar date independent.
+LABELS+=(
+ ("     const why=z?'<p>Проверка источников · '+when(z.at)+' МСК. Попытка '+z.attempt+' из 4.</p>':''",
+  """     const why=(z?'<p>Проверка источников · '+when(z.at)+' МСК. Попытка '+z.attempt+' из 4.</p>':'')+dailyInfo26(z)"""),
+ ("    function extra(){\n     const s=h()","""    function dailyInfo26(z){
+     if(!feedState27.web)return ''
+     const day=msDay(),label=dateLabel(day),t=new Date(Date.now()+10800000).getUTCHours()
+     const planned='<p class="schedule26">План GitHub · ежедневно в 06:00 МСК. Время запуска может сдвинуться.</p>'
+     let note=''
+     if(h().offline||feedState27.online===false)note='Сейчас доступна копия. Дождитесь подключения к сайту.'
+     else if(!z||z.day<day)note=(t<6?'За '+label+' проверка запланирована на утро.':'За '+label+' нового отчёта пока нет. Проверьте ход запуска.')
+     else if(z.day>day)note='Дата отчёта опережает часы устройства.'
+     else if(z.status!=='published'&&z.status!=='unchanged')note='Ставки для расчёта остаются на '+dateLabel(official.date)+'. Справочники обновляются отдельно.'
+     const s=h(),received=[]
+     const names={exchange:'Курсы ЦБ',practice:'Решения ЕАЭС',acts:'Карточки актов ЕЭК',quotas:'Тарифные квоты',sugar:'Сведения по сахару'}
+     for(const [key,title] of Object.entries(names)){
+      const aux=s.aux?.[key],meta=aux?.meta,required=z?.layers?.[key]
+      if(!required&&!meta)continue
+      const valid=!!(required&&meta?.sha256===required.sha256&&meta?.asOf===z.day&&meta.asOf<=day&&!s.failures.includes(key))
+      const copy=s.offline||feedState27.online===false||meta?.asOf!==day
+      const state=valid?(copy?'Копия · ':'Получено · ')+dateLabel(meta.asOf):'Нужно сверить'
+      received.push('<div><span>'+ent(title)+'</span><strong>'+ent(state)+'</strong></div>')
+     }
+     return '<div class="daily26">'+planned+(note?'<p role="note">'+ent(note)+'</p>':'')+
+      (received.length?'<details><summary>Даты справочников</summary><div class="daily-list26">'+received.join('')+'</div><p>Откройте раздел «Для справки» ниже. Суммы в открытой поставке не меняются.</p></details>':'')+
+      '<a href="./status.html" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Проверить расписание и источники ↗</a></div>'
+    }
+    function extra(){
+     const s=h()"""),
+ ("b58('cloudRead272',feedState27.busy?'Проверяем…':'Проверить сейчас'",
+  "b58('cloudRead272',feedState27.busy?'Проверяем…':'Проверить выпуск'"),
+ ("Кнопка проверяет, появился ли на сайте новый выпуск. Инвойсы и ответы остаются на устройстве.",
+  "Можно проверить новый выпуск на сайте. Инвойсы и ответы остаются на устройстве."),
+)

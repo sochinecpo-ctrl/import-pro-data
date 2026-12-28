@@ -103,6 +103,9 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=N
                     if log and log['day']==when:dailylog.reflect(st.home,previous['head'],'error')
                 return err
             if not st.test and sleeper is None:
+                if probes is not None:
+                    from . import bulletin_watch
+                    pause=bulletin_watch.use_pause(st.home,began,when,i+1,pause)
                 wait_for_retry(pause,i+2,retries+1)
             else:
                 (sleeper if sleeper is not None else time.sleep)(pause)

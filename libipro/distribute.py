@@ -4,14 +4,14 @@ Only names emitted by the release store are permitted in the publication diff.
 from __future__ import annotations
 from .core import *
 import subprocess,sys,base64
-from . import sitebadge
+from . import sitebadge, pulse
 
 SLICE=18_000_000
 H=r'[a-f0-9]{64}'
 OBJ=r'(?:snapshots|deltas|diff)/\d{4}-\d\d-\d\d-'+H+r'\.json\.gz'
 FOLDER=H+r'-[a-f0-9]{12}'
 NAMES=re.compile(r'state/(?:'
-    r'SHA256SUMS\.txt|(?:joblog|daily-index|health)\.json'
+    r'SHA256SUMS\.txt|trois\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|(?:joblog|daily-index|health)\.json'
     r'|history/(?:releases|entries|pending|declined)/'+H+r'\.json'
     r'|public/(?:changelog\.md|manifest\.json)'
     r'|(?:history|public)/'+OBJ+
@@ -36,8 +36,7 @@ def restore_web(folder,pin):
         return m[1]+base64.b64encode(f.read_bytes())+m[4]
     seal_files(root,verify=True)
     published=homepage.read_bytes()
-    if sitebadge.OPEN in published:
-        published=sitebadge.strip(published,*sitebadge.read_files(root))
+    published=pulse.local(root,published)
     b=TAG.sub(inject,published)
     require(tuple(found)==PARTS and sha(b)==pin,'Сайт не соответствует целой автономной копии')
     return b
@@ -65,7 +64,13 @@ def webify(folder,pin):
     if root.name=='site' and started.is_file():
         require(not started.is_symlink() and started.resolve()==root.parent.resolve()/'.local/started.json' and
                 started.stat().st_size<=8000,'Проверьте запись запуска')
-        b=sitebadge.insert(b,read(started),*sitebadge.read_files(root))
+        event=read(started)
+        from . import trois, conformity
+        site_inputs=sitebadge.read_files(root)
+        ip=trois.check_pair(*trois.local_files(root))
+        docs=conformity.local(root)
+        b=sitebadge.insert(b,event,*site_inputs,ip=ip,eac=docs)
+        put(root/'status.html',pulse.render(event,*site_inputs,ip=ip,eac=docs),immutable=True)
     put(homepage,b)
     seal_files(root)
     restore_web(root,pin)
@@ -99,7 +104,7 @@ def program(where):
             'Изменена программа')
     return target,meta['sha256']
 
-PUBLIC=re.compile(r'(?:index\.html|reserve\.json|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
+PUBLIC=re.compile(r'(?:index\.html|status\.html|reserve\.json|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
                   r'|supplements/(?:exchange|practice|quotas|acts|sugar|checks)-'+H+r'\.json\.gz))')
 CHECK='SHA256SUMS.txt'
 def seal_files(folder,*,state=False,verify=False):

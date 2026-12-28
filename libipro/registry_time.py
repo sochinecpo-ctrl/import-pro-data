@@ -42,18 +42,23 @@ def file(home,log):
     return P(home)/'runs'/('nsi-time-'+link(log)+'.json')
 
 def check(m,log):
-    require(type(m)is dict and set(m)==set('updated begin end sha256 link first last pages'.split()),BAD)
+    keys=set('updated begin end sha256 link first last pages'.split())
+    require(type(m)is dict and set(m) in (keys,keys|{'countries'}),BAD)
     r=log['steps']['practice']
-    require(log['steps']['classification']['state']=='error' and r['state']=='ok'and
+    state=log['steps']['classification']['state']
+    require((state=='error' or ('countries' in m and state in ('ok','review'))) and r['state']=='ok' and
         m['link']==link(log) and day(m['updated'])<=log['day'] and
         m['sha256']==sha((m['updated']+'T00:00:00.000Z').encode('ascii')) and
         type(m['pages'])is int and 1<=m['pages']<=min(201,r['seen']),BAD)
     dates=[log['started'],m['begin'],m['first'],m['last'],m['end'],r['checked']]
     require(all(dl.at_day(t)==log['day']for t in dates) and
             sorted(dates,key=dl.canonical_time)==dates,BAD)
+    if 'countries' in m:
+        from .registry_rows import validate
+        validate(m['countries'],log,m['updated'],m['pages'])
     return m
 
-def annotate(home,log,memo):
+def annotate(home,log,memo,*,breakdown=False):
     events=dl.check_trace(decode(gzip.decompress(dl.read_layer(home,log['trace'],'checks'))),log)
     rows=events['sources']['practice']
     selected={u:b for u,h,s,b in rows if u.startswith(PREFIX)}
@@ -63,18 +68,27 @@ def annotate(home,log,memo):
     require(required==set(selected),BAD)
     first=min(selected.values())
     last=max(selected.values())
-    return check(dict(memo,link=link(log),first=first,last=last,pages=pages),log)
+    rec=dict(memo,link=link(log),first=first,last=last,pages=pages)
+    if breakdown:
+        from .registry_rows import inspect
+        rec['countries']=inspect(home,log,rows,pages)
+    return check(rec,log)
 
-def remember(home,log,memo):
-    if not memo or log['steps']['classification']['state']!='error' or log['steps']['practice']['state']!='ok':return
-    value=annotate(home,log,memo)
+def remember(home,log,memo,*,breakdown=False):
+    if not memo or log['steps']['practice']['state']!='ok':return
+    if not breakdown and log['steps']['classification']['state']!='error':return
+    value=annotate(home,log,memo,breakdown=breakdown)
+    if breakdown:
+        v=value['countries']['RU']
+        print(f"ЕАЭС · раздел РФ · сопоставлено {v['matched']}, кодов {v['codes']}, отложено {v['held']}. "
+              f"Даты записей от {ru(v['oldest'])} до {ru(v['newest'])}. Это не дата публикации ФТС.",flush=True)
     put(file(home,log),value,immutable=True,private=True)
 
 def evidence(home,log):
     p=file(home,log)
     if not p.exists():return None
-    require(not p.is_symlink()and p.is_file()and 0<p.stat().st_size<=1200,BAD)
+    require(not p.is_symlink()and p.is_file()and 0<p.stat().st_size<=1600,BAD)
     rec=check(read(p),log)
-    actual=annotate(home,log,{k:rec[k]for k in ('begin','end','updated','sha256')})
+    actual=annotate(home,log,{k:rec[k]for k in ('begin','end','updated','sha256')},breakdown='countries' in rec)
     require(actual==rec,BAD)
     return actual

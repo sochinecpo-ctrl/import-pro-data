@@ -1,0 +1,300 @@
+"""Static, read-only publication status plus an optional, one-shot public Actions check.
+Neither network diagnostics nor browser state can activate a tariff edition.
+"""
+from __future__ import annotations
+import base64, datetime as dt, hashlib, html, json, re
+from urllib import request
+from .core import P, MSK, decode, sha, require, Refuse
+from . import sitebadge as sb, dailylog as dl
+
+REPO='sochinecpo-ctrl/import-pro-data'
+RID=1513589059
+PATH='.github/workflows/daily.yml'
+GIT='https://github.com/'+REPO
+ACTIONS=GIT+'/actions'
+WORKFLOW=ACTIONS+'/workflows/daily.yml'
+API='https://api.github.com/repos/'+REPO+'/actions/workflows/daily.yml'
+SCHEDULE=API+'/runs?branch=main&event=schedule&per_page=10'
+UTC=dt.timezone.utc
+LIMIT=26*3600
+BAD='Не удалось подтвердить расписание по открытым данным GitHub'
+FAIL='Страница состояния и опубликованные данные расходятся'
+PENDING=('queued','waiting','pending','requested')
+RESULTS=('success','failure','timed_out','cancelled','skipped','neutral','stale','action_required','startup_failure')
+def exact(s):
+    require(type(s)is str and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z',s),BAD)
+    try:return dt.datetime.fromisoformat(s.replace('Z','+00:00'))
+    except ValueError:raise Refuse(BAD)from None
+def pos(n):return type(n)is int and 0<n<=9007199254740991
+
+def inspection(meta,raw,at):
+    """Count original scheduled events, never restarts or deployments of the website."""
+    require(type(at)is dt.datetime and at.utcoffset()==dt.timedelta(0) and type(meta)is dict and
+            meta.get('path')==PATH and meta.get('html_url') in (GIT+'/blob/main/'+PATH,WORKFLOW) and
+            pos(meta.get('id'))and meta.get('state')in
+            ('active','disabled_inactivity','disabled_manually','disabled_fork','deleted'),BAD)
+    born=exact(meta.get('created_at'))
+    require(born<=at and type(raw)is dict and type(raw.get('workflow_runs'))is list and
+            type(raw.get('total_count'))is int and raw['total_count']>=0 and
+            len(raw['workflow_runs'])==min(raw['total_count'],10),BAD)
+    d=born.replace(hour=3,minute=0,second=0,microsecond=0)
+    if d<=born:d+=dt.timedelta(days=1)
+    items={};seen=set();passed=set()
+    for x in raw['workflow_runs']:
+        require(type(x)is dict and pos(x.get('id'))and x['id']not in items and
+                pos(x.get('run_attempt'))and x.get('workflow_id')==meta['id'] and pos(x.get('workflow_id')) and
+                x.get('head_branch')=='main' and x.get('path')==PATH and x.get('event')=='schedule' and
+                type(x.get('head_sha'))is str and re.fullmatch('[a-f0-9]{40}',x['head_sha'])and
+                x.get('html_url')==ACTIONS+'/runs/'+str(x['id']),BAD)
+        for name in ('repository','head_repository'):
+            r=x.get(name)
+            require(type(r)is dict and r.get('id')==RID and pos(r.get('id'))and r.get('full_name')==REPO,BAD)
+        made=exact(x.get('created_at'))
+        result=x.get('conclusion')
+        state=x.get('status')
+        require(born<=made<=at and 'conclusion'in x and
+                (state=='completed'and result in RESULTS or state in PENDING+('in_progress',)and result is None),BAD)
+        if state not in PENDING or x.get('run_started_at')is not None:
+            require(made<=exact(x.get('run_started_at'))<=at,BAD)
+        age=int((at-made).total_seconds())
+        key=made.astimezone(MSK).date().isoformat()
+        if age<LIMIT and state not in PENDING and result not in ('cancelled','skipped','stale','action_required'):
+            seen.add(key)
+            if result=='success':passed.add(key)
+        items[x['id']]=(made,age,x)
+    alert='first' if at<d+dt.timedelta(hours=2)else'missing'
+    out={'checked':at.isoformat(timespec='seconds'),'state':meta['state'],'count':raw['total_count'],
+         'days26':len(seen),'passed26':len(passed),'run':None,'firstExpected':d.isoformat(timespec='seconds')}
+    if items:
+        made,age,x=max(items.values(),key=lambda v:(v[0],v[2]['id']))
+        state=x['status']
+        alert=('late' if age>=LIMIT else 'waiting' if state in PENDING else 'running' if state=='in_progress'
+               else 'success' if x['conclusion']=='success'else'failure')
+        out.update(run=x['id'],attempt=x['run_attempt'],created=x['created_at'],ageSeconds=age,
+                   status=state,conclusion=x['conclusion'],url=ACTIONS+'/runs/'+str(x['id']))
+    out['alert']=alert if meta['state']=='active'else'disabled'
+    return out
+
+class Direct(request.HTTPRedirectHandler):
+    def redirect_request(self,*a):return None
+
+def public_json(url):
+    require(url in (API,SCHEDULE),BAD)
+    client=request.build_opener(request.ProxyHandler({}),Direct())
+    req=request.Request(url,headers={'User-Agent':'Import-Pro-Status','Accept':'application/vnd.github+json','Cache-Control':'no-cache'})
+    with client.open(req,timeout=14)as answer:
+        require(answer.status==200 and answer.url==url and answer.headers.get_content_type()=='application/json',BAD)
+        b=answer.read(2_000_001)
+        require(0<len(b)<=2_000_000,BAD)
+    return json.loads(b)
+
+def diagnose(reader=public_json,now=None):
+    return inspection(reader(API),reader(SCHEDULE),now or dt.datetime.now(UTC))
+
+def cli():
+    try:o=diagnose()
+    except Exception:
+        print(json.dumps({'alert':'unknown','message':BAD},ensure_ascii=False))
+        return 2
+    print(json.dumps(o,ensure_ascii=False,sort_keys=True))
+    return 0 if o['alert']=='success'else 3 if o['alert']in ('first','running','waiting')else 1
+
+def reading_time(v):
+    return dl.canonical_time(v).astimezone(MSK).strftime('%d.%m.%Y в %H:%M')if v else'нет данных'
+
+def number(n):
+    require(type(n)is int and n>=0,FAIL)
+    return f'{n:,}'.replace(',',' ')
+
+def ru_date(s):return '.'.join(reversed(s.split('-')))
+def key_for_code(s):
+    return "'sha256-"+base64.b64encode(hashlib.sha256(s.encode('utf-8')).digest()).decode('ascii')+"'"
+
+def reserve(v,k,state):
+    if not v or k not in v['levels'] or state!='error':return '',False
+    port=(v.get('portal')or{}).get(k)
+    if port:
+        if k=='documents':
+            body=f"Совпало с архивом {number(port['equal'])} из {number(port['total'])} файлов. Отличаются {number(port['changed'])}, без ответа {number(port['unread'])}."
+        else:
+            body=f"В указателе {number(port['count'])} записей. Новых {number(port['added'])}, изменено {number(port['modified'])}, отсутствует {number(port['missing'])}."
+        return 'Резерв по HTTP. '+body+' Используйте для поиска документов. На сумму это не влияет.',True
+    if k=='classification'and v.get('comparison'):
+        return 'Резерв по HTTPS. Сверка с НСИ ЕАЭС '+('совпала по выбранной выборке.'if v['comparison']['equal']else'выявила расхождения.')+' Новые решения ФТС могут отсутствовать.',True
+    if v['levels'][k]=='archive':
+        return 'Доступны только архивные сведения. Сегодняшнюю редакцию они не подтверждают.',False
+    return 'Есть дополнительные сведения по HTTPS. Они не заменяют проверку основного источника.',True
+
+def row_html(k,r,v):
+    state=r['state'];seen=state=='ok'
+    status='Файлы сверены' if seen else 'Нет ответа' if r['reason']=='network' else 'На проверке' if state=='review' else 'Сбой проверки'
+    more=dl.REASONS.get(r['reason'],'')
+    note,extra=reserve(v,k,state)
+    main='Сверка по HTTPS. '
+    summary=('Записей по журналу — '+number(r['count'])+'.' if seen else
+             'Нужно '+more+'.' if more and more!='нет ответа'else'Источник не ответил.')
+    info='Последняя успешная сверка — '+reading_time(r['last'])+'.'
+    backup='<p><strong>'+note+'</strong></p>' if note else ''
+    caption=reading_time(r['checked'])+' · HTTPS'
+    if extra:caption+=' · '+('резерв HTTP'if 'по HTTP.'in note else'резерв HTTPS')
+    elif note:caption+=' · только архив'
+    return (f'<li data-key="{k}" data-state="{state}" data-extra="{int(extra)}" class="{state}"><details><summary>'
+            f'<span class="title"><b>{html.escape(dl.TITLES[k])}</b><small>{caption}</small></span>'
+            f'<span class="flag">{status}</span></summary><div class="detail"><p>{main}{summary}</p>'
+            f'<p>{info} Получено ответов — {number(r["seen"])}. Повторно подтверждено — {number(r["reused"])}.</p>'
+            f'{backup}<div>SHA-256 списка квитанций<code>{r["evidence"]}</code></div></div></details></li>')
+
+def register_html(ip):
+    if ip is None:return ''
+    from .trois import PORTAL, url, evidence
+    data=evidence(ip)['stats']
+    d=data['ref']['edition']
+    observed=reading_time(ip['checked'])
+    tried=reading_time(ip['attempted'])
+    state={'observed':'Файл проверен','review':'Проверьте изменения. Показана резервная выгрузка',
+           'retained':'Сохранена прежняя выгрузка','unavailable':'Источник не ответил. Показана резервная выгрузка'}[ip['status']]
+    return f"""<section class="block foot" aria-labelledby="ip"><h2 id="ip">ТРОИС России</h2>
+<p>{state}. Выпуск ФТС от {ru_date(d)}. Номеров в реестре по файлу — {number(data['numbers'])}, строк — {number(data['rows'])}.</p>
+<p>Последняя сверка файла — {observed} МСК. Проверка при выпуске сайта — {tried} МСК.</p>
+<p>Отдельный справочник. Не входит в 15 проверок расчётной базы. Совпадение не доказывает нарушение. Отсутствие совпадения не разрешает ввоз.</p>
+<div class="bar"><a href="{PORTAL}" rel="noreferrer noopener">Паспорт ФТС</a><a href="{url(d)}" rel="noreferrer noopener">Исходный CSV</a><a href="./trois.json">Сведения о сверке</a></div>
+<details><summary>Контрольные суммы</summary><div>CSV ФТС<code>{data['sourceHash']}</code></div><div>Поисковый файл<code>{data['sha256']}</code></div></details></section>"""
+
+def conform_html(eac):
+    if eac is None:return ''
+    from .conformity import CARD,FSA,REG,remote,period,summary,WINDOW
+    s=summary(eac)
+    months=''
+    for o in eac['days']:
+        d=o['stamp']
+        day0=period(d)['from_date'][:10]
+        months+=(f'<li><a href="{remote(d)}" rel="noreferrer noopener">Изменения за {ru_date(day0)}</a>'
+           f' · {number(o["count"])} записей. Получено {reading_time(o["at"])} МСК за {o["ms"]/1000:.1f} с.'
+           f' Архив {number(o["size"])} байт.<code>{o["archive"]}</code></li>')
+    census=''
+    from . import issuers
+    reg=eac['org']
+    state_org={'review':'нужна сверка','limited':'не хватило времени','unavailable':'нет ответа','skipped':'загрузка не запрашивалась','ok':'файл прочитан'}[eac['orgStatus']]
+    rdetail='Нет сохранённой копии.'
+    if reg:
+        rdetail=(f'Срез на {ru_date(reg["stamp"])}. Записей вместе с лабораториями — {number(reg["count"])}. '
+               f'Получено {reading_time(reg["at"])} МСК. '
+               f'<a href="{issuers.URL}" rel="noreferrer noopener">Текущий архив ЕАЭС</a>. Сумма прочитанного файла <code>{reg["archive"]}</code>')
+    issuer_label=(f'<p><a href="{issuers.CARD}" rel="noreferrer noopener">Реестр органов ЕАЭС</a> — {state_org}. {rdetail}</p>')
+    probe=eac.get('observed')
+    if probe:
+        ui=probe['eaeu']
+        msg={'unavailable':'страница не ответила','unverified':'выгрузка не подтверждена',
+             'error':'портал сообщил об ошибке','timeout':'превышено время ожидания',
+             'sample':'получен пробный файл одной записи'}[ui['csv']]
+        count=('В таблице на момент проверки — '+number(ui['count'])+' записей. ')if 'count'in ui else''
+        rf={'home':'Раздел реестров','cert':'Сертификаты','declaration':'Декларации','agencies':'Аккредитованные лица'}
+        notes={'page':'страница ответила','unavailable':'не удалось открыть','unknown':'ответ не подтверждён'}
+        census=f'<p>{count}Проба CSV — {msg}.</p><p>Росаккредитация. Проверена доступность открытых страниц. Российский статус документов проверяйте отдельно.</p><ul>'+''.join(
+            f'<li><a href="{FSA[k]}" rel="noreferrer noopener">{v}</a> · {notes[probe["rf"][k]]}</li>'for k,v in rf.items())+'</ul>'
+    labels={'review':'нужна сверка архива','limited':'не хватило времени','unavailable':'нет ответа'}
+    missing=' '.join(ru_date(d)+' — '+labels[v]+'.' for d,v in sorted(eac['tried'].items(),reverse=True) if v!='ok')
+    return f"""<section class="block foot" aria-labelledby="ec"><h2 id="ec">Сертификаты и декларации</h2>
+<p>Суточные архивы ЕАЭС. Последовательных выпусков к 00:00 МСК {ru_date(eac['target'])} — {s['n']} из {WINDOW}.
+Записей в сохранённых выпусках — {number(s['rows'])}. {missing}</p>
+<p>Это только изменения. Документы без недавних изменений ищите в полном реестре. Период отсчитывается до начала указанной даты.</p>
+<div class="bar"><a href="{REG}" rel="noreferrer noopener">Полный реестр</a><a href="{CARD}" rel="noreferrer noopener">Карточка ЕЭК</a><a href="./eac.json">Сведения о файлах</a></div>
+<details><summary>Доступность источников и даты</summary>{issuer_label}{census}<ul>{months}</ul></details></section>"""
+
+def render(who,manifest,backup,ip=None,eac=None):
+    from .status_view import STYLE,LOGO
+    a=sb.payload(who,manifest,backup,ip=ip,eac=eac)
+    run=a['source']
+    issued=run['event']=='schedule'
+    m=decode(manifest)
+    sync=m.get('sync')
+    state={'published':'Выпуск опубликован','unchanged':'Без смены редакции','invalid':'Выпуск отклонён',
+        'review':'Требуется решение','error':'Проверка неполная','blocked':'Выпуск заблокирован',
+        'rollback':'Возврат к прежней базе'}.get(a['outcome'],'Нет журнала')
+    op={'update':'проверка источников','rollback':'откат','review':'согласование','redeploy':'повторная публикация'}[run['operation']]
+    rows='';meter='';status='Нет данных';summary='К этому выпуску журнал источников не приложен.'
+    buttons=''
+    if sync:
+        seq=sorted(dl.STEPS,key=lambda k:('error','review','ok').index(sync['steps'][k]['state']))
+        steps=sync['steps']
+        rows=''.join(row_html(k,steps[k],a['reserve'])for k in seq)
+        meter='<div class="meter" aria-hidden="true">'+''.join('<i class="'+steps[k]['state']+'"></i>' for k in seq)+'</div>'
+        n=a['passed']
+        errs=sum(steps[k]['state']=='error' for k in seq)
+        reviews=len(seq)-n-errs
+        extra=rows.count('data-extra="1"')
+        status=f'{n} из {len(seq)}'
+        summary=f'Сбоев — {errs}, на проверке — {reviews}.'
+        if not (errs or reviews):summary='Проверены файлы всех разделов.'
+        options=(('all','Все',len(seq)),('error','Сбои',errs),('review','На проверке',reviews),('extra','Резерв',extra),('ok','Сверены',n))
+        buttons=''.join(f'<button type="button" data-view="{k}" aria-pressed="{str(k=="all").lower()}" aria-controls="items">{name} · {count}</button>'for k,name,count in options if count)
+    date=ru_date(a['date'])
+    view=('<div class="filters" role="group" aria-label="Выбрать источники" hidden>'+buttons+'</div>'
+         '<p id="display" role="status"></p><ul id="items">'+rows+'</ul>')if rows else '<p>'+summary+'</p>'
+    caption='По расписанию'if issued else'Ручной запуск'
+    schedule_hint='Это публикация по расписанию. Время текущего запуска указано выше.'if issued else'Ручная публикация не подтверждает работу расписания.'
+    script=P(__file__).with_name('pulse.js')
+    require(script.is_file()and not script.is_symlink()and 0<script.stat().st_size<20000,FAIL)
+    pins=dict(manifest=a['manifest'],backup=a['backup'],day=a['day'],edition=a['date'],at=a['at'],origin=run)
+    js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+'\n})();'
+    require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
+    csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
+    return f"""<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">
+<title>Состояние источников · Импорт PRO</title><style>{STYLE}</style></head>
+<body><a class="skip" href="#sources">К источникам</a>
+<header><div class="wrap"><div class="brand">{LOGO}Импорт PRO</div><a href="./index.html">К калькулятору →</a></div></header>
+<main class="wrap"><div class="line"><h1>Состояние источников</h1><span class="tag {'hold' if a['outcome']not in ('published','unchanged') else 'info'}">{state}</span></div>
+<p class="lead">Дата расчётной базы и время проверки могут различаться. Всё время указано по Москве.</p>
+<div id="snapshot"><div class="metrics">
+<div class="metric"><span class="meta">База для расчёта</span><strong>{date}</strong><p class="muted">{number(a['codes'])} кодов · № {a['release']}</p></div>
+<div class="metric"><span class="meta">Проверка источников</span><strong>{reading_time(a['at'])}</strong><p class="muted">{'Попытка '+str(sync['attempt'])+' из 4' if sync else 'Журнал не получен'}</p></div>
+<div class="metric"><span class="meta">Файлы сверены</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
+<div id="validation"><p id="verified" class="hold" role="status">Снимок страницы. Текущий выпуск ещё не подтверждён.</p>
+<button type="button" id="reread" hidden>Сверить с сайтом</button></div></div>
+<section class="block run" aria-labelledby="clock"><div class="line"><h2 id="clock">Ежедневный запуск</h2><span class="tag info">{caption}</span></div>
+<p>{op.capitalize()} · начало {reading_time(run['start'])}.</p>
+<div class="bar"><a href="{ACTIONS}/runs/{run['run']}" rel="noreferrer noopener" target="_blank">Запуск № {run['run']} ↗</a>
+<span class="muted">{run['event']} · попытка {run['attempt']}</span></div>
+<div class="notice"><p id="schedule" role="status">{schedule_hint}</p><p id="schedule-note">План — ежедневно в 06:00 МСК. GitHub может задержать запуск.</p></div>
+<div class="bar"><button type="button" class="primary" id="probe" hidden>Проверить расписание</button>
+<a href="{WORKFLOW}?query=event%3Aschedule" target="_blank" rel="noopener noreferrer">Журнал GitHub ↗</a></div>
+<p class="muted">По кнопке браузер запрашивает у GitHub открытое расписание и список плановых запусков. Если за 26 часов нет запуска, здесь появится предупреждение. Проверка разовая. Данные поставок не передаются.</p>
+<noscript>Для повторной сверки в браузере включите JavaScript или откройте журнал GitHub.</noscript></section>
+<section aria-labelledby="sources"><h2 id="sources" tabindex="-1">Источники по разделам</h2><p class="lead">Откройте строку, чтобы увидеть последнюю успешную сверку и контрольную сумму. Резерв помогает заметить изменения. Для расчёта его недостаточно.</p>
+{view}</section>{register_html(ip)}{conform_html(eac)}
+<section class="block foot" aria-labelledby="verify"><h2 id="verify">Как проверить выпуск</h2>
+<p>Основные файлы загружаются по HTTPS. Данные резервного канала HTTP требуют сверки с первоисточником. Если основной источник недоступен, новая сумма на основании резерва не появляется.</p>
+<div>Идентификатор расчётной базы<code>{a['edition']}</code></div>
+<div>SHA-256 манифеста сайта<code>{a['manifest']['sha256']}</code></div>
+<div class="bar"><a href="./data/manifest.json">Манифест выпуска</a><a href="./SHA256SUMS.txt">Контрольные суммы файлов</a></div>
+<p class="muted">Результат калькулятора предварительный. Проверка файлов не подтверждает применимость ставок, льгот или мер по вашей декларации.</p></section>
+</main><script>{js}</script></body></html>""".encode('utf8')
+
+def check(data,who,manifest,backup,ip=None,eac=None):
+    require(type(data)is bytes and 0<len(data)<88000 and data==render(who,manifest,backup,ip=ip,eac=eac),FAIL)
+    return True
+
+def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None):
+    """Validate the home page and the separate status file as a pair."""
+    if sb.OPEN not in doc:
+        require(view is None and expected is None and ip is None and eac is None,FAIL)
+        return doc
+    bare=sb.strip(doc,manifest,backup,expected,ip=ip,eac=eac)
+    who=decode(doc.split(sb.OPEN,1)[1].split(sb.LOAD,1)[0])['source']
+    check(view,who,manifest,backup,ip=ip,eac=eac)
+    return bare
+
+def local(folder,doc,expected=None):
+    p=P(folder)/'status.html'
+    require(not p.is_symlink()and(not p.exists() or p.is_file()and p.stat().st_size<88000),FAIL)
+    from . import trois, conformity
+    eac=conformity.local(folder)
+    ip=trois.check_pair(*trois.local_files(folder))
+    if sb.OPEN not in doc:
+        require(not p.exists()and expected is None and ip is None and eac is None,FAIL)
+        return doc
+    return confirm(doc,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac)
+
+if __name__=='__main__':raise SystemExit(cli())

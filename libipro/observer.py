@@ -3,7 +3,7 @@ No authentication or personal data. Official interactive pages use an isolated b
 """
 from __future__ import annotations
 import collections, concurrent.futures as cf
-from . import federal,weekly,ettcheck,advisories,portal,registry_time
+from . import federal,weekly,ettcheck,advisories,portal,registry_time,fts_scope
 import http.client, socket, ssl, time, urllib.error, urllib.request
 from .core import *
 from . import crosscheck as cross, dailylog as dl, standby as public, sources
@@ -256,6 +256,8 @@ def build(home,log,base,probes,earlier=None,fetch=_get,pause=time.sleep,week_rea
     if extra is not None:report['tariff']=extra
     watch=advisories.observe(home,log,fetch,pause,now)
     if watch is not None:report['watch']=watch
+    books=fts_scope.evidence(home,log)
+    if books is not None:report['ftsScope']=books
     clock=registry_time.evidence(home,log)
     if clock is not None:report['nsiTime']=clock
     comparison=portal.evidence(home,log)
@@ -295,6 +297,8 @@ def validate_entry(home,entry,report,history,began):
         require(details['watch']['at']<=entry['at'],'Наблюдение документов из будущего')
     if 'portal' in details:
         require(details['portal']['at']<=entry['at'],'Сверка портала из будущего')
+    if 'readingWatch' in details:
+        require(details['readingWatch']['at']<=entry['at'],'Сверка подборки из будущего')
     if entry['action']=='redeploy':
         archived=next((v.get('reserve')for v in reversed(history)
                        if (v.get('reserve')or{}).get('report')==details['report']),None)
@@ -302,8 +306,11 @@ def validate_entry(home,entry,report,history,began):
     else:
         ettcheck.validate(home,report,details.get('tariff'))
         advisories.validate(home,report,details.get('watch'))
+        require(fts_scope.evidence(home,report)==details.get('ftsScope'),fts_scope.BAD)
         require(registry_time.evidence(home,report)==details.get('nsiTime'),'Изменилась отметка даты реестра ЕАЭС')
         require(portal.evidence(home,report)==details.get('portal'),'Не совпадает сверка открытых публикаций')
+        from . import bulletin_watch
+        require(bulletin_watch.evidence(home,report,details.get('portal'))==details.get('readingWatch'),bulletin_watch.BAD)
         if 'portal' in details:
             require(began<=details['portal']['begin'],'Сверка публикаций из другого запуска')
         if 'watch' in details:

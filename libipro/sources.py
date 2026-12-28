@@ -150,17 +150,73 @@ def eec_page(raw,n):
     require(len(rows)<=100 and total>=len(rows)and(total==0 or rows),'Итоги указателя актов не сходятся')
     return total,rows
 def bulletin(client,start,end):
-    rows={};expected=None
-    for n in range(1,26):
-        count,result=eec_page(client.get(api(start,end,n)).read(),n)
-        require((expected is None or expected==count)and not(set(rows)&set(result)),'Акты изменились во время чтения')
-        rows.update(result)
-        expected=count
-        if len(rows)==count:
-            require(count>0,'Пустой интервал публикаций ЕЭК')
-            for x in rows.values():require(start<=x['published']<=end,'Дата публикации вне запрошенного окна')
-            return rows
-    raise Refuse('Не удалось загрузить весь список решений')
+    """Read (start, end], or the single day for an equal pair.
+
+    The annual XML response observed on 28 Dec 2026 said total=500, yet
+    separate monthly and quarterly reads both returned the same 711 IDs.
+    Verify long windows independently. Never claim that a capped leaf is complete.
+    """
+    left=dt.date.fromisoformat(day(start))
+    right=dt.date.fromisoformat(day(end))
+    require(left<=right,'Начало поиска публикаций позже его окончания')
+    if left==right:
+        require(left>dt.date.min,'Невозможно определить начало суток')
+        left-=dt.timedelta(days=1)
+    one=dt.timedelta(days=1)
+    ceiling=500
+    max_records=2500
+    remaining=50
+    def read_window(lo,hi):
+        nonlocal remaining
+        a,b=lo.isoformat(),hi.isoformat()
+        rows={}
+        expected=None
+        for n in range(1,26):
+            require(remaining>0,'Слишком много страниц сверки решений ЕЭК')
+            remaining-=1
+            total,batch=eec_page(client.get(api(a,b,n)).read(),n)
+            require(type(total)is int and 0<=total<=max_records and
+                    (expected is None or total==expected),'Итог выдачи ЕЭК изменился')
+            expected=total
+            require(len(batch)==min(100,total-len(rows)) and not rows.keys()&batch.keys(),
+                    'Пропуск или повтор на странице решений ЕЭК')
+            require(all(a<item['published']<=b for item in batch.values()),
+                    'Дата публикации вне запрошенного окна')
+            rows.update(batch)
+            if len(rows)==total:
+                return rows
+        raise Refuse('Не удалось загрузить весь список решений')
+    def check_range(lo,hi):
+        snapshot=read_window(lo,hi)
+        width=(hi-lo).days
+        if len(snapshot)<ceiling and width<=31:
+            return snapshot
+        require(width>1,'За сутки получен предельный объём решений ЕЭК. Нужна сверка полноты.')
+        if width>31:
+            def cut(cur):
+                first=cur+one
+                if (first.year,first.month)==(hi.year,hi.month):return hi
+                return (first.replace(day=28)+dt.timedelta(days=4)).replace(day=1)-one
+        else:
+            midpoint=lo+dt.timedelta(days=width//2)
+            def cut(cur):return midpoint if cur==lo else hi
+        cursor=lo
+        verified={}
+        while cursor<hi:
+            upper=cut(cursor)
+            require(cursor<upper<=hi,'Сбой деления периода поиска ЕЭК')
+            part=check_range(cursor,upper)
+            require(not verified.keys()&part.keys() and len(verified)+len(part)<=max_records,
+                    'Повтор решения или слишком большая выдача ЕЭК')
+            verified.update(part)
+            cursor=upper
+        require(all(verified.get(k)==v for k,v in snapshot.items()) and
+                (len(snapshot)==ceiling or len(verified)==len(snapshot)),
+                'Выдача ЕЭК расходится при проверке по периодам')
+        return verified
+    result=check_range(left,right)
+    require(result,'Пустой интервал публикаций ЕЭК')
+    return result
 def fts_index(raw):
     out={}
     for a in dom(raw).xpath('//a[@href]'):
@@ -282,10 +338,47 @@ def russian_publications(client,start,end,what):
             found[m[1]]=title
         if len(found)==total:return found
     raise Refuse('Не все публикации прочитаны')
+def steady_publications(client,start,end,what):
+    """The dated list can grow mid-run. A second TLS read is a veto only.
+
+    The financial record is made from the first verified copy. The independent
+    reader cannot inject a URL, cache data, change that copy or issue a 304.
+    Comparing the parsed list avoids false differences from per-request markup.
+    """
+    from .fetch import Download, UA
+    first=russian_publications(client,start,end,what)
+    if not isinstance(client,Download):
+        # Offline snapshot readers have no second observation. They cannot issue a release.
+        return first
+    require(0<len(first)<=6400,'Размер списка публикаций вне ожидаемого диапазона')
+    seen=[]
+    class Confirm:
+        def get(self,url):
+            require(len(seen)<32 and official(url)==russian_index_url(what,start,end,len(seen)+1),
+                    'Неверная ссылка повторного чтения правового портала')
+            client.reserve(url)
+            client._pause(url)
+            client.reserve(url)
+            headers={'User-Agent':UA,'Accept-Encoding':'identity','Cache-Control':'no-cache'}
+            code,_,body=client.transport(url,headers,4_000_000)
+            client.reserve(url)
+            require(code==200 and type(body)is bytes and 0<len(body)<=4_000_000,
+                    'Правовой портал не подтвердил полный ответ')
+            seen.append(sha(body))
+            class Page:
+                def read(self):return body
+            return Page()
+    repeat=russian_publications(Confirm(),start,end,what)
+    require(repeat==first and len(seen)==(len(first)+199)//200 and len(set(seen))==len(seen),
+            'Список правового портала изменился за время проверки. Требуется новый обход.')
+    if not client.custom:
+        print(what+' · два чтения HTTPS совпали · записей '+str(len(first))+' · '+digest(first),flush=True)
+    return first
+
 def national(client,asof):
     g,t=national_window(asof)
-    laws=russian_publications(client,t,asof,'tax')
-    gov=russian_publications(client,g,asof,'gov')
+    laws=steady_publications(client,t,asof,'tax')
+    gov=steady_publications(client,g,asof,'gov')
     require(laws and gov,'Нет публикаций РФ')
     return {'tax':laws,'gov':gov}
 

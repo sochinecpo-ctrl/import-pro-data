@@ -1,0 +1,349 @@
+   const Docs24=(()=>{
+    const {note,warn,text,b,arrow,select,input,wrap,detail,links,timeline,coverage,result,issuer,compare,hints,memory,date}=DocView24
+    const {load,norm,number,states,types,checkNames,lookup}=Eac24
+    const {read,index,due,persist,signature,restore,remove,notices,refresh,russian}=Watch24
+    const label=()=>'Документы и марки'
+    const action=()=>b58('docHub24',ic('paper',17)+' '+ent(label()),'text58 checksStart24')
+    const message=err=>/^[А-ЯЁ]/u.test(err?.message||'')?err.message:'Данные не прочитаны. Сверьте их в реестре.'
+    const items=()=>own?.q&&!ask&&!loading&&!warning&&still58()?own.q.goods:[]
+    function part(id,content){return '<div class="'+id+'">'+content+'</div>'}
+    const notice=()=>'<p class="docMsg24" role="status" tabindex="-1" hidden></p>'
+    function focus(el){
+     if(!el?.isConnected)return
+     el.focus({preventScroll:true})
+     if(el.getBoundingClientRect().top<dialog.querySelector('header')?.getBoundingClientRect().bottom||
+      el.getBoundingClientRect().bottom>Math.min(innerHeight,dialog.getBoundingClientRect().bottom))
+      el.scrollIntoView({block:'center'})
+    }
+    function alertIn(scope,msg,ref=null){
+     const out=scope.querySelector('.docMsg24')
+     if(!out?.isConnected)return
+     out.textContent=msg
+     out.hidden=!msg
+     if(msg)focus(ref||out)
+    }
+    function show(name,html,init=''){
+     modal58(name,'<section class="docPanel24">'+html+'</section>',init)
+     return dialog.querySelector('.docPanel24')
+    }
+    function commands(el,handlers){
+     el.addEventListener('click',async e=>{
+      const btn=e.target.closest?.('[data-doc24]')
+      if(!btn||!el.contains(btn)||btn.disabled||btn.getAttribute('aria-disabled')==='true')return
+      const task=handlers[btn.dataset.doc24]
+      if(!task)return
+      e.preventDefault()
+      btn.setAttribute('aria-disabled','true')
+      try{await task(btn)}
+      catch(err){alertIn(el,message(err))}
+      finally{btn.removeAttribute('aria-disabled')}
+     })
+    }
+    const rows=()=>{try{return read().rows}catch{return null}}
+    const saved=no=>{const s=read();return s.rows[index(s,no)]||null}
+    function top(ctx,mem,mode='search'){
+     const count=mem?.length||0,n=notices()
+     return wrap((mode!=='search'?arrow('home','К проверке номера'):'')+
+       (mode!=='list'?arrow('list','Мои документы'+(count?' ('+count+')':'')+(n?' · проверить '+n:'')):'')+
+       (mode==='search'?b58(ctx.line?'marksRow23':ctx.goods?'marksBatch23':'marksSearch23','Товарные знаки · ТРОИС',
+         'text58 marksStart23',ctx.line?'data-n="'+ctx.line+'"':''):''))
+    }
+    function context(k,button){
+     const goods=items()
+     const line=k==='docRow24'?Number(button?.dataset?.n):0
+     const code=k==='docCode24'?button?.dataset?.code:''
+     if(line&&(!Number.isSafeInteger(line)||!goods[line-1]))throw Error('Проверьте строку инвойса.')
+     return {line,code:line?goods[line-1]?.code||'':code||'',goods:goods.length>0}
+    }
+    function search(ctx,no=''){
+     const mem=rows(),q=items()
+     const form='<div class="docSearch24"><label for="docNumber58">Номер сертификата или декларации</label>'+
+      '<div><input id="docNumber58" value="'+ent(no)+'" placeholder="Скопируйте номер целиком" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="181" aria-describedby="docWhy24">'+
+      b('find','Проверить','primary58')+'</div></div>'
+     const desc='<p class="docNote24" id="docWhy24">Поиск по изменениям ЕАЭС за неделю. Номер остаётся в браузере. Для проверки используйте исходное написание, включая «№» или «N».</p>'
+     const goods=ctx.line&&q[ctx.line-1]?note('Строка '+ctx.line+' · '+h(q[ctx.line-1].name,120)):''
+     const el=show('Документы и марки',goods+form+notice()+desc+top(ctx,mem)+
+        (mem?'':warn('Не удалось прочитать личный список. Проверьте настройки хранения данных.'))+
+        detail('Техрегламенты по коду ТН ВЭД',wrap(input('hint','Код из 10 цифр',ctx.code,'text','inputmode="numeric" maxlength="14"')+
+          b('tips','Посмотреть','secondary58'),'docHint24')+part('docRules24',''),!!ctx.code&&ctx.hint)+
+        detail('Официальные реестры',links()+timeline()+part('docCover24',arrow('cover','Какие выпуски загружены')))+
+        note('Совпадение номера не подтверждает, что документ подходит для вашего товара.'),'docNumber')
+     const field=el.querySelector('#docNumber58'),code=el.querySelector('[data-dv="hint"]')
+     const find=async()=>{
+      if(norm(field.value).length<6||norm(field.value).length>180)
+       return alertIn(el,'Введите номер целиком, от 6 до 180 символов.',field)
+      try{await number(field.value)}catch{return alertIn(el,'Проверьте номер и уберите служебные символы.',field)}
+      if(el.isConnected)await card(ctx,field.value.trim())
+     }
+     const tips=async()=>{
+      const value=code.value.replace(/\s/g,'')
+      if(!/^\d{10}$/.test(value))return alertIn(el,'Укажите десять цифр кода ТН ВЭД.',code)
+      alertIn(el,'')
+      const out=el.querySelector('.docRules24')
+      out.innerHTML=note('Проверяем загруженные выпуски…')
+      const db=await load().catch(()=>null)
+      if(el.isConnected&&value===code.value.replace(/\s/g,''))out.innerHTML=hints(db,value)
+     }
+     const cover=async()=>{
+      const box=el.querySelector('.docCover24')
+      box.innerHTML=note('Проверяем выпуски…')
+      const db=await load().catch(()=>null)
+      if(el.isConnected)box.innerHTML=coverage(db)
+     }
+     commands(el,{find,tips,list:()=>list(ctx),cover,retry:btn=>btn.closest('.docRules24')?tips():cover()})
+     for(const [input,key]of [[field,'find'],[code,'tips']]){
+      input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el.querySelector('[data-doc24="'+key+'"]').click()}})
+      input.addEventListener('input',()=>{alertIn(el,'');if(input===code)el.querySelector('.docRules24').textContent=''})
+     }
+     if(ctx.code&&ctx.hint)void tips()
+    }
+    function saveArea(d,scope){
+     const choice=scope?'<label class="docCheck24"><input data-dv="bind" type="checkbox" '+
+          (d?.scope===scope?'checked':'')+'> Связать с открытым инвойсом</label>':''
+     const explanation=d?.scope&&d.scope!==scope?note('Есть связь с другим инвойсом. Она сохранится, если вы не выберете новый инвойс.'):''
+     return detail(d?'Изменить напоминание или сверку в РФ':'В список и напомнить о сроке',
+       note('Номер, сроки и ваши отметки сохранятся только в этом браузере. Не сохраняйте их на чужом компьютере.')+
+       wrap(input('label','Название для себя',d?.label,'text','maxlength="64"')+
+       input('until','Окончание по документу',d?.until,'date'),'docGrid24')+choice+explanation+
+       '<h4>Сверка в России вручную</h4>'+links(d?.kind)+
+       wrap(select('rf','Ваша отметка',russian,d?.rf||'unknown','')+
+        input('rfDay','Дата сверки',d?.rfDay,'date','max="'+today()+'"'),'docGrid24')+
+       note('О сроке напомним в программе за 30 дней и позже при открытии списка. Изменения сверяются при открытии программы с доступными выпусками. После перерыва более недели сверьте полный реестр.')+
+       wrap(b('save',d?'Сохранить изменения':'Сохранить в браузере','primary58')+(d?arrow('remove','Удалить из списка'):''))+
+       notice())
+    }
+    function compareArea(ctx,d,match){
+     const g=ctx.line?items()[ctx.line-1]:null
+     const fields=wrap(input('code','Код ТН ВЭД',ctx.code,'text','inputmode="numeric" maxlength="10"')+input('rule','Техрегламент','','text','placeholder="ТР ТС 004/2011" maxlength="40"')+
+       select('country','Страна регистрации',states,d?.country,'Не указана')+select('docType','Вид документа',types,d?.kind,'Не указан')+
+       input('from','Начало действия','','date')+input('to','Окончание действия',d?.until,'date')+
+       Object.entries(checkNames).map(([key,label])=>input(key,label,key==='maker'?g?.maker17||'':key==='item'?g?.name||'':key==='model'?g?.model43||'':'',
+         'text','maxlength="2000"')).join(''),'docGrid24')
+     return detail('Сопоставить реквизиты и товар',
+      note('Заполните нужные поля по своему документу. Страна регистрации может отличаться от страны происхождения.')+
+      (g?note('Товар из строки '+ctx.line+'. Для модели используйте полное обозначение позиции приложения.'):'')+
+      fields+(match?b('compare','Сопоставить','secondary58'):note('Сопоставление доступно, когда в выпуске есть одна запись с этим номером.'))+
+      part('docComparison24',''))
+    }
+    function orgArea(d){
+     return detail('Орган и дата выдачи',
+       wrap(input('cert','Номер аккредитации',d?.cert,'text','maxlength="160"')+
+       input('issued','Выдан документ',d?.issued,'date','max="'+today()+'"'),'docGrid24')+
+       b('organ','Сверить орган','secondary58')+part('docOrg24',''))
+    }
+    async function card(ctx,no){
+     const el=show('Проверка документа',arrow('home','Изменить номер')+
+      '<h3 class="docNo24">'+ent(norm(no))+'</h3>'+part('docContent24','<p role="status">Сверяем изменения в реестре…</p>')+notice())
+     const section=el.querySelector('.docContent24')
+     const exists=()=>el.isConnected&&dialog.open
+     const vals=()=>Object.fromEntries(Array.from(el.querySelectorAll('[data-dv]'),n=>[n.dataset.dv,n.type==='checkbox'?n.checked:n.value]))
+     const snapshot=()=>JSON.stringify(vals())
+     let hits=[],db=null,d=null,scope='',initial='',token=0
+     const dirty=()=>!!initial&&snapshot()!==initial
+     const leave=()=>!dirty()||confirm('Закрыть без сохранения введённых полей?')
+     const state=msg=>{
+      const box=el.querySelector('.docFeedback24')
+      if(!box)return
+      box.hidden=!msg;box.textContent=msg
+      if(msg)focus(box)
+     }
+     const invalidDate=(...keys)=>keys.some(k=>el.querySelector('[data-dv="'+k+'"]')?.validity.badInput)
+     const drawIssuer=async()=>{
+      const output=el.querySelector('.docOrg24'),v=vals(),revision=++token
+      const a=await Eac24.issuer(db,hits[0],v.cert,v.issued,v.country)
+      if(revision!==token||!exists()||!output?.isConnected)return
+      output.innerHTML=issuer(db,a)
+      const box=output.closest('details')
+      if(a.conflict||a.country||a.org&&(a.org[4]==='02'||a.org[6]!=='01'||a.issues.length>1)){
+       box.querySelector('summary').textContent='Орган и дата выдачи · проверьте'
+       box.querySelector('summary').classList.add('docDiff24')
+      }
+     }
+     const present=async()=>{
+      if(!exists())return
+      const all=rows()
+      d=all?saved(no):null
+      section.innerHTML=part('docFold24',result(db,hits))+
+         compareArea(ctx,d,hits[0]&&!hits[0].ambiguous)+orgArea(d)+
+         (d?memory(d):'')+(all?saveArea(d,scope):warn('Личный список недоступен. Проверьте настройки хранения.'))+
+         '<p class="docFeedback24" role="status" hidden tabindex="-1"></p>'+top(ctx,all,'card')
+      for(const input of section.querySelectorAll('[data-dv]')){
+       input.addEventListener('input',()=>{
+        if(input.type==='date'&&input.parentElement.classList.contains('docDate25')){
+         const invalid=input.validity.badInput
+         input.nextElementSibling.textContent=invalid?'Уточните дату':input.value?date(input.value):'ДД.ММ.ГГГГ'
+         input.setAttribute('aria-invalid',String(invalid||!input.validity.valid))
+        }
+        if(['cert','issued','country'].includes(input.dataset.dv)){
+         token++
+         const box=section.querySelector('.docOrg24')
+         box.innerHTML=note('Данные изменились. Нажмите «Сверить орган».')
+         const title=box.closest('details').querySelector('summary')
+         title.textContent='Орган и дата выдачи'
+         title.classList.remove('docDiff24')
+        }
+        section.querySelector('.docComparison24').innerHTML=''
+        state('')
+       })
+      }
+      initial=snapshot()
+      await drawIssuer()
+     }
+     const go=async()=>{
+      const id=await number(no)
+      const q=await Promise.all([load().catch(()=>null),signature().catch(()=>'')])
+      if(!exists())return
+      ;[db,scope]=q
+      hits=db?lookup(db,id):[]
+      if(db)await refresh(db).catch(()=>{})
+      await present()
+     }
+     commands(el,{
+      home:()=>{if(leave())search(ctx,no)},
+      list:()=>{if(leave())list(ctx)},
+      retry:async()=>{if(leave())await card(ctx,no)},
+      compare:async()=>{
+       const request=snapshot()
+       const {app,maker,body,bodyId,model,item,code,rule,from,to,docType,country}=vals()
+       const output=section.querySelector('.docComparison24')
+       if(code&&!/^\d{10}$/.test(code)){output.innerHTML=warn('Укажите все десять цифр кода.');return}
+       if(invalidDate('from','to')){output.innerHTML=warn('Проверьте даты начала и окончания.');return}
+       if(from&&to&&from>to){output.innerHTML=warn('Начало срока позже окончания. Сверьте даты.');return}
+       const r=await Eac24.compare(hits[0],{country,docType,code,rule,from,to,app,maker,item,body,bodyId,model})
+       if(exists()&&snapshot()===request)output.innerHTML=compare(r)
+      },
+      organ:async()=>{
+       const x=vals()
+       if(invalidDate('issued')||x.issued>today()){el.querySelector('.docOrg24').innerHTML=warn('Укажите дату выдачи не позже сегодняшней.');return}
+       await drawIssuer()
+      },
+      save:async()=>{
+       const v=vals()
+       if(invalidDate('issued','until','rfDay')){state('Заполните дату целиком или очистите незаполненное поле.');return}
+       if(v.bind&&(!scope||await signature()!==scope)){state('Состав инвойса изменился. Откройте проверку заново.');return}
+       if(!exists())return
+       try{
+        let token=v.bind?scope:d?.scope&&d.scope!==scope?d.scope:''
+        if(v.bind&&d?.scope&&d.scope!==scope&&!confirm('Заменить связь с предыдущим инвойсом?'))return
+        const val={...v,no,kind:v.docType,scope:token,previous:d}
+        await persist(val,hits)
+        if(!exists())return
+        list(ctx,'Документ сохранён.')
+        badge()
+       }catch(e){state(message(e))}
+      },
+      remove:()=>{if(confirm('Удалить этот документ и его историю из списка?'))
+       return remove(no).then(v=>{if(exists())list(ctx,'Документ удалён.',v);badge()})}
+     })
+     try{await go()}catch{
+      if(exists())section.innerHTML=warn('Проверку завершить не удалось. Откройте реестр и сверьте реквизиты.')+links()+arrow('retry','Повторить')
+     }
+    }
+    async function list(ctx,msg='',undo=null){
+     const q=items()
+     const el=show('Мои документы',top(ctx,rows(),'list')+notice()+
+      (msg?wrap(text(msg)+(undo?arrow('undo','Отменить удаление'):'')):'')+
+      note('Личный список в этом браузере. Сроки и результаты ручной проверки вводите по документам.')+
+      part('docList24','<p role="status">Открываем список…</p>')+part('docBottom24',''))
+     let data=[],filterOnly=false,term='',page=0,scope='',attention=false
+     const box=el.querySelector('.docList24')
+     function draw(){
+      if(!el.isConnected)return
+      data=rows()
+      if(!data){box.innerHTML=warn('Список недоступен. Старые данные не изменены.');return}
+      if(!data.length){box.innerHTML=text('Здесь будут сохранённые номера. Проверьте номер и откройте «В список и напомнить о сроке».')+b('home','Указать номер','secondary58');return}
+      const sorted=data.map((d,i)=>({d,i,next:due(d)}))
+      sorted.sort((a,b)=>Number(b.next.notice)-Number(a.next.notice)||(a.next.days??99999)-(b.next.days??99999)||a.i-b.i)
+      const match=sorted.filter(({d,next})=>(!attention||next.notice)&&(!filterOnly||d.scope&&d.scope===scope)&&
+        (!term||norm(d.number+' '+d.label).includes(norm(term))))
+      const max=Math.max(0,Math.ceil(match.length/8)-1)
+      page=Math.min(max,Math.max(page,0))
+      const active=document.activeElement,selection=active?.selectionStart
+      const query=active?.dataset?.dv==='filter',boxActive=active?.dataset?.doc24
+      box.innerHTML=(data.length>4||term?input('filter','Найти номер или название',term,'search','maxlength="180"'):'')+
+       wrap((scope?arrow('bound',filterOnly?'Все инвойсы':'Этот инвойс','aria-pressed="'+filterOnly+'"'):'')+
+       arrow('alarm',attention?'Все сроки':'Нужно проверить ('+notices()+')','aria-pressed="'+attention+'"'))+
+       (match.length?'':note('Нет записей по этим условиям.'))+
+       match.slice(page*8,page*8+8).map(({d,i,next})=>'<article>'+b('view',d.number,'text58 docOpen24','data-i="'+i+'"')+
+        (d.label?text(d.label):'')+(next.notice?warn:note)(next.title+(next.caution?' · сроки различаются':'')+
+        (!d.informed?' · изменения в реестре':''))+(d.scope?note(d.scope===scope?'Открытый инвойс':'Другой или закрытый инвойс'):'')+
+        wrap(arrow('delete','Удалить','data-i="'+i+'" aria-label="Удалить документ '+(i+1)+'"'))+'</article>').join('')+
+       (max?wrap(arrow('prev','Назад',page?'':'disabled')+note((page+1)+' из '+(max+1))+arrow('next','Далее',page===max?'disabled':'')):'')
+      if(query){
+       const el=box.querySelector('[data-dv="filter"]')
+       el?.focus({preventScroll:true})
+       if(el)el.setSelectionRange(selection,selection)
+      }else if(boxActive&&['bound','alarm','next','prev'].includes(boxActive))box.querySelector('[data-doc24="'+boxActive+'"]')?.focus({preventScroll:true})
+     }
+     const pick=btn=>data[Number(btn.dataset.i)]
+     commands(el,{
+      home:()=>search(ctx),view:btn=>card(ctx,pick(btn).number),
+      delete:async btn=>{
+       if(!confirm('Удалить документ и его историю из списка?'))return
+       const d=await remove(pick(btn).number)
+       if(el.isConnected)list(ctx,'Документ удалён.',d)
+       badge()
+      },
+      undo:async()=>{await restore(undo);if(el.isConnected)list(ctx,'Запись и история восстановлены.');badge()},
+      bound:()=>{filterOnly=!filterOnly;page=0;draw()},
+      alarm:()=>{attention=!attention;page=0;draw()},
+      next:()=>{page++;draw()},prev:()=>{page--;draw()},
+      retry:()=>list(ctx)
+     })
+     box.addEventListener('input',e=>{if(e.target.dataset.dv==='filter'){term=e.target.value;page=0;draw()}})
+     scope=q?.length?await signature().catch(()=>''):''
+     if(!el.isConnected)return
+     draw()
+     if(!data?.length)return
+     const bottom=el.querySelector('.docBottom24')
+     bottom.innerHTML=note('Сверяем список с загруженными изменениями…')
+     const db=await load().catch(()=>null)
+     if(!el.isConnected)return
+     try{
+      const n=db?await refresh(db):0
+      if(n){draw();badge()}
+      bottom.innerHTML=coverage(db)+note('Документ мог измениться вне доступного периода. Перед подачей ДТ проверьте полный реестр и ограничения в России.')
+     }catch{bottom.innerHTML=warn('Журнал не обновлён. Проверьте сохранение в браузере.')}
+    }
+    function badge(){
+     const n=notices()
+     // Keep the same target during pointerdown / pointerup (notably in WebKit).
+     const note=host.querySelector('[data-doc-alert24]')
+     if(note){
+      const v=n?'Документы · проверить '+n:''
+      if(note.hidden!==!n)note.hidden=!n
+      if(note.textContent!==v)note.textContent=v
+     }
+    }
+    let lastRead='',reading=false
+    async function update(){
+     if(reading||document.hidden)return
+     badge()
+     if(!rows()?.length)return
+     let when
+     try{when=Eac24.info().attempted+'|'+today()}catch{return}
+     if(when===lastRead)return
+     reading=true
+     try{
+      const db=await load()
+      await refresh(db)
+      if(!db.fail.length&&db.received.length)lastRead=when
+      badge()
+     }catch{}finally{reading=false}
+    }
+    function open(k,btn){
+     const ctx=context(k,btn)
+     ctx.hint=k==='docCode24'
+     if(k==='docList24')return list(ctx)
+     return search(ctx)
+    }
+    function mark(){
+     const n=notices()
+     return b58('docList24',n?'Документы · проверить '+n:'','text58 docAlert24','data-doc-alert24'+(n?'':' hidden'))
+    }
+    addEventListener('storage',e=>{if(e.key===Watch24.key)badge()})
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)void update()})
+    document.addEventListener('ipro:roll-day',()=>void update())
+    setTimeout(update,1800)
+    return {open,action,mark,update}
+   })()

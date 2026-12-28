@@ -49,7 +49,9 @@ class Display(Work):
     def test_all_sections_checked_never_equates_to_approval(self):
         self.run_checks(start={})
         p=dl.last_report(self.home)
-        q=sb.payload(WHO,raw(dict(self.m,sync=p)),None)
+        # A full receipt for a different date or tariff cannot label this site current.
+        self.assertRaises(Refuse,sb.payload,WHO,raw(dict(self.m,sync=p)),None)
+        q=sb.payload(WHO,raw(dict(self.m,date=p['day'],codes=p['steps']['tariff']['count'],sync=p)),None)
         self.assertEqual(q['passed'],15)
         self.assertFalse(q['issues'])
         self.assertNotIn('approved',q)

@@ -12,12 +12,13 @@ from time import monotonic as tick
 
 class SourceHold(Refuse):
     """Time since the last failed connection can include other checks, never another release."""
-    def __init__(self, steps, elapsed):
+    def __init__(self, steps, elapsed, *, nsi_outage=False):
         failed=[k for k in steps if steps[k]['state']=='error']
         super().__init__('Пропуск источников · '+', '.join(failed))
         self.end=None
+        early=(*PRIMARY,'practice') if nsi_outage is True else PRIMARY
         if failed and set(steps)==set(status.STEPS) and all(
-                k in PRIMARY and steps[k]['reason']=='network' and steps[k]['seen']==0 and
+                k in early and steps[k]['reason']=='network' and steps[k]['seen']==0 and
                 type(elapsed.get(k))in (float,int) and 0<=elapsed[k]<float('inf')for k in failed):
             self.end=max(elapsed[k]for k in failed)
 
@@ -50,7 +51,7 @@ def inspect_steps(job,when):
         return table['total'],None
     def laws(which):
         g,t=sources.national_window(day)
-        batch=sources.russian_publications(client,t if which=='tax'else g,day,which)
+        batch=sources.steady_publications(client,t if which=='tax'else g,day,which)
         require(batch,'Не получен раздел опубликованных документов')
         items[which]=batch
         job.domestic_titles({which:batch})
@@ -88,12 +89,16 @@ def inspect_steps(job,when):
            classification=existing('classification','fts','cases'),restrictions=existing('restrictions','restrictions','files'),
            quota=quota,fx=exchange,tax=lambda:laws('tax'),gov=lambda:laws('gov'),
            documents=lambda:(country_documents(job,items),None),practice=practice,acts=cards)
-def process(j,job,steps,*,elapsed=None):
+def process(j,job,steps,*,elapsed=None,early_nsi=False):
     require(tuple(steps)==status.STEPS,'Нарушена полнота плана проверки')
     results={}
     # On the runner, start with four independent domestic entry points. Keep
     # tax and government ahead of documents. No earlier report can skip the other eleven.
-    sequence=(*PRIMARY,*(k for k in status.STEPS if k not in PRIMARY)) if elapsed is not None else status.STEPS
+    # The aggregate registry has independent public URLs. An initial timeout can
+    # start its one-hour clock while the remaining sections finish. Unlike a
+    # domestic-only timeout it still requires a fresh full scan on every retry.
+    first=(*PRIMARY,'practice') if early_nsi else PRIMARY
+    sequence=(*first,*(k for k in status.STEPS if k not in first)) if elapsed is not None else status.STEPS
     require(len(set(sequence))==len(sequence)==len(steps),'Нарушен порядок разделов')
     for index,k in enumerate(sequence,1):
         if not getattr(job.client,'custom',True):
@@ -103,8 +108,7 @@ def process(j,job,steps,*,elapsed=None):
         client=job.client;pos=len(client.events)
         before=set(job.issues)
         try:
-            if (k=='practice' and type(client)is Download and not client.custom and
-                    j.body['steps'].get('classification',{}).get('state')=='error'):
+            if k=='practice' and type(client)is Download and not client.custom:
                 from . import registry_time,observer
                 (n,data),job.nsi_clock=registry_time.around(fn,j.body['day'],observer._get)
             else:
@@ -120,12 +124,19 @@ def process(j,job,steps,*,elapsed=None):
             events=client.events[pos:]
             j.record(k,'error',events,why=status.reason(events,exc))
             if elapsed is not None:elapsed[k]=tick()
+            if k=='practice' and early_nsi:
+                from .availability import unreachable
+                job.nsi_outage=unreachable(events,j.body['day'])
             results[k]={'type':type(exc).__name__,'note':str(exc)[:280]}
         if not getattr(client,'custom',True):
             v=j.body['steps'][k]
             line=' · '.join([k,v['state'],str(v['seen']),str(v['count'])])
             if v['reason']:line+=' · '+v['reason']
             print(line,flush=True)
+            if v['state']=='error':
+                from .availability import note
+                summary=note(events)
+                if summary:print(summary,flush=True)
             if k=='tariff' and v['state']=='review' and job.stats.get(k):
                 print(f"В источнике {job.stats[k]['codes']} кодов. Изменения ожидают сверки, ставки не заменены.",flush=True)
     return results
@@ -140,12 +151,12 @@ def execute(store,when,client,attempt):
     job=Collector(client,prior,when)
     j=status.Journal(store.home,when,prev['head'],attempt)
     elapsed={}
-    failures=process(j,job,inspect_steps(job,when),elapsed=elapsed)
+    failures=process(j,job,inspect_steps(job,when),elapsed=elapsed,early_nsi=True)
     key=None
     try:
         # Keep audit results for the healthy sections, but never stage or publish an
         # incomplete financial release. Only the current accepted manifest is exported.
-        if j.faults:raise SourceHold(j.body['steps'],elapsed)
+        if j.faults:raise SourceHold(j.body['steps'],elapsed,nsi_outage=getattr(job,'nsi_outage',False))
         result=job.finish()
         check_dates(client.events,when)
         require(when==today()and store.current()==prev,'Пока шла загрузка, изменился день или редакция')
@@ -160,7 +171,7 @@ def execute(store,when,client,attempt):
         log=j.seal(state,prev['head'])
         if not getattr(client,'custom',True):
             from . import ettcheck,advisories,registry_time
-            registry_time.remember(store.home,log,getattr(job,'nsi_clock',None))
+            registry_time.remember(store.home,log,getattr(job,'nsi_clock',None),breakdown=True)
             advisories.remember(store.home,job,log)
             ettcheck.remember(store.home,job,log,j.events['tariff'])
             # This comparison runs only after the original report is sealed.
