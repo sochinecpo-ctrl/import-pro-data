@@ -1,0 +1,212 @@
+"""Independent tax-law index, for diagnostics only. Network reads are strictly bounded.
+Only the exact issue date printed on the card is used. The URL may use a later posting date.
+The archive check compares raw file hashes from the *same publisher*, never equates two PDFs.
+"""
+from __future__ import annotations
+from .core import day,dt,require,re,sha,digest,Refuse
+from .dailylog import HEX
+import time,unicodedata
+
+BASE='https://www.pnp.ru/law/'
+# Official publication number -> number, date signed, normalised title hash, download ID,
+# hash of the Parliamentary Gazette PDF, page count, length in bytes.
+# 425-FZ is a separate 2025 document, outside the 2026 title window.
+LAW_425='0001202511280017'
+PIN='06dbb25122c09448a1cefa05ec3c9318c96dbb04d2abc7310cbd69a3e73f62f1'
+ANCHORS={
+    '0001202511280017':['425', '2025-11-28', None, 5572, 'a25a33610e52b60298e916150c81af8380491fd54b9e3723a59e1906d864caef', 342, 17552148],
+    '0001202607040001':['218', '2026-07-04', 'b5a7c6dcd270e1c0320805414a47256b01e6320920fad248596a3a095f9065d4', 5960, '039c5d7bdf8a57d4c6187091dd3f86448e60e1bfac4a7b4fc061f2c82dfe9464', 31, 1655857],
+    '0001202607040017':['228', '2026-07-04', '79026dea4fbe22cf89d170112ace0d96af74bba740e4e999594701e05f9e1ea3', 5970, 'a4ae834e9bc0a585851f4cc13c948b8d7da47038885d372c2daf01a1bf517c95', 2, 80033],
+    '0001202607260002':['242', '2026-07-26', '24f80c7aa095c227944fa88cb5f4db1947937fbce48581face13025663e44b91', 6018, '71386f49586ea0987a1c2a28a9267eb653747b3c3aca39d0ad7719309807db6c', 13, 659059],
+    '0001202608040006':['281', '2026-08-04', 'e19199e0914ceba8c8ba5a6c6660527dace82fd4ae5033de76715c5a21335c1c', 6023, '467ae8e8dbbf0aaeeec418431c9ae0f98aee6c3e3998aba6598d53b4815b538f', 3, 102689],
+    '0001202608040029':['293', '2026-08-04', 'ff0bc11af2282ad269868a9a1338ffbba34cf8828a465f9288eccaf25d9266fe', 6037, 'a11e0ffc584e00788756592c7175fe234b8d16c127ddae741cf6bcd08dadbb45', 3, 119217],
+    '0001202608040036':['292', '2026-08-04', '63f859f21bd5e2db1c418fe6dc6004f29c841605493215e8892ce2bfba5b3162', 6036, 'a4d01e468d0b95c89ab20f89528b77158f3789eb463d7c05f6d846d069d4bb2a', 22, 1193980],
+    '0001202611300044':['371', '2026-11-30', '94dc4c7de49dd116f7d828c9c1d1f3551e49bdd93bdeb096c09b1c21f2497bfa', 6116, '1c2bacb10fc93a2237d8a6fb2036a96a3fad8a8b19be7e7b1183cefc8d779623', 3, 88999],
+    '0001202611300083':['363', '2026-11-30', '1f5f0bcf0ef00cfe2664736b0fe6f0da3ee053c255df00a34432cd4b860ef8b4', 6108, 'a481553f55af53cfb49f94c599d22852d21f45d59b76506243605600122c9873', 287, 14217646],
+    '0001202611300085':['372', '2026-11-30', '70bda4f9e6d97768e8cce931fff606682b92cb1c58356217cd3eb390d556f8e3', 6117, 'e9e1972a9b17aa12cdb9c4d29b47714137dcb65feeb356b8d29cad80d4330e95', 3, 97098],
+}
+
+def national_window(asof):
+    z=dt.date.fromisoformat(day(asof))
+    first=dt.date(z.year,((z.month-1)//3)*3+1,1)
+    if (z-first).days<28:
+        p=first-dt.timedelta(days=1)
+        first=p.replace(day=1,month=p.month-2)
+    return first.isoformat(),dt.date(first.year,1 if first.month<=6 else 7,1).isoformat()
+
+def shape(s):
+    return ' '.join(unicodedata.normalize('NFC',s).replace('«','"').replace('»','"').replace('–','-').split())
+
+def cards(doc):
+    from .sources import label,iso
+    # Parse visible fields. Non-federal laws, such as FKZ, have separate numbering.
+    entries={}
+    for link in doc.xpath('//div[contains(concat(" ",normalize-space(@class)," ")," title ")]/a[@href]'):
+        name=label(link)
+        url=link.get('href')
+        if 'federalnyy-zakon-' not in url and not re.match(r'№ *[0-9]+-ФЗ\b',name):continue
+        el=link.getparent().getparent()
+        title=re.fullmatch(r'№ *([1-9][0-9]{0,4})-ФЗ (.{6,2000})',name)
+        slug=re.fullmatch(re.escape(BASE)+r'(20[0-9]{2})/([0-9]{2})/([0-9]{2})/federalnyy-zakon--?([0-9]{1,5})(?:-fz)?(?:-([0-9]+))?\.html',url)
+        dates=el.xpath('./p[@class="data"]')
+        links=el.xpath('./a[contains(@href,"/law/download/")]/@href')
+        require(title and slug and len(dates)==len(links)==1,'Нет реквизитов в карточке ФЗ')
+        pdf=re.fullmatch(re.escape(BASE)+r'download/([1-9][0-9]{0,7})/',links[0])
+        require(pdf and (slug[4]==title[1] or slug[5]),'Номер документа не совпадает с карточкой')
+        signed=iso(label(dates[0]))
+        url_date=day('-'.join(slug.groups()[:3]))
+        require(url_date[:4]==signed[:4],'Не совпадает год закона')
+        key=signed[:4]+'-'+title[1]
+        require(key not in entries,'Повтор номера ФЗ')
+        entries[key]=(signed,title[1],title[2],int(pdf[1]),url_date!=signed or slug[4]!=title[1])
+    require(1<=len(entries)<=100,'Не удалось распознать страницу федеральных законов')
+    return entries
+
+def title_rows(doc):
+    rows=cards(doc)
+    require(len(rows)>=10,'Неполная подборка федеральных законов')
+    return rows
+
+def scan(first,lower,upper,download):
+    """Read through the lower boundary, then recheck page one to detect a moving list."""
+    from .sources import dom
+    require(day(lower)<=day(upper),'Обратный интервал подборки')
+    rows={};prev=upper;proof=[];files=set()
+    for p in range(1,41):
+        body=first if p==1 else download(BASE+str(p)+'/',12,3_000_000)
+        require(0<len(body)<=3_000_000,'Размер страницы налоговых законов')
+        batch=cards(dom(body))
+        if p==1:front=digest(batch)
+        proof.append(sha(body))
+        for key,record in batch.items():
+            when,num,title,doc_id,note=record
+            require(key not in rows and doc_id not in files and when<=prev,'Дубли или нарушение порядка подборки')
+            prev=when
+            files.add(doc_id)
+            rows[key]=record
+        if prev<lower:break
+    else:raise Refuse('Нет начала периода в подборке')
+    require(digest(cards(dom(download(BASE,12,3_000_000))))==front,'Подборка обновилась во время чтения')
+    # Series must be continuous within each year, including the page across the boundary.
+    series={}
+    for v in rows.values():series.setdefault(v[0][:4],set()).add(int(v[1]))
+    for nums in series.values():
+        require(len(nums)==max(nums)-min(nums)+1,'Пропуск номера федерального закона')
+    actual=[v for v in rows.values() if lower<=v[0]<=upper]
+    require(actual,'Нет карточек в периоде, полнота не подтверждена')
+    selected=sorted([when,num,sha(shape(title).encode()),file_id] for when,num,title,file_id,note in actual
+                    if 'налогового кодекса' in title.lower())
+    require(len(selected)<=70,'Неожиданно много карточек законов')
+    return dict(start=lower,oldest=actual[-1][0],newest=actual[0][0],total=len(actual),pages=len(proof),
+                tax=selected,source=proof[0],proof=digest(proof),differentLinks=sum(v[-1]for v in actual))
+
+def concordance(idx):
+    """A match covers the signed card only, never currency or entitlement to a rate."""
+    found={};covered=set()
+    for k,(num,dte,title,link,_,__,___) in ANCHORS.items():
+        if k==LAW_425 or dte<idx['start']:continue
+        covered.add(k)
+        if [dte,num,title,link] in idx['tax']:found[k]=link
+    return found,covered
+
+def read(at,steps,first,fetch,pause,diagnose,budget=155,clock=time.monotonic):
+    deadline=clock()+budget
+    def request(url,timeout,cap):
+        remaining=deadline-clock()
+        if remaining<4:raise TimeoutError()
+        pause(.9)
+        return fetch(url,min(timeout,max(2,int(remaining-1))),cap)
+    result={'index':None,'fault':None,'files':{}}
+    queue={}
+    if steps['tax']['state']!='ok':
+        try:
+            require(first is not None,'Нет первой страницы законов')
+            idx=scan(first,national_window(at)[1],at,request)
+            result['index']=idx
+            queue=concordance(idx)[0]
+        except Exception as err:
+            result['fault']=diagnose(err) if first is not None else 'other'
+    if steps['documents']['state']!='ok':
+        queue={LAW_425:ANCHORS[LAW_425][3],**queue}
+    for k,num in queue.items():
+        mark={'sha256':None,'fault':None}
+        try:
+            if clock()+4>=deadline:mark['fault']='budget'
+            else:
+                data=request(BASE+'download/'+str(num)+'/',40,22_000_000)
+                require(0<len(data)<=22_000_000 and data.startswith(b'%PDF-')and b'%%EOF'in data[-512:],
+                        'Получен неполный документ')
+                mark['sha256']=sha(data)
+        except Exception as err:mark['fault']=diagnose(err)
+        result['files'][k]=mark
+    return result
+
+def check(info,log,first_hash,faults):
+    """Standard-library validator also used after Pages deployment."""
+    require(digest(ANCHORS)==PIN,'Изменена опорная выборка законов')
+    require(type(info)is dict and set(info)=={'index','files','fault'},'Неверная опись налоговых актов')
+    idx=info['index'];err=info['fault']
+    require(err is None or err in faults,'Неизвестный отказ подборки')
+    def valid_hash(s):return type(s)is str and bool(HEX.fullmatch(s))
+    wanted=set()
+    if log['steps']['tax']['state']=='ok':
+        require(idx is None and err is None,'Повторная выдача основного раздела как резервного')
+    elif idx is None:require(err is not None,'Нет причины пропуска подборки')
+    else:
+        require(err is None and type(idx)is dict and
+                set(idx)==set('start oldest newest total pages tax source proof differentLinks'.split())and
+                day(idx['start'])<=day(idx['oldest'])<=day(idx['newest'])<=log['day'] and
+                idx['start']==national_window(log['day'])[1] and valid_hash(idx['source']) and
+                idx['source']==first_hash and valid_hash(idx['proof']) and
+                type(idx['pages'])is int and 1<=idx['pages']<=40 and
+                type(idx['total'])is int and 1<=idx['total']<=idx['pages']*100 and
+                type(idx['differentLinks'])is int and 0<=idx['differentLinks']<=idx['total'] and
+                type(idx['tax'])is list and len(idx['tax'])<=min(70,idx['total']),
+                'Не подтверждены границы подборки ФЗ')
+        marks=set();ids=set()
+        for card in idx['tax']:
+            require(type(card)is list and len(card)==4,'Формат карточки закона')
+            when,num,h,n=card
+            key=(day(when)[:4],num)
+            require(idx['oldest']<=when<=idx['newest'] and type(num)is str and re.fullmatch('[1-9][0-9]{0,4}',num)
+                    and valid_hash(h) and type(n)is int and 1<=n<100000000 and n not in ids and key not in marks,
+                    'Неполное или повторное описание закона')
+            marks.add(key);ids.add(n)
+        wanted=set(concordance(idx)[0])
+    if log['steps']['documents']['state']!='ok':wanted.add(LAW_425)
+    require(type(info['files'])is dict and set(info['files'])==wanted,'Не хватает подтверждений PDF')
+    for rec in info['files'].values():
+        require(type(rec)is dict and set(rec)=={'sha256','fault'} and
+                (valid_hash(rec['sha256']) if rec['fault'] is None else
+                 rec['fault']in faults and rec['sha256']is None),'Не подтверждено получение PDF закона')
+    return info
+
+def counts(info):
+    idx=info['index']
+    rows=info['files']
+    match,ref=concordance(idx) if idx else ({},set())
+    same={k for k,v in rows.items()if v['sha256']==ANCHORS[k][4]}
+    return dict(same=len(same),different=sum(1 for k,v in rows.items()if v['sha256'] and k not in same),
+        pdf=len(rows),noData=sum(v['fault']is not None for v in rows.values()),
+        pages=sum(ANCHORS[k][5]for k in same),titles=len(match),known=len(ref),
+        other=len(idx['tax'])-len(match)if idx else None)
+
+def summary(info):
+    idx=info['index']
+    stats=counts(info)
+    text=[]
+    if idx:
+        text.append(f"В подборке по дате подписания с {idx['start']} найдено федеральных законов — {idx['total']}. "
+            f"Новейшая карточка датирована {idx['newest']}. "
+            f"С указателем налоговых законов совпало {stats['titles']} из {stats['known']}. "
+            f"Дополнительных или изменённых заголовков — {stats['other']}.")
+        if idx['differentLinks']:
+            text.append(f"Даты или номера в адресах расходятся с карточками в {idx['differentLinks']} случаях. "
+                        "За основу взяты поля карточек.")
+    elif info['fault']:text.append('Границы подборки по датам подтвердить не удалось.')
+    if stats['pdf']:
+        text.append(f"Копии «Парламентской газеты» · совпали {stats['same']} из {stats['pdf']} PDF "
+                    f"({stats['pages']} стр.). Изменились {stats['different']}, без ответа {stats['noData']}.")
+        text.append('PDF сравниваются с копиями того же издания. Это дополнительная сверка, '
+                    'которая не заменяет проверку актуальности акта на портале опубликования.')
+    return '\n\n'.join(text)

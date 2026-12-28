@@ -160,6 +160,8 @@ class Collector:
             self.docs[name]=document('Защита рынка · '+i,ref[1],state='reference')
             self.alert('protect-'+i,'Изменён указатель мер защиты',ref[0][:170],[name])
         acts=bulletin(c,self.law_start,self.date)
+        from . import advisories
+        self.trade_references=advisories.select(rows,acts)
         term=re.compile('тариф|номенклатур|ввозн|пошлин|защитн|компенсационн|демпинг|нетарифн|ограничени.{0,48}товар|классификаци|квот|запрет|техническ.{0,8} регламент|лицензир|маркировк|преференц|происхожден|расследован',re.I)
         for i,x in acts.items():
             if not term.search(x['name'])and 'защиты внутреннего' not in x['department'].lower():continue
@@ -185,8 +187,8 @@ class Collector:
         if rendered:self.stats['defense']['publicRegister']=rendered
         self.db['coverage']['registry']='partial'
     def classification(self):
-        idx,records=refs_fts(self.client)
         old=self.prior.get('classification',{})
+        idx,records=refs_fts(self.client,asof=self.date,earliest=max(old.get('sources',{}),default=None))
         unchanged=all(old.get('sources',{}).get(k,{}).get('sha')==records[u].sha for k,u in idx.items())and set(old.get('sources',{}))==set(idx)
         if not unchanged:
             from .fts_links import locations
@@ -219,13 +221,28 @@ class Collector:
         self.domestic_titles(items)
         self.domestic_files(items)
     def domestic_titles(self,items):
+        primary,law=national_window(self.date)
         for group,ls in items.items():
+            require(group in ('tax','gov'),'Неизвестный раздел правовых актов РФ')
+            start=law if group=='tax' else primary
+            # A silent deletion in the same search window is different from the quarter rolling over.
+            required={k for k in self.known['rf'][group] if start<=rf_registration(k)<=self.date}
+            require(required<=set(ls),'Не найдены ранее подтверждённые публикации за этот период')
+            unnamed=[]
             for i,name in ls.items():
                 if self.known['rf'][group].get(i)==sha(name.encode()):continue
-                if group=='tax' or re.search('пошлин|таможенн|маркировк|товаров|технологическ.{0,8} сбор|утилизационн|ввоз|импорт|производител|налогов|акциз|происхожден|лицензирован|тариф|санкци|ограничени.{0,30}продукци',name,re.I):
+                topic=domestic_topic(group,name)
+                if topic:
                     key='law'+i
                     self.docs[key]=document(name[:172],'https://publication.pravo.gov.ru/document/'+i,state='reference')
-                    self.alert('rf-'+i,'Нужна правовая сверка нового документа',name[:172],[key])
+                    if topic==3:
+                        unnamed.append(key)
+                        continue
+                    reason='Нужна правовая сверка нового документа' if topic==1 else 'Сверьте текст поправки и реквизиты изменяемых актов'
+                    self.alert('rf-'+i,reason,name[:172],[key])
+            if unnamed:
+                self.alert('rf-untitled','Откройте документы, для которых приведены только реквизиты',
+                           'По указателю нельзя определить предмет актов. Нужна проверка документов · '+str(len(unnamed)),sorted(unnamed))
     def domestic_files(self,items):
         material={k:r for k,r in self.docs.items() if r.get('verification')=='file'and
                   (r['evidence'] or '').startswith('https://publication.pravo.gov.ru/')}

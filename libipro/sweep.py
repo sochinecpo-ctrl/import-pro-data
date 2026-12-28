@@ -7,6 +7,20 @@ from . import dailylog as status,supplement as sx,sources,register
 from .collect import Collector
 from .fetch import Download
 from .pipeline import stage_candidate
+from .standby import PRIMARY
+from time import monotonic as tick
+
+class SourceHold(Refuse):
+    """Time since the last failed connection can include other checks, never another release."""
+    def __init__(self, steps, elapsed):
+        failed=[k for k in steps if steps[k]['state']=='error']
+        super().__init__('Пропуск источников · '+', '.join(failed))
+        self.end=None
+        if failed and set(steps)==set(status.STEPS) and all(
+                k in PRIMARY and steps[k]['reason']=='network' and steps[k]['seen']==0 and
+                type(elapsed.get(k))in (float,int) and 0<=elapsed[k]<float('inf')for k in failed):
+            self.end=max(elapsed[k]for k in failed)
+
 
 def check_dates(events,when):
     require(events and all(x.get('status') in (200,304) and not x.get('error')
@@ -74,26 +88,46 @@ def inspect_steps(job,when):
            classification=existing('classification','fts','cases'),restrictions=existing('restrictions','restrictions','files'),
            quota=quota,fx=exchange,tax=lambda:laws('tax'),gov=lambda:laws('gov'),
            documents=lambda:(country_documents(job,items),None),practice=practice,acts=cards)
-def process(j,job,steps):
+def process(j,job,steps,*,elapsed=None):
     require(tuple(steps)==status.STEPS,'Нарушена полнота плана проверки')
     results={}
-    for k,fn in steps.items():
+    # On the runner, start with four independent domestic entry points. Keep
+    # tax and government ahead of documents. No earlier report can skip the other eleven.
+    sequence=(*PRIMARY,*(k for k in status.STEPS if k not in PRIMARY)) if elapsed is not None else status.STEPS
+    require(len(set(sequence))==len(sequence)==len(steps),'Нарушен порядок разделов')
+    for index,k in enumerate(sequence,1):
+        if not getattr(job.client,'custom',True):
+            start=dt.datetime.now(MSK).strftime('%H:%M:%S МСК')
+            print(f'{start} · {index} из {len(sequence)} · {status.TITLES[k]}',flush=True)
+        fn=steps[k]
         client=job.client;pos=len(client.events)
         before=set(job.issues)
         try:
-            n,data=fn()
+            if (k=='practice' and type(client)is Download and not client.custom and
+                    j.body['steps'].get('classification',{}).get('state')=='error'):
+                from . import registry_time,observer
+                (n,data),job.nsi_clock=registry_time.around(fn,j.body['day'],observer._get)
+            else:
+                n,data=fn()
             events=client.events[pos:]
             check_dates(events,j.body['day'])
             flag=bool(set(job.issues)-before)
+            if k=='trade' and not getattr(client,'custom',True):
+                job.trade_alerts=sorted(set(job.issues)-before)
             j.record(k,'review' if flag else 'ok',events,n,'change'if flag else '',data)
         except Exception as exc:
             if k in j.body['steps']:raise
             events=client.events[pos:]
             j.record(k,'error',events,why=status.reason(events,exc))
+            if elapsed is not None:elapsed[k]=tick()
             results[k]={'type':type(exc).__name__,'note':str(exc)[:280]}
         if not getattr(client,'custom',True):
             v=j.body['steps'][k]
-            print(' · '.join([k,v['state'],str(v['seen']),str(v['count'])]),flush=True)
+            line=' · '.join([k,v['state'],str(v['seen']),str(v['count'])])
+            if v['reason']:line+=' · '+v['reason']
+            print(line,flush=True)
+            if k=='tariff' and v['state']=='review' and job.stats.get(k):
+                print(f"В источнике {job.stats[k]['codes']} кодов. Изменения ожидают сверки, ставки не заменены.",flush=True)
     return results
 
 def execute(store,when,client,attempt):
@@ -105,12 +139,13 @@ def execute(store,when,client,attempt):
     require(digest(prior)==prev['head'],'Изменена предыдущая версия')
     job=Collector(client,prior,when)
     j=status.Journal(store.home,when,prev['head'],attempt)
-    failures=process(j,job,inspect_steps(job,when))
+    elapsed={}
+    failures=process(j,job,inspect_steps(job,when),elapsed=elapsed)
     key=None
     try:
         # Keep audit results for the healthy sections, but never stage or publish an
         # incomplete financial release. Only the current accepted manifest is exported.
-        require(not j.faults,'Пропуск источников · '+', '.join(j.faults))
+        if j.faults:raise SourceHold(j.body['steps'],elapsed)
         result=job.finish()
         check_dates(client.events,when)
         require(when==today()and store.current()==prev,'Пока шла загрузка, изменился день или редакция')
@@ -123,6 +158,16 @@ def execute(store,when,client,attempt):
         # isolated operator's excluded diagnostics. No documents from invoices.
         state='error' if key is None else 'review'
         log=j.seal(state,prev['head'])
+        if not getattr(client,'custom',True):
+            from . import ettcheck,advisories,registry_time
+            registry_time.remember(store.home,log,getattr(job,'nsi_clock',None))
+            advisories.remember(store.home,job,log)
+            ettcheck.remember(store.home,job,log,j.events['tariff'])
+            # This comparison runs only after the original report is sealed.
+            # Its inputs are never returned to Collector, Download or stage_candidate.
+            if j.faults:
+                from . import portal
+                portal.capture(store.home,log,client.events)
         put(store.home/'runs'/('sources-'+digest(log)+'.json.gz'),
             {'progress':log,'failures':failures,'issues':job.issues,'evidence':j.events},private=True)
 

@@ -1,0 +1,288 @@
+"""Additional comparison on an open publication channel. Never a financial input.
+
+Only fixed public searches and registered PDF numbers may be read. The reader is
+independent of Download, has no credentials, follows no redirect and cannot put
+anything in the HTTPS cache. A matching archive proves identity of old bytes,
+not completeness of a search. An unexpected document is never parsed as PDF.
+"""
+from __future__ import annotations
+import time,urllib.request,urllib.parse
+from .core import P,day,read,put,now,sha,digest,raw,dt,re,require,Refuse
+from .dailylog import at_day,canonical_time,HEX
+from .federal import national_window
+
+BASE='http://publication.pravo.gov.ru'
+TLS='https://publication.pravo.gov.ru'
+DOC='/file/pdf?eoNumber='
+FORMAT='ru-publication-watch/1'
+KEYS=('tax','gov','documents')
+BAD='Неполное или несогласованное наблюдение за публикациями РФ'
+AMENDMENTS=40
+UNNAMED=100
+LIMIT=4_000_000
+HARD=32_000_000
+SAMPLE=6
+def num(n,lo,hi):return type(n)is int and lo<=n<=hi
+def valid_hash(h):return type(h)is str and HEX.fullmatch(h) is not None
+def fields(d,names):require(type(d)is dict and set(d)==set(names.split()),BAD)
+def start(k,d):return national_window(d)[int(k=='tax')]
+def stamp(q):
+    require(type(q)is str and re.fullmatch('0001[0-9]{12}',q),BAD)
+    return day(q[4:8]+'-'+q[8:10]+'-'+q[10:12])
+def identity(log):
+    return digest({k:log[k]for k in ('started','attempt','day','steps','trace','head')})
+def file(home,log):return P(home)/'runs'/('publication-'+identity(log)+'.json.gz')
+def scope(log):
+    return [k for k in KEYS if log['steps'][k]['state']=='error'and log['steps'][k]['reason']=='network'
+            and log['steps'][k]['seen']==0]
+def eligible(log,events,anchor):
+    """Use the optional reference only for transport timeouts. Never for a TLS/auth error."""
+    from .sources import russian_index_url
+    result=[]
+    for key in scope(log):
+        if key=='documents':allowed={TLS+DOC+k for k in anchor['pdf']}
+        else:allowed={russian_index_url(key,start(key,log['day']),log['day'],1)}
+        matching=[x for x in events if x.get('url')in allowed and x.get('error')]
+        if len(matching)==1 and re.fullmatch(r'(?:URLError <urlopen error (?:timed out|\[Errno (?:60|110)\] (?:Operation|Connection) timed out)>|(?:socket\.timeout|TimeoutError) timed out)',matching[0]['error']):
+            result.append(key)
+    return result
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):return None
+
+def addresses(k,d,p=1):
+    from .sources import russian_index_url
+    require(k in ('gov','tax') and num(p,1,32),BAD)
+    q=russian_index_url(k,start(k,d),d,p)
+    require(q.startswith(TLS+'/search/'),BAD)
+    return q
+
+def get(path,cap,end):
+    """No redirects, proxy, cookies, referrer, dynamic host or file content execution."""
+    from .crosscheck import reference
+    require(type(path)is str and 2<len(path)<650 and path.isascii()and not re.search(r'[\s#\\]',path),BAD)
+    if path.startswith(DOC):
+        pin=reference()['pdf'].get(path[len(DOC):])
+        require(pin and cap==pin['bytes'] and num(cap,1,HARD),BAD)
+    else:
+        require(cap==LIMIT and path.startswith('/search/'),BAD)
+        params=urllib.parse.parse_qs(urllib.parse.urlsplit(path).query,keep_blank_values=True,strict_parsing=True,max_num_fields=12)
+        k='gov'if path.startswith('/search/government?')else'tax'
+        z=params['PublishDateTo'][0].split('.')
+        d=day('-'.join(reversed(z)))
+        require(addresses(k,d,int(params['index'][0]))==TLS+path,BAD)
+    url=BASE+path
+    require(urllib.parse.urlsplit(url).netloc=='publication.pravo.gov.ru',BAD)
+    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    q=urllib.request.Request(url,headers={'Accept-Encoding':'identity','User-Agent':'ImportPRO/2.7 (public document comparison)'})
+    limit=min(100 if cap>LIMIT else 45,end-time.monotonic())
+    require(limit>1,BAD)
+    deadline=time.monotonic()+limit
+    with op.open(q,timeout=min(12,limit)) as rx:
+        require(rx.status==200 and rx.url==url and rx.headers.get('Content-Encoding','identity').lower()=='identity',BAD)
+        rawsize=rx.headers.get_all('Content-Length')or[]
+        require(not rawsize or len(rawsize)==1 and rawsize[0].isdigit()and num(int(rawsize[0]),1,cap),BAD)
+        body=bytearray()
+        while time.monotonic()<=deadline:
+            block=rx.read1(min(131072,cap+1-len(body)))
+            if not block:
+                require(body and(not rawsize or len(body)==int(rawsize[0])),BAD)
+                return bytes(body)
+            body.extend(block)
+            require(len(body)<=cap,BAD)
+    raise Refuse('Истекло время сверки')
+
+def catalogue(k,d,obtain):
+    from .sources import russian_publications,domestic_topic
+    pages=[]
+    class Search:
+        def get(self,url):
+            require(url==addresses(k,d,len(pages)+1),BAD)
+            data=obtain(url[len(TLS):],LIMIT)
+            require(type(data)is bytes and 0<len(data)<=LIMIT,BAD)
+            pages.append(sha(data))
+            class Batch:
+                def read(self):return data
+            return Batch()
+    names=russian_publications(Search(),start(k,d),d,k)
+    require(0<len(names)<=6400 and (len(names)+199)//200==len(pages),BAD)
+    for num1,name in names.items():
+        require(start(k,d)<=stamp(num1)<=d and 1<=len(name)<=4000 and '<'not in name and '>'not in name,BAD)
+    return {'pages':pages,'titles':{n:[sha(s.encode()),domestic_topic(k,s)]for n,s in names.items()}}
+
+def section(k,d,part,old):
+    fields(part,'pages titles')
+    ids=part['titles'];pages=part['pages']
+    require(type(pages)is list and type(ids)is dict and num(len(ids),1,6400)
+            and len(pages)==(len(ids)+199)//200 and all(valid_hash(z)for z in pages)and len(set(pages))==len(pages),BAD)
+    key=start(k,d)
+    before={n:v for n,v in old[k].items()if key<=stamp(n)<=d}
+    for n,v in ids.items():
+        require(key<=stamp(n)<=d and type(v)is list and len(v)==2 and valid_hash(v[0]) and num(v[1],int(k=='tax'),1 if k=='tax'else 3),BAD)
+    extra=set(ids)-before.keys()
+    gone=set(before)-ids.keys()
+    changed={n for n in before.keys() & ids.keys()if before[n]!=ids[n][0]}
+    flags=sorted(n for n in extra|changed if ids[n][1]==1)
+    changes=sorted(n for n in extra|changed if ids[n][1]==2)
+    unnamed=sorted(n for n in extra|changed if ids[n][1]==3)
+    same=len(before)-len(gone)-len(changed)
+    return dict(count=len(ids),fromDay=key,lastDay=max(map(stamp,ids)),pages=len(pages),
+                same=same,added=len(extra),modified=len(changed),missing=len(gone),alerts=len(flags),
+                amendments=len(changes),checkIds=changes[:AMENDMENTS],
+                untitled=len(unnamed),untitledIds=unnamed[:UNNAMED],
+                sample=flags[:SAMPLE],listing=digest({n:v[0]for n,v in ids.items()}))
+
+def documents(obtain,ref,announce):
+    out={};misses=0
+    for i,(n,v) in enumerate(sorted(ref['pdf'].items()),1):
+        stamp(n)
+        size=v['bytes']
+        require(num(size,1,HARD),BAD)
+        try:
+            data=obtain(DOC+n,size)
+            require(type(data)is bytes and 0<len(data)<=size,BAD)
+            out[n]=[len(data),sha(data)]
+            del data
+            misses=0
+        except Exception:
+            misses+=1
+            if misses>=2:break
+        if i%10==0:announce('Сверка архива РФ · просмотрено '+str(i)+' из '+str(len(ref['pdf'])))
+    return out
+
+def inventory(rows,ref):
+    pins=ref['pdf']
+    require(type(rows)is dict and set(rows)<=set(pins) and len(pins)==34,BAD)
+    same=pages=bytes_ok=0
+    for n,v in rows.items():
+        pin=pins[n]
+        require(type(v)is list and len(v)==2 and num(v[0],1,pin['bytes']) and valid_hash(v[1]),BAD)
+        if v==[pin['bytes'],pin['sha256']]:
+            same+=1;pages+=pin['pages'];bytes_ok+=pin['bytes']
+    return dict(total=len(pins),equal=same,changed=len(rows)-same,unread=len(pins)-len(rows),
+                pages=pages,bytes=bytes_ok,body=digest(rows))
+
+def reconcile(record,log,ref,old):
+    fields(record,'link begin at sections')
+    require(record['link']==identity(log),BAD)
+    sections=record['sections']
+    require(type(sections)is dict and sections and set(sections)<=set(scope(log)),BAD)
+    view={}
+    for k,v in sections.items():
+        if k=='documents':view[k]=inventory(v,ref)
+        elif v is None:view[k]=None
+        else:
+            rule=ref['titles'][k]
+            require(digest(old[k])==rule['fingerprint']and len(old[k])==rule['rows'],BAD)
+            view[k]=section(k,log['day'],v,old)
+    obj=dict(format=FORMAT,method='http',authority=False,link=record['link'],begin=record['begin'],at=record['at'],
+             sections=view,receipt=digest(record))
+    check(obj,log)
+    return obj
+
+def check(obj,log):
+    """Validate only a bounded display receipt. Also runs on the standard-library-only Pages job."""
+    fields(obj,'format method authority link begin at sections receipt')
+    require(obj['method']=='http' and obj['format']==FORMAT and obj['authority']is False
+            and obj['link']==identity(log) and valid_hash(obj['receipt']) and log['status']=='error'
+            and at_day(obj['begin'])==at_day(obj['at'])==log['day']
+            and canonical_time(log['started'])<=canonical_time(obj['begin'])<=canonical_time(obj['at']),BAD)
+    view=obj['sections']
+    require(type(view)is dict and view and set(view)<=set(scope(log)),BAD)
+    for k,v in view.items():
+        if k=='documents':
+            fields(v,'total equal changed unread pages bytes body')
+            require(num(v['total'],34,34) and all(num(v[q],0,34)for q in ('equal','changed','unread'))
+                    and v['equal']+v['changed']+v['unread']==34 and num(v['pages'],v['equal'],656)
+                    and num(v['bytes'],v['equal'],83865818) and valid_hash(v['body']),BAD)
+            require((v['equal']==0)==(v['pages']==0)==(v['bytes']==0)and
+                    (v['equal']==34)==(v['pages']==656)==(v['bytes']==83865818),BAD)
+            continue
+        if v is None:continue
+        fields(v,'count fromDay lastDay pages same added modified missing alerts sample listing amendments checkIds untitled untitledIds')
+        cap={'gov':1093,'tax':9}[k]
+        require(valid_hash(v['listing']) and num(v['count'],1,6400)and num(v['pages'],1,32)
+                and v['pages']==(v['count']+199)//200 and v['fromDay']==start(k,log['day'])
+                and v['fromDay']<=day(v['lastDay'])<=log['day'] and num(v['same'],0,cap)and num(v['missing'],0,cap)
+                and num(v['added'],0,v['count'])and num(v['modified'],0,cap) and num(v['alerts'],0,v['added']+v['modified'])
+                and v['count']==v['same']+v['added']+v['modified'] and v['same']+v['modified']+v['missing']<=cap
+                and (k!='tax'or v['alerts']==v['added']+v['modified']),BAD)
+        require(num(v['amendments'],0,v['added']+v['modified']-v['alerts']),BAD)
+        changes=v['checkIds']
+        require(type(changes)is list and len(changes)==min(AMENDMENTS,v['amendments']) and all(
+               v['fromDay']<=stamp(q)<=v['lastDay']for q in changes)and changes==sorted(set(changes)),BAD)
+        require(num(v['untitled'],0,v['added']+v['modified']-v['alerts']-v['amendments']),BAD)
+        unnamed=v['untitledIds']
+        require(type(unnamed)is list and len(unnamed)==min(UNNAMED,v['untitled']) and all(
+               v['fromDay']<=stamp(q)<=v['lastDay'] for q in unnamed)and unnamed==sorted(set(unnamed))
+               and not set(unnamed)&set(changes),BAD)
+        ids=v['sample']
+        require(type(ids)is list and len(ids)==min(SAMPLE,v['alerts']) and all(
+               v['fromDay']<=stamp(q)<=v['lastDay']for q in ids) and ids==sorted(set(ids))and not set(ids)&(set(changes)|set(unnamed)),BAD)
+    return obj
+
+def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,current=now,announce=None,budget=720):
+    from .crosscheck import reference
+    if log['status']!='error' or not scope(log):return None
+    ref=reference()
+    which=eligible(log,events,ref)
+    if not which:return None
+    end=clock()+budget
+    if announce is None:announce=lambda msg:print(msg,flush=True)
+    pieces={}
+    record=dict(link=identity(log),begin=current(),sections=pieces)
+    require(at_day(record['begin'])==log['day'],BAD)
+    failures=0
+    def obtain(path,cap):
+        nonlocal failures
+        require(clock()+2<end and failures<3,BAD)
+        pause(1.1)
+        require(clock()<end,BAD)
+        try:
+            result=reader(path,cap,end)
+            require(type(result)is bytes and 0<len(result)<=cap and clock()<=end,BAD)
+        except Exception:
+            failures+=1
+            raise
+        failures=0
+        return result
+    announce('Портал РФ · HTTPS не ответил. Сверяем открытые указатели и ранее подтверждённые файлы отдельно от расчёта.')
+    for k in which:
+        if k=='documents':pieces[k]=documents(obtain,ref,announce)
+        else:
+            try:pieces[k]=catalogue(k,log['day'],obtain)
+            except Exception:pieces[k]=None
+    record['at']=current()
+    if at_day(record['at'])!=log['day']:return None
+    obj=reconcile(record,log,ref,read_locks())
+    put(file(home,log),record,immutable=True,private=True)
+    for line in lines(obj):announce(line)
+    return obj
+
+def read_locks():
+    from .core import ROOT
+    return read(ROOT/'data/published-locks.json.gz')['rf']
+def evidence(home,log):
+    from .crosscheck import reference
+    path=file(home,log)
+    if not path.exists():return None
+    require(path.is_file()and not path.is_symlink() and 1<=path.stat().st_size<=2_000_000,BAD)
+    return reconcile(read(path),log,reference(),read_locks())
+
+def lines(obj):
+    result=['Сверка по HTTP. Подтверждаем только совпадение с архивом. Новые записи требуют проверки по защищённому каналу.']
+    for k,z in obj['sections'].items():
+        label={'gov':'Акты Правительства','tax':'Налоговые законы','documents':'Документы по платежам'}[k]
+        if z is None:
+            result.append(label+' · не удалось прочитать весь список.')
+        elif k=='documents':
+            result.append(f"{label} · совпали с описью {z['equal']} из {z['total']} PDF, страниц {z['pages']}. Отличаются {z['changed']}, без ответа или не прошли проверку {z['unread']}.")
+        else:
+            result.append(f"{label} · получено {z['count']}, совпало {z['same']}, новых {z['added']}, изменённых {z['modified']}, пропусков {z['missing']}. По фильтру {z['alerts']}.")
+            for n in z['sample']:
+                result.append('Проверить публикацию '+str(n)+' · '+TLS+'/document/'+n)
+            if z['untitled']:
+                result.append('Указаны только реквизиты · '+str(z['untitled'])+'. Тема не определена. Откройте сами документы для проверки.')
+            if z['amendments']:
+                result.append('Отдельно сверить поправки и приостановления · '+str(z['amendments'])+'. Сравнивайте вид акта, дату и номер. Список есть на странице калькулятора.')
+    return result

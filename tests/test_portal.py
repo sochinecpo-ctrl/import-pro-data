@@ -1,0 +1,273 @@
+"""Regression for the read-only catalogue, without internet, tokens or a personal account."""
+import copy, tempfile, unittest
+from unittest.mock import patch
+from libipro import core as c,portal as p,crosscheck,sources as src
+
+DAY="2026-12-28"; BEGIN=DAY+'T10:12:12+00:00'
+T0=DAY+'T10:11:00+00:00'
+LINK='0001202612210020'
+def sample():
+    return dict(day=DAY,attempt=1,head='a'*64,status='error',started=T0,trace={'ref':'a'},
+      steps={k:dict(reason='network',state='error',seen=0)for k in p.KEYS})
+def event(k):
+    if k=='documents':u=p.TLS+p.DOC+next(iter(crosscheck.reference()['pdf']))
+    else:u=p.addresses(k,DAY)
+    return {'url':u,'error':'URLError <urlopen error timed out>'}
+def card(k,i=LINK,extra='',count=1):
+    prefix='Федеральный закон о поправках в часть вторую Налогового кодекса'if k=='tax'else'Постановление Правительства Российской Федерации о пошлине'
+    return (f'<main>Показаны на странице: с 1 по 1 из {count} <a class="documents-item-name" '
+            f'href="/document/{i}">{prefix} {extra}</a></main>').encode()
+def fake(path,cap,end):
+    if path.startswith(p.DOC):return b'unknown'
+    return card('gov'if 'government'in path else'tax')
+def run(h,log=None,read=fake,keys=p.KEYS,**kw):
+    return p.capture(h,log or sample(),list(map(event,keys)),reader=read,current=lambda:BEGIN,
+           pause=lambda s:None,announce=lambda s:None,**kw)
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);self.h=c.P(tmp.name)
+    def test_independent_without_change(self):
+        log=sample();before=c.digest(log)
+        x=run(self.h,log)
+        self.assertEqual(x,p.evidence(self.h,log));self.assertEqual(c.digest(log),before)
+        self.assertFalse(x['authority']);self.assertEqual(x['method'],'http')
+        self.assertFalse((self.h/'public').exists());self.assertFalse((self.h/'health.json').exists())
+        self.assertEqual(x['sections']['documents']['changed'],34)
+        self.assertEqual(x['sections']['gov']['alerts'],1)
+        self.assertEqual(x['sections']['gov']['sample'],[LINK])
+        self.assertGreater(x['sections']['gov']['missing'],0)
+        self.assertNotIn('о пошлине',c.text(c.read(p.file(self.h,log))))
+        self.assertNotIn('unknown',c.text(c.read(p.file(self.h,log))))
+        self.assertNotIn('http://',''.join(p.lines(x)))
+        self.assertIn(p.TLS+'/document/'+LINK,''.join(p.lines(x)))
+    def test_retries_preserve_earlier_receipt(self):
+        log=sample();x=run(self.h,log);log['at']=DAY+'T13:23:11+00:00'
+        self.assertEqual(x,p.evidence(self.h,log))
+        log['attempt']+=1
+        self.assertIsNone(p.evidence(self.h,log))
+        with self.assertRaises(ValueError):p.check(x,log)
+    def test_no_tls_substitution(self):
+        for why in ['certificate verify failed','HTTP 403','HTTPS timeout','TLS handshake timed out',
+                    'http://other.invalid','timed out. Try another server','ssl.SSLError','HTTP 503','TimeoutError other']:
+            self.assertEqual(p.eligible(sample(),[{**event(k),'error':why} for k in p.KEYS],crosscheck.reference()),[])
+    def test_timeouts(self):
+        for why in ['TimeoutError timed out','URLError <urlopen error [Errno 110] Connection timed out>',
+                    'URLError <urlopen error [Errno 60] Operation timed out>','URLError <urlopen error timed out>']:
+            self.assertEqual(p.eligible(sample(),[{**event(k),'error':why}for k in p.KEYS],crosscheck.reference()),list(p.KEYS))
+    def test_just_network(self):
+        for k in p.KEYS:
+            for part in [dict(reason='format'),dict(state='review'),dict(state='ok'),dict(seen=1)]:
+                v=sample();v['steps'][k].update(part)
+                self.assertNotIn(k,p.scope(v))
+        self.assertIsNone(run(self.h,{**sample(),'status':'published'}))
+    def test_partial_other_sections(self):
+        def broken(path,cap,end):
+            if path.startswith('/search/government'):raise OSError('not available')
+            return fake(path,cap,end)
+        v=run(self.h,read=broken)['sections']
+        self.assertEqual(v['tax']['count'],1)
+        self.assertIsNone(v['gov'])
+        self.assertEqual(v['documents']['changed'],34)
+    def test_budget(self):
+        obj=run(self.h,read=lambda *a:self.fail('outside the budget'),budget=0)
+        self.assertIsNone(obj['sections']['tax'])
+        self.assertIsNone(obj['sections']['gov'])
+        self.assertEqual(obj['sections']['documents']['unread'],34)
+    def test_docs_no_reply(self):
+        attempted=[]
+        def broken(path,*a):attempted.append(path);raise TimeoutError()
+        x=run(self.h,read=broken,keys=['documents'])
+        self.assertEqual(set(x['sections']),{'documents'})
+        self.assertEqual(len(attempted),2)
+        self.assertEqual(x['sections']['documents']['unread'],34)
+    def test_fewer_than_three_host_timeouts(self):
+        attempted=[]
+        def bad(path,*a):attempted.append(path);raise OSError()
+        x=run(self.h,read=bad)
+        self.assertEqual(len(attempted),3)
+        self.assertIsNone(x['sections']['tax'])
+        self.assertIsNone(x['sections']['gov'])
+        self.assertEqual(x['sections']['documents']['unread'],34)
+    def test_pinned_file_different(self):
+        known=crosscheck.reference()
+        hashes={n:[q['bytes'],q['sha256']]for n,q in known['pdf'].items()}
+        self.assertEqual(p.inventory(hashes,known)['equal'],34)
+        for n in hashes:
+            q=copy.deepcopy(hashes)
+            q[n][1]='0'*64
+            self.assertEqual(p.inventory(q,known)['changed'],1)
+            q[n]=[hashes[n][0]-1,hashes[n][1]]
+            self.assertEqual(p.inventory(q,known)['equal'],33)
+            del q[n]
+            self.assertEqual(p.inventory(q,known)['unread'],1)
+    def test_page_count_changes(self):
+        with self.assertRaises(ValueError):p.catalogue('gov',DAY,lambda *a:card('gov',count=2))
+        with self.assertRaises(ValueError):p.catalogue('tax',DAY,lambda *a:card('gov'))
+    def test_injection_not_persisted(self):
+        x=run(self.h,read=lambda *a:card('gov',extra='FORMULA=BAD &amp; [TEXT]'), keys=['gov'])
+        self.assertNotIn('FORMULA',c.text(x))
+        self.assertNotIn('FORMULA',c.text(c.read(p.file(self.h,sample()))))
+    def test_too_big(self):
+        x=run(self.h,read=lambda *a:b'u'*(p.LIMIT+1),keys=['gov'])
+        self.assertIsNone(x['sections']['gov'])
+    def test_bad_identifier(self):
+        for i in ['0001202612311234','9999202612250000','0001202613320001','00012026123107','0001202501010000']:
+            with self.assertRaises(ValueError):p.catalogue('gov',DAY,lambda *a:card('gov',i))
+    def test_pin_window_transition(self):
+        p1=p.start('gov','2027-01-01');self.assertEqual(p1,'2026-10-01')
+        self.assertEqual(p.start('tax','2027-01-29'),'2027-01-01')
+        self.assertIn('01.01.2027',p.addresses('tax','2027-01-29'))
+        self.assertNotIn('2026',p.addresses('tax','2027-02-09'))
+    def test_not_a_proxy(self):
+        for path in ['https://other.invalid','//host.invalid/path','/admin','/file/pdf?eoNumber='+LINK,
+                     '/file/pdf?eoNumber=0001202203070001&next=1','/search/government?Name=post',
+                     '/search/?Name=1;run','/search/government#test','/a\r\nHeader: value','/search/../join']:
+            with patch('urllib.request.build_opener')as mock:
+                with self.assertRaises((ValueError,KeyError)):p.get(path,p.LIMIT,0)
+                mock.assert_not_called()
+    def test_no_redirect(self):
+        self.assertIsNone(p.NoRedirect().redirect_request(None,None,302,None,None,'http://other.invalid/'))
+    def test_cannot_insert_fake_day(self):
+        q=run(self.h,keys=['tax'])
+        for stamp in ['2026-12-27T10:12:12+00:00','2026-12-29T10:12:12+00:00',T0]:
+            with self.assertRaises(ValueError):p.check({**q,'at':stamp},sample())
+    def test_cannot_mix_runs(self):
+        q=run(self.h)
+        for field,value in [('started',DAY+'T10:11:29+00:00'),('day','2026-12-29'),('head','f'*64),('attempt',3),('trace',{}),('status','published')]:
+            with self.assertRaises(ValueError):p.check(q,{**sample(),field:value})
+    def test_healthy_section_must_not_be_touched(self):
+        doc=sample();doc['steps']['documents']['state']='ok'
+        x=run(self.h,doc);self.assertNotIn('documents',x['sections'])
+    def test_receipt_is_bound_to_file(self):
+        v=sample();x=run(self.h,v)
+        loc=p.file(self.h,v);row=c.read(loc)
+        row['sections']['gov']['titles'][LINK][0]='a'*64
+        c.put(loc,row)
+        self.assertNotEqual(x,p.evidence(self.h,v))
+    def test_official_downloader_stays_https(self):
+        for u in [p.BASE+'/',p.BASE+p.DOC+'0001202203070001',p.BASE+'/search/government']:
+            with self.assertRaises(ValueError):c.official(u)
+
+def bad_case(label,route,value):
+    def test(self):
+        data=copy.deepcopy(READY);branch=data
+        for n in route[:-1]:branch=branch[n]
+        branch[route[-1]]=value
+        with self.assertRaises((ValueError,TypeError,KeyError)):p.check(data,sample())
+    setattr(Tests,'test_reject_'+label,test)
+with tempfile.TemporaryDirectory() as d:READY=run(d)
+for k,v in {'method':'https','format':'changed','authority':True,'link':'b'*64,'receipt':'bad','extra':1,'sections':{}}.items():
+    bad_case('top_'+k,[k],v)
+for k,v in dict(total=True,equal=34,pages=900,bytes=1,changed=-1,unread=1,body='',id='x').items():
+    bad_case('document_'+k,['sections','documents',k],v)
+for k in ('gov','tax'):
+    for prop,v in dict(count=False,added=3,modified=-1,missing=4500,same=1,alerts=2,sample=['https://example.invalid'],lastDay='2027-01-21',fromDay='2026-12-29',listing='bad',pages=3,x=1).items():
+        bad_case(k+'_'+prop,['sections',k,prop],v)
+
+class TitleReview(unittest.TestCase):
+    def test_missing(self):
+        for key,title in [('tax','  '),('gov',None),('misc','Таможенная пошлина')]:
+            with self.assertRaises(c.Refuse):src.domestic_topic(key,title)
+    def test_same_number_different_year_and_type(self):
+        from libipro import weekly
+        lines=[dict(n=1,title='№ 49 от 7 декабря 2026 г. (Часть IV)',
+                    pages=[[['Постановление','04.12.2026','719','Акт',7]]])]
+        for kind,dt in [('Постановление','2015-07-17'),('Постановление','2026-06-10'),
+                        ('Постановление','2025-12-04'),('Распоряжение','2026-12-04')]:
+            self.assertEqual(weekly.analysis(lines,DAY,{(kind,'719',dt):'Акт'})['paired'],0)
+        self.assertEqual(weekly.analysis(lines,DAY,{('Постановление','719','2026-12-04'):'Акт'})['paired'],1)
+    def test_review_without_promoting_the_title(self):
+        s=card('gov').replace('о пошлине'.encode(),'О внесении изменений в некоторые акты'.encode())
+        with tempfile.TemporaryDirectory()as d:
+            result=run(c.P(d),read=lambda *a:s,keys=['gov'])
+            self.assertFalse(result['authority'])
+            z=result['sections']['gov']
+            self.assertEqual((z['alerts'],z['sample'],z['amendments'],z['checkIds']),(0,[],1,[LINK]))
+            z['sample']=[LINK];z['alerts']=1
+            with self.assertRaises(c.Refuse):p.check(result,sample())
+    def test_duplicate_link_in_two_groups(self):
+        with tempfile.TemporaryDirectory()as d:
+            result=run(c.P(d),keys=['gov'])
+            sec=result['sections']['gov']
+            sec.update(amendments=1,checkIds=[LINK],count=2,added=2)
+            with self.assertRaises(c.Refuse):p.check(result,sample())
+    def test_checklist_maximum(self):
+        rows={'000120261221'+str(i).zfill(4):['c'*64,2]for i in range(1,61)}
+        s=p.section('gov',DAY,dict(pages=['d'*64],titles=rows),dict(gov={}))
+        self.assertEqual([len(s['checkIds']),s['alerts'],s['amendments']],[40,0,60])
+    def test_real_collector_reports_only_unseen(self):
+        from libipro import collect
+        class Seen:
+            date=DAY
+            known={'rf':{'gov':{LINK:c.sha('О вывозе'.encode())}}}
+            docs={}
+            warnings=[]
+            def alert(self,*a):self.warnings.append(a[0])
+        test=Seen()
+        collect.Collector.domestic_titles(test,{'gov':{LINK:'О вывозе','0001202612210021':'Об изменении некоторых актов',
+          '0001202612210022':'О косвенных налогах','0001202612210023':'О назначении члена совета'}})
+        self.assertEqual(sorted(test.warnings),['rf-0001202612210021','rf-0001202612210022'])
+        self.assertTrue(all(d.get('state')!='approved' for d in test.docs.values()))
+def topic(title,level):
+    def case(self):
+        self.assertEqual(src.domestic_topic('gov',title),level)
+        self.assertEqual(src.domestic_topic('tax',title),1)
+    return case
+
+for bucket,titles in enumerate((
+    ['О награждении','О назначении заместителя','О квоте для обучения иностранных граждан',
+     'О проведении форума','Об утверждении календаря','Об изменении фамилии'],
+    ['О ввозе семян','Временный запрет на вывоз серы','О налогообложении по косвенным налогам',
+     'О внешнеторговых операциях','О тарифных квотах','Об экспорте','О лицензировании','О специальных защитных мерах',
+     'О технологическом сборе','О таможне','О подтверждении происхождения','О маркировке','О льготах по акцизу',
+     'Об утилизационном сборе','О торговых преференциях','ИЗМЕНЕНИЕ\nТАМОЖЕННЫХ ПОШЛИН','Об антидемпинговой мере',
+     'О внесении изменений в некоторые акты о ввозе'],
+    ['О внесении изменений в некоторые акты Правительства','О внесении изменения в постановление № 719',
+     'О приостановлении действия отдельных положений постановления','О признании утратившим силу распоряжения',
+     'Об изменении некоторых актов','О признании недействующим решения'])):
+    for ix,title in enumerate(titles):
+        setattr(TitleReview,'test_topic_'+str(bucket)+'_'+str(ix+1),topic(title,bucket))
+
+class UnknownSubject(unittest.TestCase):
+    name='Распоряжение Правительства Российской Федерации от 19.12.2026 № 3994-р'
+    def test_only_number_and_date(self):
+        self.assertEqual(src.domestic_topic('gov',self.name),3)
+        self.assertEqual(src.domestic_topic('gov',self.name+' ""'),3)
+        self.assertEqual(src.domestic_topic('gov',self.name.replace('Распоряжение','Постановление').replace('-р','')),3)
+    def test_subject_present(self):
+        self.assertEqual(src.domestic_topic('gov',self.name+' "О поощрении"'),0)
+        self.assertEqual(src.domestic_topic('gov',self.name+' "О пошлине"'),1)
+    def test_already_known_unnamed(self):
+        rows={LINK:[c.sha(self.name.encode()),3]}
+        v=p.section('gov',DAY,dict(titles=rows,pages=['a'*64]),dict(gov={LINK:rows[LINK][0]}))
+        self.assertEqual((v['same'],v['untitled'],v['untitledIds']),(1,0,[]))
+    def test_aggregate_collector(self):
+        from libipro import collect
+        class Box:
+            date=DAY
+            known={'rf':{'gov':{}}}
+            docs={}
+            warnings=[]
+            def alert(self,*v):self.warnings.append(v)
+        x=Box()
+        items={'0001202612210010':self.name,'0001202612210011':self.name.replace('3994','3997')}
+        collect.Collector.domestic_titles(x,{'gov':items})
+        self.assertEqual(len(x.warnings),1)
+        self.assertEqual(x.warnings[0][0],'rf-untitled')
+        self.assertEqual(x.warnings[0][-1],sorted('law'+n for n in items))
+    def test_no_unnamed_acts_as_confirmed_zeros(self):
+        page=card('gov').replace('Постановление Правительства Российской Федерации о пошлине'.encode(),self.name.encode())
+        with tempfile.TemporaryDirectory()as d:
+            report=run(c.P(d),keys=['gov'],read=lambda *a:page)
+            z=report['sections']['gov']
+            self.assertEqual((z['untitled'],z['amendments'],z['alerts'],z['untitledIds']),(1,0,0,[LINK]))
+            for k,bad in [('untitled',False),('untitled',2),('untitledIds',[]),('untitledIds',[LINK,LINK]),
+                          ('untitledIds',['0001202512210001']),('untitledIds',['http://example.invalid'])]:
+                tmp=copy.deepcopy(report);tmp['sections']['gov'][k]=bad
+                with self.assertRaises(c.Refuse):p.check(tmp,sample())
+    def test_maximum_ids(self):
+        rows={'000120261221'+str(i).zfill(4):['c'*64,3]for i in range(1,201)}
+        z=p.section('gov',DAY,dict(pages=['b'*64],titles=rows),dict(gov={}))
+        self.assertEqual(z['untitled'],200)
+        self.assertEqual(len(z['untitledIds']),100)

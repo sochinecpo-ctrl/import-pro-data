@@ -6,6 +6,33 @@ from .pipeline import prepare,inputs
 from .notices import Messenger
 import time,sys,argparse,traceback
 GAP=3600
+def retry_interval(exc,*,clock=time.monotonic):
+    """Wait at least an hour from the last failed RF request, even when scans are fast."""
+    from .sweep import SourceHold
+    from math import ceil
+    if not isinstance(exc,SourceHold) or exc.end is None:return GAP
+    spent=clock()-exc.end
+    if not 0<=spent<float('inf'):return GAP
+    return max(0,ceil(GAP-spent))
+
+def wait_for_retry(seconds,attempt,total,*,sleeper=time.sleep,clock=now):
+    """Progress only. The UTC display does not control the interval or release."""
+    require(all(type(n)is int for n in (seconds,attempt,total)) and
+            0<=seconds<=GAP and 2<=attempt<=total<=4,'Недопустимые параметры повтора')
+    def local(z):
+        return z.astimezone(MSK).strftime('%d.%m.%Y %H:%M:%S МСК')
+    counter=f'попытку {attempt} из {total}'
+    remaining=seconds
+    while remaining>0:
+        stamp=dt.datetime.fromisoformat(clock())
+        target=stamp+dt.timedelta(seconds=remaining)
+        print(f'{local(stamp)} · Ждём {counter}. До повтора {remaining//60} мин {remaining%60} с. '
+              f'Ориентир — {local(target)}. Расчётная база сохранена.',flush=True)
+        part=min(600,remaining)
+        sleeper(part)
+        remaining-=part
+    print(f'{local(dt.datetime.fromisoformat(clock()))} · Начинаем {counter}.',flush=True)
+
 def collect(st,when,attempt=1):
     from .sweep import execute
     client=inputs(st.home,live=True).one_run()
@@ -39,7 +66,7 @@ def answer(st,bot,review,seconds,sleeper=time.sleep):
         else:out=st.publish(review['key'],approved=review['request'],by='telegram-reviewer')
         return tell(st,bot,out)
     return review
-def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=time.sleep):
+def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=None):
     require(0<=retries<=3 and 0<=wait<=1800,'Недопустимый интервал')
     bot=bot or Messenger()
     require(st.test==(task is not None),'Производственный запуск требует настоящего источника')
@@ -48,9 +75,16 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=time.sleep):
     if not st.test:require(when==today(),'За прошлый день используйте архив')
     if not st.current():st.initialize()
     previous=st.current()
+    began=now()
     st.event({'state':'started','date':when,'parent':previous['head']})
+    if not st.test:
+        print(f'Проверка за {when} · попытка 1 из {retries+1}. Обход всех разделов.',flush=True)
     for i in range(retries+1):
         try:
+            if i and not st.test and probes is not None:
+                from .observer import later
+                if later(st.home,began,when,i+1,probes,st.active()['documents']):
+                    raise Refuse('Обязательные источники РФ по-прежнему не отвечают. Редакция сохранена.')
             # Publication is deliberately outside this retry loop.
             candidate=task(st,when)if st.test else task(st,when,attempt=i+1)
             d=st.examine(candidate)[0]
@@ -58,8 +92,9 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=time.sleep):
             require(st.current()==previous,'За время загрузки уже сменилась редакция')
             break
         except Exception as exc:
+            pause=GAP if st.test else retry_interval(exc)
             err=st.event({'state':'error','date':when,'attempt':i+1,'remaining':retries-i,
-                    'retryIn':GAP if i<retries else None,'parent':previous['head'],'failures':[str(exc)[:188]]})
+                    'retryIn':pause if i<retries else None,'parent':previous['head'],'failures':[str(exc)[:188]]})
             if i==0 or i==retries:err=tell(st,bot,err,'Попытка '+str(i+1)+' из '+str(retries+1)+'.\n')
             if i==retries:
                 if not st.test:
@@ -67,7 +102,10 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=time.sleep):
                     log=dailylog.last_report(st.home)
                     if log and log['day']==when:dailylog.reflect(st.home,previous['head'],'error')
                 return err
-            sleeper(GAP)
+            if not st.test and sleeper is None:
+                wait_for_retry(pause,i+2,retries+1)
+            else:
+                (sleeper if sleeper is not None else time.sleep)(pause)
     try:
         d=st.publish(candidate)
     except Exception as exc:
@@ -77,7 +115,7 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=time.sleep):
             if journal and journal['day']==when:dailylog.reflect(st.home,st.current()['head'],'invalid')
         return tell(st,bot,st.event({'state':'invalid','date':when,'failures':[str(exc)[:180]]}))
     d=tell(st,bot,d)
-    out=answer(st,bot,d,wait,sleeper)if d['state']=='review'and wait else d
+    out=answer(st,bot,d,wait,sleeper or time.sleep)if d['state']=='review'and wait else d
     if not st.test:
         from . import dailylog
         dailylog.reflect(st.home,st.current()['head'],out['state'])

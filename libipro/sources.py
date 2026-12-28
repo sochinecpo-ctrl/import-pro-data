@@ -1,6 +1,7 @@
 """Read official public sources only. All untrusted documents are data, never executed."""
 from __future__ import annotations
 from .core import *
+from .federal import national_window
 from .tariff import absolute, clean, page_text
 from lxml import html
 import xml.etree.ElementTree as ET
@@ -164,14 +165,18 @@ def fts_index(raw):
     out={}
     for a in dom(raw).xpath('//a[@href]'):
         link=a.get('href')
-        if not link.lower().endswith('.xls'):continue
         name=label(a).lower()
-        if 'сборник предварительных решений'not in name:continue
-        m=re.search(r'за (\w+) (20\d\d)',name)
+        if 'сборник предварительных решений' not in name:continue
+        # An unsupported new extension must not make the old three months look current.
+        if not link.lower().endswith('.xls') and not re.search(r'\bза\b',name):continue
+        require(link.lower().endswith('.xls'),'Изменился формат файла сборника ФТС')
+        m=re.search(r'\bза (\w+) (20[0-9]{2})\b',name)
         require(m and m[1]in MONTHS,'Непонятное название сборника ФТС')
         month=m[2]+'-'+str(MONTHS.index(m[1])+1).zfill(2)
         u=absolute(link,URLS['customs'])
-        require(u.startswith('https://customs.gov.ru/storage/document/document_file/'),'Чужой файл в указателе ФТС')
+        require(u.startswith('https://customs.gov.ru/storage/document/document_file/')
+                and not urllib.parse.urlsplit(u).query and urllib.parse.urlsplit(u).path.lower().endswith('.xls'),
+                'Чужой файл в указателе ФТС')
         require(month not in out or out[month]==u,'Два сборника за один месяц')
         out[month]=u
     require(out,'ФТС не опубликовала читаемый список XLS')
@@ -199,9 +204,18 @@ def fts_xls(raw):
         require(out,'Пустые строки ФТС')
         return out
     finally:w.release_resources()
-def refs_fts(client,n=3):
+def refs_fts(client,n=3,*,asof=None,earliest=None):
+    require(type(n)is int and n>0,'Укажите число месячных сборников ФТС')
     index=fts_index(client.get(URLS['customs']).read())
     use=dict(list(index.items())[:n]);require(len(use)==n,'Недостаточно сборников ФТС')
+    months=list(use)
+    if asof is not None:
+        require(months[0]<=day(asof)[:7],'Дата сборника ФТС позже даты сверки')
+    if earliest is not None:
+        require(months[0]>=day(earliest+'-01')[:7],'Потерян ранее проверенный сборник ФТС')
+    require(len({urllib.parse.unquote(u)for u in use.values()})==n,'Один файл ФТС указан за разные месяцы')
+    for newer,older in zip(months,months[1:]):
+        require(shift(newer+'-01',-1)[:7]==older,'Не все месяцы ФТС доступны подряд')
     return use,client.batch(use.values())
 def ft_index(corpus):
     """Description fingerprints are comparable across months. Authority is never treated as origin."""
@@ -216,32 +230,58 @@ def ft_index(corpus):
     clash={k for k,v in bydesc.items()if len(v)>1}
     return {'months':stats,'conflicts':len(clash),'rows':[row+[h in clash] for (k,h),row in sorted(entries.items())]}
 
+# Classification for review only. Never infer that an amendment applies
+# from a word in a title, a shared serial number or its year alone.
+RF_TERMS=re.compile(r'пошлин|таможенн|маркировк|товаров|технологическ.{0,8} сбор|утилизационн|ввоз|импорт|производител|налогов|акциз|происхожден|лицензирован|тариф|санкци|ограничени.{0,30}продукци'
+    r'|налогооблож|косвенн.{0,16}налог|вывоз|экспорт|внешн.{0,8}торгов|эмбарго|антидемпинг|преференци'
+    r'|(?:тарифн|импортн|экспортн|специальн).{0,12}квот|квот.{0,20}(?:товар|поставк|продукц)'
+    r'|запрет.{0,40}товар|специальн.{0,10}защитн|нетарифн|таможн|фискальн.{0,15}сбор',re.I)
+RF_AMENDMENT=re.compile(r'изменени.{0,65}(?:правительств|акты|актов|постановлени|распоряжени)'
+    r'|утративш.{0,20}силу|приостановлени.{0,36}действи|признани.{0,65}недействующ',re.I)
+def domestic_topic(group,name):
+    require(group in ('gov','tax')and type(name)is str and name.strip(),'Нет заголовка российского акта')
+    t=' '.join(unicodedata.normalize('NFC',name).split())
+    if group=='tax'or RF_TERMS.search(t):return 1
+    if RF_AMENDMENT.search(t):return 2
+    if re.fullmatch(r'(?:Постановление|Распоряжение) Правительства (?:Российской Федерации|РФ) от \d{2}\.\d{2}\.\d{4} № \d+(?:-р)?(?: ["«» ]+)?',t,re.I):return 3
+    return 0
+
 def russian_index_url(what,start,end,page):
     which='government'if what=='gov'else''
     q={'block':which,'PublishDateSearchType':'0','PublishDateFrom':ru(start),'PublishDateTo':ru(end),'Name':'Налогового кодекса'if what=='tax'else'','pageSize':200,'index':page}
     if what=='tax':q['DocumentTypes']='82a8bf1c-3bc7-47ed-827f-7affd43a7f27'
     return 'https://publication.pravo.gov.ru/search/'+which+'?'+urllib.parse.urlencode(q)
+def rf_registration(number):
+    require(re.fullmatch('[0-9]{16}',number),'Неверный номер публикации РФ')
+    return day(number[4:8]+'-'+number[8:10]+'-'+number[10:12])
+
 def russian_publications(client,start,end,what):
-    found={}
+    require(what in ('tax','gov') and day(start)<=day(end),'Неизвестный раздел или период актов РФ')
+    found={};expected=None
     for n in range(1,106):
         d=dom(client.get(russian_index_url(what,start,end,n)).read())
-        total=re.search(r'Показаны на странице:\s*с \d+ по \d+ из (\d+)',label(d))
-        require(total,'Неполная выдача официального портала опубликования')
-        for el in d.xpath('//a[contains(@class,"documents-item-name")]'):
-            link=el.get('href') or ''
-            m=re.fullmatch(r'/document/(\d{16})',link)
-            require(m and label(el) and m[1]not in found,'Номер или дубль публикации РФ')
-            found[m[1]]=label(el)
-        require(0<len(found)<=int(total[1]),'Пустая или несогласованная выдача актов РФ')
-        if len(found)==int(total[1]):return found
+        marks=re.findall(r'Показаны на странице:\s*с ([0-9]+) по ([0-9]+) из ([0-9]+)',label(d))
+        require(marks and len(set(marks))==1,'Неполная выдача официального портала опубликования')
+        first,last,total=map(int,marks[0])
+        if expected is None:expected=total
+        require(0<total==expected<=21000 and first==len(found)+1 and first<=last<=total and
+                last-first<200,'Состав или диапазон выдачи актов РФ изменился во время проверки')
+        links=d.xpath('//a[contains(concat(" ",normalize-space(@class)," ")," documents-item-name ")]')
+        require(len(links)==last-first+1,'Неполная страница правовых актов')
+        for el in links:
+            m=re.fullmatch(r'/document/([0-9]{16})',el.get('href') or '')
+            require(m and m[1]not in found and start<=rf_registration(m[1])<=end,
+                    'Номер, дата или дубль публикации РФ')
+            title=label(el)
+            if what=='tax':
+                require(title.startswith('Федеральный закон ') and 'налогового кодекса' in title.lower(),
+                        'Не подтверждён фильтр налоговых законов')
+            else:
+                require(re.match(r'(?:Распоряжение|Постановление) Правительства Российской Федерации ',title),
+                        'Не подтверждён раздел актов Правительства')
+            found[m[1]]=title
+        if len(found)==total:return found
     raise Refuse('Не все публикации прочитаны')
-def national_window(asof):
-    z=dt.date.fromisoformat(day(asof))
-    first=dt.date(z.year,((z.month-1)//3)*3+1,1)
-    if (z-first).days<28:
-        p=first-dt.timedelta(days=1)
-        first=p.replace(day=1,month=p.month-2)
-    return first.isoformat(),dt.date(first.year,1 if first.month<=6 else 7,1).isoformat()
 def national(client,asof):
     g,t=national_window(asof)
     laws=russian_publications(client,t,asof,'tax')

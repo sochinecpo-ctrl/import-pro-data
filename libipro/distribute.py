@@ -4,6 +4,7 @@ Only names emitted by the release store are permitted in the publication diff.
 from __future__ import annotations
 from .core import *
 import subprocess,sys,base64
+from . import sitebadge
 
 SLICE=18_000_000
 H=r'[a-f0-9]{64}'
@@ -34,11 +35,14 @@ def restore_web(folder,pin):
         require(not f.is_symlink() and f.is_file() and f.stat().st_size==int(pieces[2]) and checksum(f)==key,'Изменены файлы приложения')
         return m[1]+base64.b64encode(f.read_bytes())+m[4]
     seal_files(root,verify=True)
-    b=TAG.sub(inject,homepage.read_bytes())
+    published=homepage.read_bytes()
+    if sitebadge.OPEN in published:
+        published=sitebadge.strip(published,*sitebadge.read_files(root))
+    b=TAG.sub(inject,published)
     require(tuple(found)==PARTS and sha(b)==pin,'Сайт не соответствует целой автономной копии')
     return b
 def webify(folder,pin):
-    """Split only the optional attachments, never alter an executable script."""
+    """Preserve the calculator byte for byte. Hosted status is verified separately."""
     root=P(folder);homepage=root/'index.html'
     require(not root.is_symlink() and not homepage.is_symlink()and homepage.is_file()and checksum(homepage)==pin,
             'Выбрана неверная копия программы')
@@ -55,6 +59,13 @@ def webify(folder,pin):
     assets=root/'assets'
     require(tuple(slots)==PARTS and len(pending)==len(slots) and not assets.exists()and not assets.is_symlink(),'Некорректный комплект сайта')
     for h,v in pending.items():put(assets/(h+'.bin'),v,immutable=True)
+    # Only an explicit hosted handoff has a run receipt. Keep the pinned offline
+    # copy and the original static distribution independent from the website.
+    started=root.parent/'.local/started.json'
+    if root.name=='site' and started.is_file():
+        require(not started.is_symlink() and started.resolve()==root.parent.resolve()/'.local/started.json' and
+                started.stat().st_size<=8000,'Проверьте запись запуска')
+        b=sitebadge.insert(b,read(started),*sitebadge.read_files(root))
     put(homepage,b)
     seal_files(root)
     restore_web(root,pin)
@@ -88,7 +99,7 @@ def program(where):
             'Изменена программа')
     return target,meta['sha256']
 
-PUBLIC=re.compile(r'(?:index\.html|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
+PUBLIC=re.compile(r'(?:index\.html|reserve\.json|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
                   r'|supplements/(?:exchange|practice|quotas|acts|sugar|checks)-'+H+r'\.json\.gz))')
 CHECK='SHA256SUMS.txt'
 def seal_files(folder,*,state=False,verify=False):

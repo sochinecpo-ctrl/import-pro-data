@@ -38,13 +38,15 @@ def cache_bound(st,max_bytes=450_000_000):
         if h not in ids:ids.add(h);size+=obj.stat().st_size
     for obj in (path/'objects').glob('*'):
         if obj.name not in ids and re.fullmatch('[a-f0-9]{64}',obj.name):obj.unlink()
-def runner(st,op,ref,html,path,expected_hash,*,bot=None):
+def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     require(op in ('rollback','review','update','redeploy'),'Операция недоступна')
     require(not st.test,'Нельзя разместить модельный прогон')
     bot=bot or Messenger()
     require(checksum(html)==expected_hash,'Изменена программа')
+    probes=[] if observe else None
     first=not st.current()
     if first:st.initialize()
+    original=st.current()
     if op=='rollback':
         require(re.fullmatch(r'\d{4}-\d\d-\d\d|[a-f0-9]{16,64}',ref),'Требуется дата или номер редакции для отката')
         d=tell(st,bot,st.rollback(ref))
@@ -56,7 +58,7 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None):
     elif op=='redeploy':
         d={'state':'unchanged','id':st.current()['head']}
     else:
-        d=job(st,bot=bot,retries=3,wait=300)
+        d=job(st,bot=bot,retries=3,wait=300,probes=probes)
     # Candidates under review are not part of Pages, nor are temporary source files or logs.
     if d['state']=='review':
         safe_copy(st.home/'candidates',st.home/'review',d['key'])
@@ -69,19 +71,38 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None):
     # published alongside the unchanged, known-good financial manifest.
     status_only=bool(not deploy and op=='update'and journal and journal['day']==today()
                      and journal['head']==st.current()['head']and journal['status']==d['state'])
+    if status_only and observe:
+        print(dailylog.hold_message(journal,original,st.current()),flush=True)
     if deploy or status_only:pages(st,path,html,expected_hash)
     dailylog.trim(st.home)
     row={k:d[k] for k in ('date','id','changes','request','release','state','telegram','attempt','tags')if k in d}
-    row.update(at=now(),action=op,active=st.current()['head'],exported=deploy or status_only,healthOnly=status_only)
     log=st.home/'joblog.json'
-    put(log,((read(log)if log.exists()else[])+[row])[-180:])
+    prior=read(log) if log.exists() else []
+    if observe and journal and (deploy or status_only) and op in ('update','redeploy'):
+        from . import observer, standby
+        reserve=None
+        if op=='update':
+            # A missing or changed official summary does not replace the primary report.
+            older=observer.previous_sources(prior,journal)
+            reserve=observer.build(st.home,journal,st.active(),probes,older)
+        else:
+            reserve=next((x['reserve'] for x in reversed(prior) if
+                          (x.get('reserve')or{}).get('report')==digest(journal)),None)
+        if reserve is not None:
+            row['reserve']=standby.check(reserve,journal)
+            put(P(path)/'reserve.json',reserve)
+            print('Дополнительные наблюдения РФ · получено '+
+                   str(sum(x['state']!='noData'for x in reserve['sources'].values()))+
+                   ' из '+str(len(standby.SOURCES)),flush=True)
+    row.update(at=now(),action=op,active=st.current()['head'],exported=deploy or status_only,healthOnly=status_only)
+    put(log,(prior+[row])[-180:])
     cache_bound(st)
     return row,failed
 def cli():
     ref=os.environ.get('REFERENCE','');op=os.environ.get('REQUEST','update')
     from .distribute import program
     page,pin=program(ROOT/'dist')
-    row,failed=runner(Store(ROOT/'state'),op,ref,page,ROOT/'site',pin)
+    row,failed=runner(Store(ROOT/'state'),op,ref,page,ROOT/'site',pin,observe=True)
     print(text(row))
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a')as f:

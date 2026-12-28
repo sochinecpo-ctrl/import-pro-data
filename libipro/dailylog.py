@@ -5,6 +5,13 @@ import shutil
 FORMAT='importpro-daily/2'
 STEPS=('tariff','register','trade','preferences','seasons','monthly','classification',
        'restrictions','quota','fx','tax','gov','documents','practice','acts')
+TITLES={'tariff':'Тариф и коды ТН ВЭД','register':'Реестр защитных мер','trade':'Решения о защите рынка',
+       'preferences':'Соглашения и преференции','seasons':'Сезонные ставки','monthly':'Сведения по сахару',
+       'classification':'Сборники решений ФТС','restrictions':'Нетарифные ограничения','quota':'Квоты',
+       'fx':'Курсы Банка России','tax':'Изменения налогового законодательства','gov':'Акты Правительства РФ',
+       'documents':'Документы по платежам','practice':'Практика классификации','acts':'Карточки решений ЕЭК'}
+REASONS={'network':'нет ответа','format':'проверить формат','change':'сверить изменения',
+              'clock':'проверить время','missing':'не хватает сведений','other':'проверить источник'}
 LAYERS={'practice':'practice','fx':'exchange','quota':'quotas','monthly':'sugar','acts':'acts'}
 RESULTS={'ok','review','error'}
 OUTCOMES={'published','unchanged','error','invalid','blocked','review','rollback'}
@@ -187,3 +194,14 @@ def trim(home):
         if f.is_file()and not f.is_symlink() and re.fullmatch(pat,f.name) and 'supplements/'+f.name not in current:
             f.unlink()
 
+
+def hold_message(report,before,after):
+    """Report only verified section names and reason codes. Do not log external bodies."""
+    valid(report,after['head'])
+    require(before['head']==after['head'] and day(after['date'])==before['date'],
+            'Нельзя подтвердить сохранение расчётной редакции')
+    kept=dt.date.fromisoformat(before['date']).strftime('%d.%m.%Y')
+    missing=[TITLES[k]+' — '+REASONS[report['steps'][k]['reason']] for k in STEPS
+             if report['steps'][k]['state']!='ok']
+    return 'Расчётная дата не изменена · '+kept+'. Проверено '+str(len(STEPS)-len(missing))+\
+           ' из '+str(len(STEPS))+'. '+' · '.join(missing)

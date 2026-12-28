@@ -6,7 +6,7 @@ import json, os, re, sys, time
 from pathlib import Path as P
 import urllib.request as request
 from .core import ROOT, SCHEMA, sha, day, digest, put, read, decode, now, require, Refuse
-from . import dailylog
+from . import dailylog, standby, sitebadge
 from .distribute import PUBLIC, CHECK, seal_files
 
 OWNER='sochinecpo-ctrl/import-pro-data'
@@ -130,11 +130,20 @@ def finish(root,env,started,at):
     if entry['healthOnly']:require(op=='update'and not result['changed']and entry['exported']and result['checked'],
                                    'Не подтверждена свежесть отдельного отчёта')
     if op=='update'and entry['exported']:require(result['checked'],'Источник не проверялся при этом запуске')
+    if 'reserve' in entry:
+        require(entry['exported'] and op in ('update','redeploy') and report,'Наблюдение не связано с запуском')
+        from .observer import validate_entry
+        validate_entry(root/'state',entry,report,history[:-1],started['start'])
     if entry['exported']:
         site=root/'site'
         expected=seal_files(site,verify=True)['sha256']
         current=read(site/'data/manifest.json')
         inventory=remote_map((site/CHECK).read_bytes(),expected)
+        require(('reserve.json'in inventory)==('reserve'in entry),'Потеряна связь с резервными сведениями')
+        if 'reserve'in entry:
+            require(read(site/'reserve.json')==entry['reserve'],'Публикуется другое наблюдение РФ')
+        if (root/RECENT).is_file():
+            sitebadge.strip((site/'index.html').read_bytes(),*sitebadge.read_files(site),started)
         data=verify_data_files(current,inventory)
         require(all((site/k).stat().st_size==n for k,n in data.items()),'Размер данных отличается от манифеста')
         require(point(current)==after and current.get('sync')==report,'Сайт и журнал содержат разные редакции')
@@ -194,13 +203,8 @@ def public_sources(row,report):
     if not report or not c['checked']:return []
     dailylog.valid(report,c['after']['id'])
     require(c['checked']['stamp']==digest(report),'Сводка относится к иной проверке')
-    names={'tariff':'Тариф и коды ТН ВЭД','register':'Реестр защитных мер','trade':'Решения о защите рынка',
-           'preferences':'Соглашения и преференции','seasons':'Сезонные ставки','monthly':'Сведения по сахару',
-           'classification':'Сборники решений ФТС','restrictions':'Нетарифные ограничения','quota':'Квоты',
-           'fx':'Курсы Банка России','tax':'Изменения налогового законодательства','gov':'Акты Правительства РФ',
-           'documents':'Документы по платежам','practice':'Практика классификации','acts':'Карточки решений ЕЭК'}
-    meanings={'network':'нет ответа','format':'проверить формат','change':'сверить изменения',
-              'clock':'проверить время','missing':'не хватает сведений','other':'проверить источник'}
+    names=dailylog.TITLES
+    meanings=dailylog.REASONS
     lines=['','### Проверка источников за '+report['day'],'']
     if c['full']:lines+=['Все разделы прошли проверку. Применимость условий к поставке проверяется по документам.','']
     else:lines+=['Новая расчётная база не подтверждена. Смотрите дату в строке «После».','']
@@ -256,16 +260,23 @@ def web_read(expected,reader,tag):
     # Check the ordinary path too. A new cache-busted feed alone is insufficient.
     table=reader(CHECK,1_000_000,tag)
     files=remote_map(table,expected)
-    size=0; desc=None; lengths={}
+    size=0; desc=None; lengths={}; badge_files={}
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
+        if k in ('index.html','data/manifest.json','reserve.json'):badge_files[k]=b
         if k in lengths:require(len(b)==lengths[k],'Размер опубликованных данных не совпал')
         size+=len(b);require(size<TOTAL,'Сайт превысил контрольный размер')
+        if k=='reserve.json':
+            standby.check(decode(b),m.get('sync'))
         if k=='data/manifest.json':
             m=decode(b);desc=point(m)
             lengths=verify_data_files(m,files)
-    for key in ('data/manifest.json','index.html'):
+    html=badge_files['index.html']
+    if sitebadge.OPEN in html:
+        sitebadge.strip(html,badge_files['data/manifest.json'],badge_files.get('reserve.json'))
+    for key in ('data/manifest.json','index.html','reserve.json'):
+        if key=='reserve.json' and key not in files:continue
         require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
     return dict(site=expected,files=len(files),bytes=size,manifest=files['data/manifest.json'],html=files['index.html'],active=desc)
@@ -287,7 +298,8 @@ def main(cmd):
     elif cmd=='record':
         history=finish(ROOT,env,read(ROOT/RECENT),now())
         put(ROOT/'state/joblog.json',history)
-        row=history[-1];write_summary(print_receipt(row,dailylog.last_report(ROOT/'state')))
+        row=history[-1];log=dailylog.last_report(ROOT/'state')
+        write_summary(print_receipt(row,log)+(standby.summary(row['reserve'],log)if 'reserve'in row else ''))
         with open(env['GITHUB_OUTPUT'],'a',encoding='utf-8')as f:
             f.write('site_sha='+(row['cloud']['site']or'')+'\n')
     elif cmd=='readback':
