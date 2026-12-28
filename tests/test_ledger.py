@@ -60,6 +60,40 @@ class Differences(unittest.TestCase):
         with tempfile.TemporaryDirectory()as tmp:
             with self.assertRaises(Refuse):safe_file(tmp,'../wrong.json')
             with self.assertRaises(Refuse):safe_file(tmp,'https://eec.eaeunion.org/x.html')
+    def test_missing_mondays(self):
+        # No publication on Mondays. Three entirely missed weeks must not gain a date.
+        dates=['2026-12-27','2026-12-29','2026-12-31','2027-01-01','2027-01-03',
+               '2027-01-06','2027-02-02','2027-02-03','2027-02-09']
+        self.check_intervals(dates, [0,1,5,6,8])
+
+    def test_many_releases_within_seven_days(self):
+        self.check_intervals(['2026-12-30']*8+['2026-12-31']*7,[0,7,14])
+
+    def test_client_requires_full_for_every_monday_edition(self):
+        # The shipped client checks day-of-week for each row of the manifest.
+        self.check_intervals(['2026-12-28']*3+['2026-12-29','2027-01-05'],[0,1,2,4])
+
+    def test_week_after_sunday_rollover(self):
+        dates=['2024-02-25','2024-02-26','2024-02-29','2024-03-03','2024-03-04']
+        self.check_intervals(dates,[0,1,4])
+
+    def check_intervals(self,dates,points):
+        entries=[];dbs=[];prior=None
+        with tempfile.TemporaryDirectory()as tmp:
+            for n,d in enumerate(dates):
+                db=tiny(d,str(n)+'%')
+                e,files,_=meta_pack(db,prior)
+                for k,v in files.items():put(P(tmp)/k,v,immutable=True)
+                entries.append(e);dbs.append(db);prior=db
+            hist=public_history(entries)
+            self.assertEqual([i for i,e in enumerate(hist) if 'full'in e],points)
+            self.assertEqual([v['asOf']for v in hist],dates)
+            for i,row in enumerate(hist):
+                m=manifest(hist,row['id'])
+                self.assertEqual(reconstruct(tmp,m),dbs[i])
+                self.assertEqual('delta'in row,i>0)
+            self.assertTrue(all('full' in e for e in entries))
+
     def test_age(self):
         seq=[];prior=None;objects={}
         with tempfile.TemporaryDirectory() as tmp:

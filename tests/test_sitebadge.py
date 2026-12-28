@@ -158,6 +158,16 @@ class DisplayUnits(TestCase):
         cls.old=(Path(__file__).resolve().parents[1]/'docs/index.html').read_bytes()
         cls.new=sb.display_units(cls.old)
 
+    def test_short_chain_is_reversible(self):
+        result=sb.local_day(self.old)
+        self.assertEqual(result.count(sb.PATH_TO),1)
+        self.assertNotIn(sb.PATH_FROM,result)
+        self.assertIn(sb.PATH_FROM,self.old)
+        self.assertEqual(sb.local_day(result,True),self.old)
+        for page,rev,marker in ((self.old,False,sb.PATH_FROM),(result,True,sb.PATH_TO)):
+            with self.assertRaises(Refuse):sb.local_day(page.replace(marker,b'other',1),rev)
+            with self.assertRaises(Refuse):sb.local_day(page.replace(marker,marker*2,1),rev)
+
     def test_restores_full_original(self):
         self.assertNotEqual(self.new,self.old)
         self.assertEqual(sb.display_units(self.new,reverse=True),self.old)

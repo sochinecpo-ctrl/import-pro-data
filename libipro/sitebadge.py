@@ -299,11 +299,13 @@ def display_units(html,reverse=False):
     return result.replace(b'const expected='+pins[0]+b'\n',b'const expected='+raw(decode(pins[0])[:-1]+[new])+b'\n',1)
 
 # Use a single civil day for the daily report, calendar and date confirmation.
-# Pinned to the exact input block. Only the one-line browser clock changes.
+# Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6515553,'5182716b66d58625b52b5e463b633828c2041b13626a94bc2c2363fff36604c3']
+DAY_NEW=[6515999,'d994c5d6867c33d7a3a3d8a89ea945bf478a5dd10a04ab77a38a754b07f9fe63']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
+PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
+PATH_TO="  // Reuse a verified in-memory edition if at most six deltas cost less than a full image.\n  // When there is no such edition, use the closest full file, including on legacy chains.\n  let j=i,anchor=-1,saved=-1,cost=0,limit=Infinity\n  while(j>=0){\n   const x=m.versions[j]\n   if(anchor<0&&x.full){anchor=j;limit=cost+x.full.bytes}\n   if(i-j<=6&&dbs.has(x.id)&&cost<limit){saved=j;break}\n   if(!j||!x.delta||(anchor>=0&&(i-j>=6||cost>=limit)))break\n   cost+=x.delta.bytes\n   j--\n  }\n  j=saved>=0?saved:anchor\n  must(j>=0,'В истории не найден полный снимок. Сохранена прежняя база.')".encode()
 DAY_START=b"<script>\n'use strict';\nconst tnvedLookup = {};"
 LOADING_OLD='<strong>Проверяю программу и справочники</strong><p>Если экран остаётся на месте, откройте исходный HTML в браузере с включённым JavaScript. Файл можно восстановить из архива.</p>'.encode()
 LOADING_NEW="""<style>
@@ -344,7 +346,9 @@ def local_day(html,reverse=False):
     require(end>start,BAD)
     a=html[start:end]
     require(a.count(x)==1 and y not in a,BAD)
-    b=a.replace(x,y,1)
+    before,after=(PATH_TO,PATH_FROM)if reverse else(PATH_FROM,PATH_TO)
+    require(a.count(before)==1 and after not in a,BAD)
+    b=a.replace(x,y,1).replace(before,after,1)
     for buf,spec in ((a,old),(b,new)):
         require(sha(buf)==spec[1] and len(buf.decode().encode('utf-16-le'))==spec[0]*2,BAD)
     expected[2]=new

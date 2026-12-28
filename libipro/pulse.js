@@ -91,6 +91,71 @@ const parse=s=>{
 }
 const id=n=>Number.isSafeInteger(n)&&n>0
 const checkRepo=v=>v?.id===1513589059&&v.full_name==='sochinecpo-ctrl/import-pro-data'
+const resetDays=()=>{
+ const panel=by('run-days')
+ panel.hidden=true
+ panel.open=false
+ by('day-list').replaceChildren()
+ by('day-info').textContent=''
+ by('day-summary').textContent='Плановые запуски'
+}
+const showDays=(list,now,first,truncated)=>{
+ const container=by('day-list')
+ const day=86400000,msk06=Date.parse(utcDay(now)+'T03:00:00Z')
+ const names={success:'Успешно с первой попытки',failure:'Не завершён успешно',rerun:'Успешно после перезапуска',
+ waiting:'В очереди',running:'Идёт проверка',grace:'Ждём до 08:00',upcoming:'Ожидается в 06:00',
+ unscheduled:'Создан до 06:00',partial:'История неполна',absent:'Запуск не найден'}
+ const node=(name,line)=>{const e=document.createElement(name);e.textContent=line;return e}
+ let counted=0,scheduled=0,today='',passing=0
+ for(let i=0;i<7;i++){
+  const plan=msk06-day*i
+  if(plan<first)break
+  const key=utcDay(plan)
+  const all=list.filter(r=>utcDay(r.made)===key)
+  const active=all[0]
+  const status=active?(active.made<plan?'unscheduled':active.pending?'waiting':!active.done?'running':
+   active.x.conclusion!=='success'?'failure':active.x.run_attempt>1?'rerun':'success'):
+   now<plan?'upcoming':now<plan+7200000?'grace':truncated&&list.length&&plan<list[list.length-1].made?'partial':'absent'
+  if(i===0)today=status
+  if(plan<=now)scheduled++
+  if(status==='success'){
+   counted++
+   if(active.age<93600000)passing++
+  }
+  const row=document.createElement('li'),date=key.split('-').reverse().join('.')
+  row.dataset.day=key
+  row.dataset.state=status
+  const dateLabel=node('time',date)
+  dateLabel.dateTime=key
+  const box=document.createElement('div')
+  const label=node('strong',names[status])
+  box.append(label)
+  if(active){
+   const {x,made}=active
+   const spec=[]
+   if(x.run_attempt>1)spec.push('Попытка № '+x.run_attempt)
+   if(all.length>1)spec.push('Событий в ответе · '+all.length)
+   if(pins.origin.event==='schedule'&&pins.origin.run===x.id&&pins.origin.attempt===x.run_attempt)spec.push('Эта публикация сайта')
+   if(spec.length)box.append(node('small',spec.join(' · ')))
+   const link=node('a','№ '+x.id+' ↗')
+   link.href=office+'/actions/runs/'+x.id
+   link.rel='noopener noreferrer'
+   link.referrerPolicy='no-referrer'
+   link.target='_blank'
+   link.setAttribute('aria-label','Журнал GitHub за '+date+', событие '+x.id+', откроется в новой вкладке')
+   row.append(dateLabel,box,link)
+   const minute=new Date(made+10800000).toISOString().slice(11,16)
+   dateLabel.append(node('small',minute+' МСК'))
+  }else row.append(dateLabel,box)
+  container.append(row)
+ }
+ if(!container.childElementCount)return {today,passing}
+ by('day-summary').textContent=scheduled?'Дни с успехом с первой попытки · '+counted+' из '+scheduled:'Ближайший запуск'
+ by('day-info').textContent='Показано время последнего планового события за каждый день по Москве. Перезапуски не засчитываем. Дату базы проверьте отдельно.'+
+  (truncated?' Доступны десять последних событий. Более ранние дни могут быть показаны не полностью.':'')
+ by('run-days').hidden=false
+ return {today,passing}
+}
 const report=(w,raw,now)=>{
  const arr=raw?.workflow_runs
  const born=parse(w?.created_at)
@@ -98,7 +163,7 @@ const report=(w,raw,now)=>{
     !['active','disabled_inactivity','disabled_manually','disabled_fork','deleted'].includes(w.state)||
     !Array.isArray(arr)||!Number.isSafeInteger(raw.total_count)||arr.length!==Math.min(raw.total_count,10))throw Error()
  const ids=new Set()
- const days=new Set(),passing=new Set()
+ const days=new Set()
  const list=arr.map(x=>{
   if(!id(x?.id)||ids.has(x.id)||x.workflow_id!==w.id||!id(x.run_attempt)||x.event!=='schedule'||x.path!==target||
      x.head_branch!=='main'||typeof x.head_sha!=='string'||!/^[0-9a-f]{40}$/.test(x.head_sha)||!checkRepo(x.repository)||
@@ -115,25 +180,32 @@ const report=(w,raw,now)=>{
   }
   if(age<93600000&&!pending&&!['cancelled','skipped','stale','action_required'].includes(x.conclusion)){
    days.add(utcDay(made))
-   if(x.conclusion==='success')passing.add(utcDay(made))
   }
   return {made,x,age,pending,done}
  }).sort((a,b)=>b.made-a.made||b.x.id-a.x.id)
  const tail='Сверено '+fmt(now)+' МСК. '
  if(w.state!=='active')return ['alarm','Расписание отключено',tail+'Проверьте настройки GitHub Actions.','disabled']
+ const t=Math.floor(born/86400000)*86400000+10800000
+ const first=t>born?t:t+86400000
+ const {today,passing}=showDays(list,now,first,raw.total_count>list.length)
+ const dayStart=Date.parse(utcDay(now)+'T03:00:00Z')
+ validUntil=Math.min(now+600000,...[dayStart,dayStart+7200000,...list.map(x=>x.made+93600000)].filter(t=>t>now))
  if(!list.length){
-  const t=Math.floor(born/86400000)*86400000+10800000
-  const first=t>born?t:t+86400000
   return now<first+7200000?['info','Первый запуск ещё не подтверждён',tail+'По плану '+fmt(first)+' МСК.','first']:
     ['alarm','Плановых запусков нет',tail+'Проверьте журнал GitHub.','missing']
  }
  const {made,x,age,pending,done}=list[0]
  const detail='№ '+x.id+' · '+fmt(made)+' МСК'+(x.run_attempt>1?' · повтор № '+x.run_attempt:'')+
- '. За 26 часов запусков в разные дни — '+days.size+', из них успешных — '+passing.size+'. '+tail
+ '. За 26 часов запусков в разные дни — '+days.size+', из них успешных — '+passing+'. '+tail
  if(age>=93600000)return ['alarm','Нет нового планового запуска за 26 часов',detail,'late']
  if(pending)return ['hold','Плановое задание ожидает старта',detail,'waiting']
  if(!done)return ['info','Проверка по расписанию идёт',detail,'running']
  if(x.conclusion!=='success')return ['alarm','Плановая проверка не завершилась успешно',detail+'Откройте шаги последнего запуска.','failure']
+ if(made<Date.parse(utcDay(made)+'T03:00:00Z'))return ['hold','Событие создано до планового времени',detail+'Сверьте журнал GitHub.','unscheduled']
+ if(x.run_attempt!==1)return ['hold','Успешно после перезапуска',detail+'Успех первой попытки не подтверждён.','rerun']
+ if(today==='absent')return ['alarm','Сегодня плановый запуск не найден',detail+'Проверьте журнал GitHub.','missing']
+ if(today==='grace')return ['info','Ждём сегодняшнего запуска',detail+'Возможна задержка GitHub. Проверьте ещё раз после 08:00 МСК.','grace']
+ if(today==='partial')return ['hold','Недостаточно событий для вывода',detail,'partial']
  return ['','Плановый запуск успешен',detail+'Отдельно проверьте дату базы.','success']
 }
 const json=async uri=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await getBytes(uri,2000000,true)))
@@ -142,22 +214,29 @@ const tell=(tone,msg,note,state)=>{
  by('schedule').dataset.state=state
  text('schedule-note',note)
 }
-let lastRead=null
+let lastRead=null,requestId=0,validUntil=0
 const probe=async()=>{
  const b=by('probe')
  if(b.disabled)return
+ const call=++requestId
  b.disabled=true
+ lastRead=null
+ resetDays()
  tell('info','Читаем открытый журнал GitHub…','Запрашиваем только события по расписанию.','checking')
  try{
   const w=await json(api)
+  if(call!==requestId)return
   const log=await json(runs)
+  if(call!==requestId)return
   const now=Date.now()
   const result=report(w,log,now)
   lastRead=now
   tell(...result)
  }catch{
+  if(call!==requestId)return
+  resetDays()
   tell('alarm','Расписание не подтверждено','Ответ GitHub недоступен или не прошёл проверку. Повторите позже либо откройте журнал.','unknown')
- }finally{b.disabled=false}
+ }finally{if(call===requestId)b.disabled=false}
 }
 by('probe').hidden=false
 by('probe').addEventListener('click',probe)
@@ -175,16 +254,22 @@ function stale(){
   visibleDay=null
   text('verified','Дата изменилась. Сверьте сведения с сайтом повторно.','hold')
  }
- if(lastRead&&(now<lastRead||now-lastRead>=600000)){
+ if(lastRead&&(utcDay(now)!==utcDay(lastRead)||now<lastRead||now>=validUntil)){
   lastRead=null
+  resetDays()
   tell('hold','Нужна новая проверка расписания','Предыдущий ответ GitHub мог устареть. Нажмите «Проверить расписание».','expired')
  }
 }
+// Expire the local display only. Never poll GitHub without a fresh click.
+setInterval(stale,30000)
 document.addEventListener('visibilitychange',stale)
 window.addEventListener('focus',stale)
 window.addEventListener('pageshow',e=>{
  if(!e.persisted)return
+ requestId++
+ by('probe').disabled=false
  lastRead=null
+ resetDays()
  tell('hold','Проверьте расписание повторно','Вкладка была восстановлена из памяти браузера.','restored')
  if(!by('reread').hidden)check()
 })

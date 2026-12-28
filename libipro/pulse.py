@@ -27,6 +27,31 @@ def exact(s):
     except ValueError:raise Refuse(BAD)from None
 def pos(n):return type(n)is int and 0<n<=9007199254740991
 
+def daybook(entries,at,first,truncated):
+    """Last seven Moscow calendar days. A rerun has no independent proof of its first outcome."""
+    today=at.astimezone(MSK).date()
+    oldest=min((row[0] for row in entries.values()),default=at)
+    rows=[]
+    for i in range(7):
+        day=today-dt.timedelta(days=i)
+        slot=dt.datetime.combine(day,dt.time(6),tzinfo=MSK)
+        if slot<first:break
+        series=[v for v in entries.values() if v[0].astimezone(MSK).date()==day]
+        row=dict(day=day.isoformat(),events=len(series),run=None)
+        if series:
+            made,_,x=max(series,key=lambda v:(v[0],v[2]['id']))
+            row.update(run=x['id'],created=x['created_at'],attempt=x['run_attempt'])
+            state=('unscheduled'if made<slot else'waiting'if x['status']in PENDING else
+                   'running'if x['status']=='in_progress'else'failure'if x['conclusion']!='success'else
+                   'rerun'if x['run_attempt']!=1 else'success')
+        elif at<slot:state='upcoming'
+        elif at<slot+dt.timedelta(hours=2):state='grace'
+        elif truncated and slot<oldest:state='partial'
+        else:state='absent'
+        rows.append(dict(row,state=state))
+    return dict(expected=sum(r['day']<today.isoformat()or at.astimezone(MSK).hour>=6 for r in rows),
+                automatic=sum(r['state']=='success'for r in rows),rows=rows)
+
 def inspection(meta,raw,at):
     """Count original scheduled events, never restarts or deployments of the website."""
     require(type(at)is dt.datetime and at.utcoffset()==dt.timedelta(0) and type(meta)is dict and
@@ -39,7 +64,7 @@ def inspection(meta,raw,at):
             len(raw['workflow_runs'])==min(raw['total_count'],10),BAD)
     d=born.replace(hour=3,minute=0,second=0,microsecond=0)
     if d<=born:d+=dt.timedelta(days=1)
-    items={};seen=set();passed=set()
+    items={};seen=set()
     for x in raw['workflow_runs']:
         require(type(x)is dict and pos(x.get('id'))and x['id']not in items and
                 pos(x.get('run_attempt'))and x.get('workflow_id')==meta['id'] and pos(x.get('workflow_id')) and
@@ -60,16 +85,23 @@ def inspection(meta,raw,at):
         key=made.astimezone(MSK).date().isoformat()
         if age<LIMIT and state not in PENDING and result not in ('cancelled','skipped','stale','action_required'):
             seen.add(key)
-            if result=='success':passed.add(key)
         items[x['id']]=(made,age,x)
     alert='first' if at<d+dt.timedelta(hours=2)else'missing'
     out={'checked':at.isoformat(timespec='seconds'),'state':meta['state'],'count':raw['total_count'],
-         'days26':len(seen),'passed26':len(passed),'run':None,'firstExpected':d.isoformat(timespec='seconds')}
+         'days26':len(seen),'run':None,'firstExpected':d.isoformat(timespec='seconds')}
+    out['week']=daybook(items,at,d,raw['total_count']>len(items))
+    out['passed26']=sum(1 for row in out['week']['rows'] if row['state']=='success'
+                        and items[row['run']][1]<LIMIT)
     if items:
         made,age,x=max(items.values(),key=lambda v:(v[0],v[2]['id']))
         state=x['status']
         alert=('late' if age>=LIMIT else 'waiting' if state in PENDING else 'running' if state=='in_progress'
                else 'success' if x['conclusion']=='success'else'failure')
+        today=(out['week']['rows']or[{}])[0].get('state')
+        if alert=='success'and made.astimezone(MSK).hour<6:alert='unscheduled'
+        elif alert=='success'and x['run_attempt']!=1:alert='rerun'
+        if alert=='success'and today in ('absent','grace','partial'):
+            alert={'absent':'missing','grace':'grace','partial':'partial'}[today]
         out.update(run=x['id'],attempt=x['run_attempt'],created=x['created_at'],ageSeconds=age,
                    status=state,conclusion=x['conclusion'],url=ACTIONS+'/runs/'+str(x['id']))
     out['alert']=alert if meta['state']=='active'else'disabled'
@@ -97,7 +129,7 @@ def cli():
         print(json.dumps({'alert':'unknown','message':BAD},ensure_ascii=False))
         return 2
     print(json.dumps(o,ensure_ascii=False,sort_keys=True))
-    return 0 if o['alert']=='success'else 3 if o['alert']in ('first','running','waiting')else 1
+    return 0 if o['alert']=='success'else 3 if o['alert']in ('first','running','waiting','grace')else 1
 
 def reading_time(v):
     return dl.canonical_time(v).astimezone(MSK).strftime('%d.%m.%Y в %H:%M')if v else'нет данных'
@@ -277,7 +309,9 @@ def render(who,manifest,backup,ip=None,eac=None):
 <div class="notice"><p id="schedule" role="status">{schedule_hint}</p><p id="schedule-note">План — ежедневно в 06:00 МСК. GitHub может задержать запуск.</p></div>
 <div class="bar"><button type="button" class="primary" id="probe" hidden>Проверить расписание</button>
 <a href="{WORKFLOW}?query=event%3Aschedule" target="_blank" rel="noopener noreferrer">Журнал GitHub ↗</a></div>
-<p class="muted">По кнопке браузер запрашивает у GitHub открытое расписание и список плановых запусков. Если за 26 часов нет запуска, здесь появится предупреждение. Проверка разовая. Данные поставок не передаются.</p>
+<details id="run-days" hidden><summary id="day-summary">Плановые запуски</summary>
+<p class="muted" id="day-info"></p><ol id="day-list" aria-label="Дни проверки по Москве"></ol></details>
+<p class="muted">Проверка разовая. Браузер запрашивает у GitHub только сведения о задании и плановых запусках. Данные поставок не передаются. Если к 08:00 МСК нового события нет, появится предупреждение.</p>
 <noscript>Для повторной сверки в браузере включите JavaScript или откройте журнал GitHub.</noscript></section>
 <section aria-labelledby="sources"><h2 id="sources" tabindex="-1">Источники по разделам</h2><p class="lead">Откройте строку, чтобы увидеть последнюю успешную сверку и контрольную сумму. Резерв помогает заметить изменения. Для расчёта его недостаточно.</p>
 {view}</section>{register_html(ip)}{conform_html(eac)}

@@ -144,15 +144,24 @@ def manifest(history,active=None,*,seq=1,issued=None):
     return {'schema':SCHEMA,'release':seq,'date':current['asOf'],'head':head,'codes':current['codes'],'changes':current['changes'],
             'diff':current['diff'],'sha256':head,'issuedAt':issued or now(),'versions':history}
 def public_history(entries):
-    """First visible day is always a self-contained anchor. Other full snapshots every Monday."""
-    out=[]
+    """Start each published ISO week with a full image, and cap the replay at six deltas.
+
+    A failed Monday never creates a fictitious release. When sources recover,
+    the first eligible edition of that week has a self-contained copy.
+    """
+    out=[];last_week=None;last_full=0
     for i,rec in enumerate(entries[-LIMIT:]):
-        anchor=i==0 or dt.date.fromisoformat(rec['asOf']).weekday()==0
+        stamp=dt.date.fromisoformat(rec['asOf'])
+        week=stamp.isocalendar()[:2]
+        # Existing 2.7 clients require a full copy for every Monday edition.
+        anchor=week!=last_week or stamp.weekday()==0 or i-last_full>=7
+        last_week=week
         row=dict(rec)
         if not i or (out and rec['parent']!=out[-1]['id']):
             row.pop('delta',None)
             anchor=True
-        if not anchor:row.pop('full',None)
+        if anchor:last_full=i
+        else:row.pop('full',None)
         row['chain']=chain_id(row)
         out.append(row)
     return out

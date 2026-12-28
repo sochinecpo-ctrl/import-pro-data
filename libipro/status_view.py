@@ -80,6 +80,29 @@ code{display:block;margin-top:5px;background:#f3f6f7;padding:10px 12px;user-sele
  .title b{font-size:15px}.run .bar a{font-size:14px}#validation button{flex-basis:100%}h2{font-size:20px}
  .run{margin-block:15px 23px}.wrap header{gap:6px}
 }
+#run-days{border:1px solid var(--line);background:var(--paper);border-radius:13px;overflow-wrap:anywhere}
+#run-days summary{cursor:pointer;justify-content:space-between;padding:11px 14px;font-weight:650;min-height:48px}
+#day-info{padding:2px 14px 12px;margin:0}
+#day-list{padding:0;margin:0;list-style:none}
+#day-list>li{border-top:1px solid var(--line);border-bottom:0;display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:9px 14px}
+#day-list>li>div{display:grid;gap:2px}
+#day-list time{display:grid;gap:1px;font-weight:620;font-size:15px}
+#day-list li>div strong{font-size:15px;font-weight:630}
+#day-list small{color:var(--soft);font-size:14px;font-weight:400}
+#day-list li[data-state="success"] strong{color:var(--green)}
+#day-list :is([data-state="absent"],[data-state="failure"]) strong{color:var(--alert)}
+#day-list li[data-state="rerun"] strong{color:var(--warm)}
+#day-list a{min-height:44px;padding:7px 2px;display:flex;align-items:center;font-size:15px;max-width:100%}
+@media(max-width:650px){
+ #day-list>li{grid-template-columns:91px minmax(0,1fr);gap:2px 8px;padding:10px 11px}
+ #day-list a{grid-column:2;justify-self:start;width:fit-content;font-size:14px}
+ #day-list li>div strong,#day-list time{font-size:14px}
+ #day-list small{font-size:13px}
+}
+@media(max-width:355px){
+ #day-list>li{display:flex;flex-direction:column;align-items:flex-start}
+ #day-list time{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+}
 @media print{body{background:white;color:black}.skip,button,.bar,.filters,header a{display:none!important}summary{break-inside:avoid}li{break-inside:avoid}header{background:white;color:black}a{color:black}.block{break-inside:avoid}.wrap{padding-inline:4px}}
 """
 LOGO='<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="#8ae1d0" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="m16 3 13 7-13 7-13-7zM3 16l13 7 13-7M3 22l13 7 13-7"/></svg>'

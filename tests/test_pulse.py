@@ -189,3 +189,105 @@ class Support(TestCase):
                   dict(sample(),status='queued'),dict(sample(),status='in_progress'),dict(sample(),event='push'),
                   dict(sample(),event='pull_request'),dict(sample(),path='dynamic/pages/pages-build-deployment')]:
             with self.assertRaises(Refuse):p.inspection(W,listing(x),NOW)
+
+class CalendarEvidence(TestCase):
+    """Recent scheduled attempts do not imply an autonomous delivery."""
+    def status(self,*items,when=NOW,meta=W,total=None):
+        response=listing(*items)
+        if total is not None:response['total_count']=total
+        return p.inspection(meta,response,when)
+
+    def test_recent_restart_cannot_earn_green(self):
+        r=dict(sample(),run_attempt=2,conclusion='success')
+        z=self.status(r)
+        self.assertEqual((z['alert'],z['passed26']),('rerun',0))
+        self.assertEqual((z['week']['automatic'],z['week']['rows'][0]['state']),(0,'rerun'))
+
+    def test_two_different_days_and_creation(self):
+        one=dict(sample(24,33),conclusion='success')
+        two=dict(sample(1,11),conclusion='success')
+        z=self.status(one,two)
+        self.assertEqual(z['week']['automatic'],2)
+        self.assertEqual(z['week']['expected'],2)
+        self.assertEqual([t['day'] for t in z['week']['rows']],['2026-12-30','2026-12-29'])
+        self.assertEqual(z['week']['rows'][1]['run'],33)
+        self.assertEqual(z['week']['rows'][0]['state'],'success')
+
+    def test_only_one_credit_per_day(self):
+        z=self.status(dict(sample(2,55),conclusion='success'),dict(sample(1,33),conclusion='success'))
+        self.assertEqual(z['passed26'],1)
+        self.assertEqual(z['week']['automatic'],1)
+        self.assertEqual(z['week']['rows'][0]['events'],2)
+        self.assertEqual(z['week']['rows'][0]['run'],33)
+
+    def test_same_day_failure_replaces_success(self):
+        r=dict(sample(2,55),conclusion='success')
+        for last in (sample(1,99),dict(sample(1,99),conclusion='cancelled'),
+                     dict(sample(1,99),conclusion='success',run_attempt=2),
+                     dict(sample(1,99),conclusion=None,status='queued')):
+            for z in (self.status(r,last),self.status(last,r)):
+                self.assertEqual(z['passed26'],0)
+                self.assertEqual(z['days26'],1)
+                self.assertEqual(z['week']['automatic'],0)
+
+    def test_no_old_green_at_eight(self):
+        successful=dict(sample(21),conclusion='success')
+        self.assertEqual(self.status(successful)['alert'],'missing')
+        early=NOW.replace(hour=4,minute=59,second=59)
+        z=self.status(successful,when=early)
+        self.assertEqual(z['week']['rows'][0]['state'],'grace')
+        self.assertEqual(z['alert'],'grace')
+        z=self.status(successful,when=early+timedelta(seconds=1))
+        self.assertEqual(z['alert'],'missing')
+        self.assertEqual(z['week']['rows'][0]['state'],'absent')
+
+    def test_deadline_and_local_day(self):
+        before=NOW.replace(hour=2,minute=59,second=59)
+        item=dict(sample(24),conclusion='success')
+        z=self.status(item,when=before)
+        self.assertEqual(z['week']['expected'],1)
+        self.assertEqual(z['week']['rows'][0]['state'],'upcoming')
+        self.assertEqual(z['week']['automatic'],1)
+        self.assertEqual(z['alert'],'success')
+        self.assertEqual(self.status(item,when=before+timedelta(seconds=1))['week']['expected'],2)
+        # An early-morning event is visible, but cannot establish the 06:00 slot.
+        early=dict(sample(4),conclusion='success')
+        z=self.status(early)
+        self.assertEqual(z['week']['automatic'],0)
+        self.assertEqual(z['week']['rows'][0]['state'],'unscheduled')
+        self.assertEqual(z['alert'],'unscheduled')
+
+    def test_new_workflow_no_seven_missing_days(self):
+        z=self.status(when=NOW-timedelta(hours=39))
+        self.assertEqual(z['week'],dict(expected=0,automatic=0,rows=[]))
+        z=self.status(when=NOW-timedelta(hours=31))
+        self.assertEqual(z['week']['rows'][0]['state'],'upcoming')
+        self.assertEqual(z['week']['expected'],0)
+
+    def test_limited_listing_and_seven_days(self):
+        older=dict(W,created_at='2026-11-01T00:00:00Z')
+        events=[dict(sample(.2+i*.1,200+i),conclusion='success') for i in range(10)]
+        z=self.status(*events,meta=older,total=13)
+        self.assertEqual((z['week']['expected'],z['week']['automatic']),(7,1))
+        self.assertEqual(z['week']['rows'][-1]['state'],'partial')
+        z=self.status(*events,meta=older)
+        self.assertEqual(z['week']['rows'][-1]['state'],'absent')
+
+    def test_cancelled_manual_and_fresh(self):
+        for result in p.RESULTS:
+            with self.subTest(result=result):
+                z=self.status(dict(sample(),conclusion=result))
+                self.assertEqual(z['week']['automatic'],int(result=='success'))
+                self.assertEqual(z['week']['rows'][0]['state'],'success' if result=='success'else'failure')
+        for status in p.PENDING+('in_progress',):
+            z=self.status(dict(sample(),status=status,conclusion=None))
+            self.assertEqual(z['week']['automatic'],0)
+            self.assertEqual(z['week']['rows'][0]['state'],'running' if status=='in_progress'else'waiting')
+
+    def test_stale_day_and_restart_history(self):
+        y=dict(sample(25,99),run_attempt=2,run_started_at=ts(NOW-timedelta(minutes=3)),conclusion='success')
+        z=self.status(y,dict(sample(),conclusion='success'))
+        self.assertEqual(z['alert'],'success')
+        self.assertEqual(z['week']['automatic'],1)
+        self.assertEqual(z['week']['rows'][1]['state'],'rerun')
+        self.assertEqual(z['passed26'],1)
