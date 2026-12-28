@@ -11,10 +11,10 @@ import urllib.error
 from .core import P, decode, digest, now, put, read, require, sha
 from . import dailylog as dl, portal as p
 
-LOCK = 'd359550d5e369cac08f208b896fe874e4f5d53fd5bf979a476590279220b0ff5'
-TOTAL = 129
+LOCK = '8af370ce77d02fe6a537ffd675376d7513ca33c65dc624533fa951b59c8c2c60'
+TOTAL = 154
 READ_SECONDS = 26 * 60
-CRITICAL = 9
+CRITICAL = 12
 START = '2026-12-21'
 AS_OF = '2026-12-28'
 BAD = 'Контроль подборки Правительства не связан с указателем'
@@ -80,7 +80,7 @@ def scan(titles, end, *, reader=p.get, clock=time.monotonic, pause=time.sleep, a
             misses += 1
         except Exception:
             misses += 1
-        if announce and (len(result) in (4,9) or (len(result) and len(result) % 20 == 0)) and not misses:
+        if announce and (len(result) in (4,CRITICAL) or (len(result) and len(result) % 20 == 0)) and not misses:
             announce('Подборка Правительства · получено файлов ' + str(len(result)))
     return result
 
@@ -154,7 +154,7 @@ def capture(home, log, issue, until, *, reader=p.get, clock=time.monotonic, paus
     begin = current()
     if dl.at_day(begin) != log['day']:
         return None
-    announce('Подборка Правительства · сверяем 129 записей. Сначала 9 приоритетных файлов. Только наблюдение.')
+    announce(f'Подборка Правительства · всего документов {TOTAL}. Сначала проверяем приоритетные файлы ({CRITICAL}). Только наблюдение.')
     bodies = scan(titles,end,reader=reader,clock=clock,pause=pause,announce=announce)
     finish = current()
     if dl.at_day(finish) != log['day']:

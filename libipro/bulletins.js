@@ -16,7 +16,7 @@
    const archive=readingSource
    const watch=receipt.reserve?.readingWatch
    const codes=refStates
-   const marks={S:'PDF совпал с копией от 28.12.2026.',D:'Полученный файл отличается. Проверьте оригинал PDF.',T:'Реквизиты изменились. Сверьте акт заново.',M:'В новом указателе записи нет. Проверьте номер акта.',U:'Не удалось заново подтвердить PDF.'}
+   const marks={S:'PDF совпал с сохранённой копией.',D:'Полученный файл отличается. Проверьте оригинал PDF.',T:'Реквизиты изменились. Сверьте акт заново.',M:'В новом указателе записи нет. Проверьте номер акта.',U:'Не удалось заново подтвердить PDF.'}
    const labels=[
     ['P','Сначала проверить'],['all','Все публикации'],['new','Январь 2027 в тексте'],
     ['none','Ранее без темы'],['edit','Поправки']
@@ -73,14 +73,14 @@
     start=Number(old.dataset.offset)||0
    }
    const per=4
-   const intro=text('Правительство РФ · 21–26.12.2026. '+entries.length+' копий по HTTP. Ставки не изменены.')
+   const intro=text('Правительство РФ · 21–28.12.2026. '+entries.length+' копий по HTTP. Ставки не изменены.')
    let more
    if(watch){
-    intro.textContent='Правительство РФ · 21–26.12.2026. По HTTP совпало '+watch.equal+' из '+entries.length+' PDF. Ставки не изменены.'
+    intro.textContent='Правительство РФ · 21–28.12.2026. По HTTP совпало '+watch.equal+' из '+entries.length+' PDF. Ставки не изменены.'
     more=el('details',null,'iprAmend')
     more.dataset.iprCheck='files'
     const label=field('summary','Как проверены документы','proof')
-    more.append(label,text('Сверка '+stamp(watch.at)+'. Сравниваем с копиями от 28.12.2026. Из девяти приоритетных файлов совпало '+watch.priority+'. Всего совпало страниц · '+fmt(watch.pages)+'.'),
+    more.append(label,text('Сверка '+stamp(watch.at)+'. Совпало приоритетных файлов · '+watch.priority+' из '+entries.filter(r=>r.level==='P').length+'. Всего совпало страниц · '+fmt(watch.pages)+'.'),
       text('Изменились реквизиты · '+watch.modified+'. Нет в указателе · '+watch.missing+'. Отличаются файлы · '+watch.changed+'. Не завершена загрузка · '+watch.unread+'.'),
       text('Дополнительно, за пределами исходного указателя и подборки · '+watch.other+'. Они не включены в этот поиск.'),
       text('Проверка выявляет изменения. Перед расчётом нужен официальный акт с подтверждёнными сроками и условиями.'))
@@ -118,7 +118,7 @@
     const n=matches.length
     if(!Number.isInteger(start)||start<0||start>=n)start=0
     wrap.dataset.offset=String(start)
-    count.textContent=n?'Документы '+(start+1)+'–'+Math.min(start+per,n)+' из '+n:'Совпадений нет. Сбросьте фильтры или измените запрос. Это выборка за шесть дней.'
+    count.textContent=n?'Документы '+(start+1)+'–'+Math.min(start+per,n)+' из '+n:'Совпадений нет. Сбросьте фильтры или измените запрос. Здесь собраны публикации с 21 по 28 декабря 2026 года.'
     list.replaceChildren()
     if(!ref&&code&&n)list.append(text('Совпали первые цифры кода. Проверьте полный код, описание и область применения.'))
     for(const x of matches.slice(start,start+per)){

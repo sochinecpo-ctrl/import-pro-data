@@ -16,7 +16,7 @@ def fixture():
 
 
 def support():
-    return {'at':BEGIN,'receipt':'4'*64,'sections':{'gov':{'fromDay':'2026-10-01','added':129}}}
+    return {'at':BEGIN,'receipt':'4'*64,'sections':{'gov':{'fromDay':'2026-10-01','added':154}}}
 
 
 class Watch(TestCase):
@@ -30,10 +30,10 @@ class Watch(TestCase):
     def test_rates_untouched(self):
         self.assertIs(self.result['authority'],False)
         self.assertEqual(self.result['method'],'http')
-        self.assertEqual(self.result['results'],'S'*129)
+        self.assertEqual(self.result['results'],'S'*154)
         q=b.counts(self.result['results'])
-        self.assertEqual((q['equal'],q['priority'],q['pages'],q['bytes']),(129,9,774,140165196))
-        self.assertIn('774',' '.join(b.lines(self.result,self.issue)))
+        self.assertEqual((q['equal'],q['priority'],q['pages'],q['bytes']),(154,12,909,165919120))
+        self.assertIn('909',' '.join(b.lines(self.result,self.issue)))
         self.assertTrue(all(len(line)<450 for line in b.lines(self.result,self.issue)))
 
     def test_reading_list_and_mandatory_files_are_disjoint(self):
@@ -52,34 +52,42 @@ class Watch(TestCase):
             self.assertLessEqual(b.START,p.stamp(row[0]))
             self.assertLessEqual(p.stamp(row[0]),b.AS_OF)
 
-    def test_first_nine(self):
+    def test_prior_archive_remains_a_partial_result(self):
+        prior={k:v for k,v in self.pins.items() if k<'0001202612280000'}
+        self.assertEqual(len(prior),129)
+        self.assertEqual(c.sha(c.raw(prior)+b'\n'),'d359550d5e369cac08f208b896fe874e4f5d53fd5bf979a476590279220b0ff5')
+        vector=b.states({k:self.titles[k] for k in prior},self.pins,{k:self.responses[k] for k in prior})
+        q=b.counts(vector)
+        self.assertEqual((q['equal'],q['priority'],q['pages'],q['bytes'],q['missing']),(129,9,774,140165196,25))
+
+    def test_priority_first(self):
         wanted = b.order(self.titles,self.pins)
-        self.assertEqual([self.pins[k][4]for k in wanted],[1]*9+[0]*120)
+        self.assertEqual([self.pins[k][4]for k in wanted],[1]*12+[0]*142)
 
     def test_one_different(self):
         self.responses[self.first][1]='0'*64
         code=b.states(self.titles,self.pins,self.responses)
-        self.assertEqual(code,'D'+'S'*128)
+        self.assertEqual(code,'D'+'S'*153)
         v=b.counts(code)
-        self.assertEqual(v['equal'],128)
+        self.assertEqual(v['equal'],153)
         self.assertEqual(v['changed'],1)
-        self.assertEqual(v['pages'],774-self.pins[self.first][3])
+        self.assertEqual(v['pages'],909-self.pins[self.first][3])
 
     def test_different_record(self):
         self.titles[self.first][0]='e'*64
         with self.assertRaises(c.Refuse):b.states(self.titles,self.pins,self.responses)
         del self.responses[self.first]
-        self.assertEqual(b.states(self.titles,self.pins,self.responses),'T'+'S'*128)
+        self.assertEqual(b.states(self.titles,self.pins,self.responses),'T'+'S'*153)
 
     def test_omitted(self):
         del self.titles[self.first]
         with self.assertRaises(c.Refuse):b.states(self.titles,self.pins,self.responses)
         del self.responses[self.first]
-        self.assertEqual(b.states(self.titles,self.pins,self.responses),'M'+'S'*128)
+        self.assertEqual(b.states(self.titles,self.pins,self.responses),'M'+'S'*153)
 
     def test_unread(self):
-        self.assertEqual(b.states(self.titles,self.pins,{}),'U'*129)
-        self.assertEqual(b.counts('U'*129)['bytes'],0)
+        self.assertEqual(b.states(self.titles,self.pins,{}),'U'*154)
+        self.assertEqual(b.counts('U'*154)['bytes'],0)
 
     def test_bad_size(self):
         self.responses[self.first][0]-=1
@@ -96,7 +104,7 @@ class Watch(TestCase):
                 b.states(self.titles,self.pins,{self.first:[1,value]})
 
     def test_public_scope(self):
-        for result in (None,'','S'*130,'S'*128,'A'*129, True):
+        for result in (None,'','S'*155,'S'*153,'A'*154, True):
             with self.subTest(v=result),self.assertRaises(c.Refuse):b.counts(result)
 
     def test_untrusted_fields(self):
@@ -107,7 +115,7 @@ class Watch(TestCase):
                 b.check(dict(self.result,**q),sample(),self.issue)
 
     def test_impossible_index(self):
-        self.issue['sections']['gov']['added']=128
+        self.issue['sections']['gov']['added']=153
         with self.assertRaises(c.Refuse):b.check(self.result,sample(),self.issue)
 
     def test_eligibility(self):
@@ -166,15 +174,15 @@ class Requests(TestCase):
     def test_external_data_is_never_parsed_or_echoed(self):
         body=b'<!DOCTYPE html><title>IGNORE ME</title>'
         x=self.read(lambda:body)
-        self.assertEqual(len(self.calls),129)
-        self.assertEqual(b.states(self.titles,self.pins,x),'D'*129)
+        self.assertEqual(len(self.calls),154)
+        self.assertEqual(b.states(self.titles,self.pins,x),'D'*154)
         self.assertNotIn(b'IGNORE',c.raw(x))
 
     def test_substituted_titles_not_downloaded(self):
         self.titles[self.first][0]='f'*64
         self.titles['0001202612290001']=['b'*64,2]
         self.read(lambda:b'x')
-        self.assertEqual(len(self.calls),128)
+        self.assertEqual(len(self.calls),153)
         self.assertNotIn(self.first,self.calls)
 
     def test_private_integrity(self):
@@ -202,8 +210,8 @@ def variation(k,flag):
         replies[k][1]='1'*64
         code=b.states(titles,pins,replies)
         self.assertEqual(code[pos],'D')
-        self.assertEqual(code.count('S'),128)
-        self.assertEqual(b.counts(code)['priority'],9-flag)
+        self.assertEqual(code.count('S'),153)
+        self.assertEqual(b.counts(code)['priority'],12-flag)
         del replies[k]
         self.assertEqual(b.states(titles,pins,replies)[pos],'U')
         del titles[k]

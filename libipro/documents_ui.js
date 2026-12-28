@@ -102,7 +102,8 @@
           (d?.scope===scope?'checked':'')+'> Связать с открытым инвойсом</label>':''
      const explanation=d?.scope&&d.scope!==scope?note('Есть связь с другим инвойсом. Она сохранится, если вы не выберете новый инвойс.'):''
      return detail(d?'Изменить напоминание или сверку в РФ':'В список и напомнить о сроке',
-       note('Номер, сроки и ваши отметки сохранятся только в этом браузере. Не сохраняйте их на чужом компьютере.')+
+       note('Номер, сроки и отметки останутся в этом браузере. Не сохраняйте их на чужом компьютере.')+
+       note('Заявитель, изготовитель, продукция и модель нужны для разовой сверки и не сохраняются в списке.')+
        wrap(input('label','Название для себя',d?.label,'text','maxlength="64"')+
        input('until','Окончание по документу',d?.until,'date'),'docGrid24')+choice+explanation+
        '<h4>Сверка в России вручную</h4>'+links(d?.kind)+
@@ -233,7 +234,7 @@
        }catch(e){state(message(e))}
       },
       remove:()=>{if(confirm('Удалить этот документ и его историю из списка?'))
-       return remove(no).then(v=>{if(exists())list(ctx,'Документ удалён.',v);badge()})}
+       return remove(no,d).then(v=>{if(exists())list(ctx,'Документ удалён.',v);badge()})}
      })
      try{await go()}catch{
       if(exists())section.innerHTML=warn('Проверку завершить не удалось. Откройте реестр и сверьте реквизиты.')+links()+arrow('retry','Повторить')
@@ -265,8 +266,7 @@
        arrow('alarm',attention?'Все сроки':'Нужно проверить ('+notices()+')','aria-pressed="'+attention+'"'))+
        (match.length?'':note('Нет записей по этим условиям.'))+
        match.slice(page*8,page*8+8).map(({d,i,next})=>'<article>'+b('view',d.number,'text58 docOpen24','data-i="'+i+'"')+
-        (d.label?text(d.label):'')+(next.notice?warn:note)(next.title+(next.caution?' · сроки различаются':'')+
-        (!d.informed?' · изменения в реестре':''))+(d.scope?note(d.scope===scope?'Открытый инвойс':'Другой или закрытый инвойс'):'')+
+        (d.label?text(d.label):'')+(next.notice?warn:note)((next.reason?next.reason+' ':'')+next.title)+(d.scope?note(d.scope===scope?'Открытый инвойс':'Другой или закрытый инвойс'):'')+
         wrap(arrow('delete','Удалить','data-i="'+i+'" aria-label="Удалить документ '+(i+1)+'"'))+'</article>').join('')+
        (max?wrap(arrow('prev','Назад',page?'':'disabled')+note((page+1)+' из '+(max+1))+arrow('next','Далее',page===max?'disabled':'')):'')
       if(query){
@@ -280,7 +280,7 @@
       home:()=>search(ctx),view:btn=>card(ctx,pick(btn).number),
       delete:async btn=>{
        if(!confirm('Удалить документ и его историю из списка?'))return
-       const d=await remove(pick(btn).number)
+       const entry=pick(btn),d=await remove(entry.number,entry)
        if(el.isConnected)list(ctx,'Документ удалён.',d)
        badge()
       },

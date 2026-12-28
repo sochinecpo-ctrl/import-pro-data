@@ -1,4 +1,4 @@
-"""Fixed, read-only comparison of three tax publications noticed 28 December 2026.
+"""Fixed, read-only comparison of four tax publications dated 28 December 2026.
 
 First compare the full title and expected PDF bytes from two separate checks
 of the same portal. Separately compare number, signature date and title with
@@ -20,8 +20,11 @@ PINS = {
     '0001202612280033': ['42e679cfdf9cd9ef3bb081430e4d26f5804852b5d1bae55bf2d5d7858787db1d', 2036464,
                          '4ad379d1935488bda4f2382f7985b283f4dff50b493396df348622a33867810f',
                          '421', 'b5a7c6dcd270e1c0320805414a47256b01e6320920fad248596a3a095f9065d4'],
+    '0001202612280113': ['72572770ad43236268f63e004342749f03394b3a52e88fc9e5e2d10647a7964e', 109547,
+                         '200a99c0d56c0d822f1eb3aa1571ad9e950e908a27b874eb826034712a988c8a',
+                         '449', '5e0633db413577092a948e0a37ba72f77dbabf91a1d086bb4568b032e1faa2b0'],
 }
-LOCK = '61e6f4d4931c32a90806f200d7043d5a205ef9970776236c9d56caff64713717'
+LOCK = '02327c8bb4862c89db79335cbe4282c2db3cfc7591de3bbe6a543f7eb3f48bd6'
 SIGNED = '2026-12-28'
 BAD = 'Не подтверждена сверка декабрьских налоговых законов'
 

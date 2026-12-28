@@ -21,6 +21,7 @@
       for(const t of d.log){
        if(!t||!validDay(t.at)||!strDay(t.end))bad()
        if(t.via==='eu'){
+        if((t.country!==undefined||t.kind!==undefined)&&(!ownKey(states,t.country)||!ownKey(types,t.kind)))bad()
         if(!validDay(t.day)||!ownKey(statuses,t.state)||!fit(t.sha,64)||!/^[a-f0-9]{64}$/.test(t.sha)||
           !strDay(t.since)||!strDay(t.to)||!Number.isSafeInteger(t.line)||t.line<1||t.line>48000)bad()
        }else if(t.via==='rf'){
@@ -50,11 +51,17 @@
       if(localStorage.getItem(key)!==data)throw Error('Не удалось подтвердить сохранение. Проверьте список.')
       return result
      }
-     if(navigator.locks?.request)return navigator.locks.request(key,change)
-     return change()
+     if(!navigator.locks?.request)return change()
+     // Raise the validation error to our caller only after the lock is released.
+     const result=await navigator.locks.request(key,()=>{
+      try{return {value:change()}}catch(error){return {error}}
+     })
+     if('error' in result)throw result.error
+     return result.value
     }
     const append=(d,t)=>{d.log.push(t);if(d.log.length>32)d.log.shift()}
-    const latest=d=>d?.log?.filter(t=>t.via==='eu').at(-1)
+    const aligns=(d,t)=>t.via==='eu'&&(!d.country||d.country===t.country)&&(!d.kind||d.kind===t.kind)
+    const latest=d=>d?.log?.filter(t=>aligns(d,t)).at(-1)
     function importEvents(d,hits){
      let changed=false
      for(const hit of hits.slice().reverse()){
@@ -62,9 +69,14 @@
       const {s,r,line}=hit
       if((d.country&&d.country!==r[1])||(d.kind&&d.kind!==r[2]))continue
       const last=latest(d)
-      if(last&&last.day>=s.stamp)continue
-      if(last&&last.state===r[3]&&last.end===r[5]&&last.since===r[6]&&last.to===r[7])continue
-      append(d,{via:'eu',day:s.stamp,state:r[3],end:r[5],since:r[6],to:r[7],sha:s.archive,line,at:today()})
+      if(last&&last.day>s.stamp)continue
+      if(last&&last.day===s.stamp&&last.sha===s.archive&&last.line===line&&last.country===r[1]&&last.kind===r[2])continue
+      if(last&&last.country===r[1]&&last.kind===r[2]&&last.state===r[3]&&last.end===r[5]&&last.since===r[6]&&last.to===r[7])continue
+      // A legacy entry for the exact same file and line can be bound without inventing a new event.
+      const legacy=d.log.find(t=>t.via==='eu'&&t.day===s.stamp&&t.sha===s.archive&&t.line===line&&!t.country&&
+        t.state===r[3]&&t.end===r[5]&&t.since===r[6]&&t.to===r[7])
+      if(legacy){legacy.country=r[1];legacy.kind=r[2];changed=true;continue}
+      append(d,{via:'eu',country:r[1],kind:r[2],day:s.stamp,state:r[3],end:r[5],since:r[6],to:r[7],sha:s.archive,line,at:today()})
       changed=true
      }
      return changed
@@ -92,9 +104,10 @@
       return d
      })
     }
-    const remove=number=>update(s=>{
+    const remove=(number,expected)=>update(s=>{
      const i=index(s,number)
      if(i<0)throw Error('Запись уже удалена.')
+     if(!expected||JSON.stringify(s.rows[i])!==JSON.stringify(expected))throw Error('Документ изменился в другой вкладке. Откройте его заново перед удалением.')
      return s.rows.splice(i,1)[0]
     })
     const restore=d=>update(s=>{
@@ -103,15 +116,22 @@
      return d
     })
     function due(d){
-     const manual=d.until,official=latest(d)?.end||''
+     const previous=latest(d),manual=d.until,official=previous?.end||''
      const date=[manual,official].filter(Boolean).sort()[0]||''
      const days=date?span(date):null
      const caution=!!(manual&&official&&manual!==official)
      const title=!date?'Срок не указан':days<0?'Срок прошёл':days===0?'Срок истекает сегодня':days===1?'Срок истекает завтра':
          days<=30?'До окончания '+days+' дн.':'Срок до '+dateLabel(date)
-     const notice=caution||days!==null&&days<=30||['02','03','09'].includes(latest(d)?.state)||
-       ['paused','ended','expired','limited'].includes(d.rf)||!d.informed
-     return {title,date,caution,days,notice}
+     const alert=[]
+     if(['paused','ended','expired','limited','missing'].includes(d.rf))
+      alert.push('РФ · ваша отметка'+(d.rfDay?' от '+dateLabel(d.rfDay):'')+' — '+russian[d.rf].toLocaleLowerCase('ru')+'.')
+     if(previous&&['02','03','09'].includes(previous.state))
+      alert.push('ЕАЭС · в изменениях за '+dateLabel(Eac24.shifted(previous.day,-1))+' — '+statuses[previous.state].toLocaleLowerCase('ru')+'.')
+     if(!previous&&d.log.some(t=>t.via==='eu'))alert.push('Сверьте страну и вид документа с историей ЕАЭС.')
+     if(caution)alert.push('Сроки различаются.')
+     if(!d.informed&&!alert.length)alert.push('Есть изменения в реестре.')
+     const notice=alert.length>0||days!==null&&days<=30
+     return {title,date,caution,days,notice,reason:alert.join(' ')}
     }
     async function refresh(db){
      const input=read()

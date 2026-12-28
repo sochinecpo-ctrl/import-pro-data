@@ -19,10 +19,18 @@ class PublicComparison(TestCase):
             [DAY,v[3],v[4],100+i] for i,v in enumerate(self.pins.values())]}}
         self.view=dict(taxCopies=self.obs,sections={'tax':self.section})
 
-    def test_all_three_match(self):
+    def test_all_four_match(self):
         x=tw.summary(self.view,self.tax)
         self.assertEqual(x,{k:['same','same']for k in self.keys})
-        self.assertEqual(len(tw.details(self.view,self.tax)),3)
+        self.assertEqual(len(tw.details(self.view,self.tax)),4)
+
+    def test_prior_three_and_new_law(self):
+        old=self.keys[:3]
+        subset={'taxCopies':{k:self.obs[k] for k in old},'sections':{'tax':{'sample':old}}}
+        self.assertEqual(tw.summary(subset,self.tax),{k:['same','same']for k in old})
+        self.assertEqual(tw.PINS[self.keys[-1]][3],'449')
+        self.assertEqual(tw.gazette(self.keys[-1],{'index':None}),'waiting')
+        self.assertTrue(all('Без изменения ставки' in s for s in tw.details(self.view,self.tax)))
 
     def test_no_other_list(self):
         self.assertEqual(tw.summary({},self.tax),{})

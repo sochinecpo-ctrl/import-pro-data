@@ -67,7 +67,11 @@ class Notes(TestCase):
         self.assertNotIn(b'/*PERIOD-INDEX*/',obj)
         self.assertNotIn(b'/*PUBLIC-READING-',obj)
         self.assertNotIn(b'</script',obj.lower())
-        self.assertLess(len(obj),114000)
+        # Separate the dated, pinned rows from executable code and styles.
+        rows=sb.reading_rows((HERE/'bulletins.json').read_bytes())
+        self.assertEqual(obj.count(rows),1)
+        self.assertLess(len(obj)-len(rows),90000)
+        self.assertLess(len(obj),121000)
 
     def test_separate_readonly(self):
         for f in ('commodity_review.js','bulletins.js','panel_state.js','period_help.js'):
@@ -78,15 +82,23 @@ class Notes(TestCase):
     def test_unique_routes(self):
         data=(HERE/'commodity_review.js').read_text()
         codes=re.findall(r'\b[0-9]{10}\b',data)
-        self.assertEqual(len(codes),27)
+        self.assertEqual(len(codes),41)
         self.assertEqual(len(set(codes)),len(codes))
         self.assertEqual(set(codes)-self.index['items'].keys(),set())
         self.assertFalse(set(codes)&{k for row in DATES['notes']for k in row[5]})
 
+    def test_1813_page_2_inclusions_only(self):
+        src=(HERE/'commodity_review.js').read_text()
+        a=re.findall(r"\['1813',2,'([\d ]+)'",src)
+        self.assertEqual(len(a),2)
+        self.assertEqual(a[0].split(),['0201100001','0201202001','0201203001','0201205001','0201209001','0201300004'])
+        self.assertEqual(a[1].split(),['0202100001','0202201001','0202203001','0202205001','0202209001','0202301004','0202305004','0202309004'])
+        self.assertIn('Совпадения кода недостаточно.',src)
+
     def test_number_in_reading_list(self):
         ref=c.decode(sb.reading_rows((HERE/'bulletins.json').read_bytes()))
         index=collections.Counter(r[1] for r in ref)
-        for num in ('1760','1773','1782','1786'):self.assertEqual(index[num],1)
+        for num in ('1760','1773','1782','1786','1813'):self.assertEqual(index[num],1)
         self.assertEqual(len(index),len(ref))
 
     def test_edition_bound(self):

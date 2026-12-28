@@ -34,8 +34,8 @@
       wrap(out(group,'Реестры Росаккредитации')+out(agency,'Аккредитованные лица'),'docLinks24')+
       note('Вступление решения № 118 приостановлено с 24.09.2026. Решение № 157 об отмене опубликовано 09.12.2026. Указанная дата вступления в силу — 08.01.2027. Проверьте документы и последующие изменения.')+
       wrap(out('https://docs.eaeunion.org/documents/463/10915/','Решение № 118')+out('https://docs.eaeunion.org/documents/463/11080/','Решение № 157'),'docLinks24'))
-    function coverage(db,absent=false){
-     if(!db?.received?.length)return warn('Выпуски ЕАЭС недоступны. Поиск не выполнен. Откройте реестр по ссылке.')+arrow('retry','Повторить загрузку')
+    function filesReport(db,absent=false){
+     if(!db?.received?.length)return {attention:warn('Выпуски ЕАЭС недоступны. Поиск не выполнен. Откройте реестр по ссылке.'),tail:arrow('retry','Повторить загрузку')}
      const {q,received,held,total,fail,complete}=db
      const last=received[0].s.stamp,first=received.at(-1).s.stamp
      const wanted=Array.from({length:7},(_,i)=>shifted(q.target,-i))
@@ -53,13 +53,17 @@
      if(stale&&!(gap&&q.target===current&&last<current&&misses.includes(q.target)))
       lines.push(last<current?'Последние данные за '+dayAfter(last)+'.':'Дата выпуска '+date(last)+' позже сегодняшней. Проверьте дату устройства.')
      if(lines.length)lines.push(absent?'Проверьте номер и полный реестр ЕАЭС.':'Сверьтесь с полным реестром ЕАЭС.')
-     return (lines.length?warn(lines.join(' ')):'')+
+     return {attention:lines.length?warn(lines.join(' ')):'',tail:
        detail((gap?'Период проверки '+dayAfter(wanted.at(-1))+' — '+dayAfter(q.target):'Изменения за '+dayAfter(first)+' — '+dayAfter(last))+' · '+nfmt(total)+' записей'+(gap?' с архивом':''),
         note('Каждый выпуск охватывает сутки до 00:00 МСК указанной в архиве даты. Один документ может встречаться несколько раз.')+
         note('Проверка источника · '+date(q.target)+'. Сверка файлов не подтверждает действие документа в России.')+
         (fail.length?warn('Не прочитаны файлы на '+fail.map(date).join(', ')+'.'):'')+
         '<ul>'+received.map(({s})=>'<li>'+out(urlDay(s.stamp),'За '+dayAfter(s.stamp))+' · '+nfmt(s.count)+(saved(s.stamp)?' · архивная копия':'')+'</li>').join('')+'</ul>'+
-        wrap(out(passport,'Описание данных ЕЭК'),'docLinks24'))
+        wrap(out(passport,'Описание данных ЕЭК'),'docLinks24'))}
+    }
+    function coverage(db){
+     const p=filesReport(db)
+     return p.attention+p.tail
     }
     const historyData=r=>facts([['Вид',types[r[2]]],['Страна регистрации',states[r[1]]],
        ['Срок документа',shown(r[4],r[5])],['Период статуса',shown(r[6],r[7])]])
@@ -70,19 +74,19 @@
        facts([['Техрегламенты',entry.r[8].join(', ')||'нет сведений'],['Точные коды',entry.r[9].join(', ')||'нет сведений']]))
     function result(db,matches){
      const hit=matches[0]
-     const box=coverage(db,!hit)
-     if(!hit)return box+links()+timeline()
+     const box=filesReport(db,!hit)
+     if(!hit)return box.attention+box.tail+links()+timeline()
      const r=hit.r,other=matches.slice(1)
      const name=hit.ambiguous?'Несколько записей':'В файле ЕАЭС — '+statuses[r[3]].toLocaleLowerCase('ru')
-     return '<section class="docResult24"><h3>'+ent(name)+'</h3>'+
-       note('Изменения за '+dayAfter(hit.s.stamp)+'. Статус в России отдельно не подтверждён.')+
-       historyData(r)+Eac24.caution(hit).map(warn).join('')+
+     return '<section class="docResult24"><h3>'+ent(name+' · '+dayAfter(hit.s.stamp))+'</h3>'+
+       note('Показан статус в изменениях за эту дату. Статус в России отдельно не подтверждён.')+
+       box.attention+historyData(r)+Eac24.caution(hit).map(warn).join('')+
        (hit.ambiguous?text('Статус первой записи в файле — '+statuses[r[3]]+'. Сопоставьте все записи в реестре.'):'')+
        links(r[2])+reference(hit)+
        (other.length?detail('Другие записи по этому номеру ('+other.length+')',other.slice(0,30).map(e=>
         text(dayAfter(e.s.stamp)+' · '+statuses[e.r[3]]+' · '+states[e.r[1]]+' · '+types[e.r[2]])+reference(e)).join('')+
         (other.length>30?note('Показаны первые 30. Все записи доступны в полном реестре.'):'') ):'')+
-       box+timeline()+'</section>'
+       box.tail+timeline()+'</section>'
     }
     function issuer(db,a){
      if(!a)return ''
@@ -118,14 +122,15 @@
     }
     function memory(d){
      if(!d)return ''
-     const {date:term,caution,title}=Watch24.due(d)
+     const {date:term,caution,title,days}=Watch24.due(d)
      return (caution?warn('Срок в записи ЕАЭС отличается от введённого. Для напоминания взята более ранняя дата.'):'')+
-       text(title+(term?' · '+date(term):''))+
+       text(title+(term&&days<=30?' · '+date(term):''))+
        (d.rfDay?text('Отметка пользователя по РФ на '+date(d.rfDay)+' — '+Watch24.russian[d.rf].toLowerCase()+'.'):'')+
        detail('История по номеру ('+d.log.length+')',
         '<ol>'+d.log.slice().reverse().map(t=>'<li>'+ent(t.via==='rf'?date(t.day)+' · РФ, вручную. '+Watch24.russian[t.state]:
           t.via==='eu'?dayAfter(t.day)+' · ЕАЭС. '+statuses[t.state]+'. Срок до '+date(t.end):date(t.at)+' · Вы ввели срок до '+date(t.end))+
           (t.via==='eu'?detail('Основание',out(urlDay(t.day),'Архив ЕАЭС, запись '+nfmt(t.line))+
+           (t.country&&t.kind?text(states[t.country]+' · '+types[t.kind]):note('В старой записи нет страны и вида документа.'))+
            text('Начало статуса — '+date(t.since)+'. Замечено '+date(t.at)+'.')+'<code>'+ent(t.sha)+'</code>'):'')+'</li>').join('')+'</ol>'+
           note('В браузере хранятся последние 32 изменения по номеру. Для спора сохраните подлинники.'))
     }

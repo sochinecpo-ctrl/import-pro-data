@@ -60,7 +60,9 @@ class Asset(TestCase):
         src=sb.display_source()
         self.assertIn(b'function filterSources(',src)
         self.assertEqual(src.count(b'function filterSources('),1)
-        self.assertLess(len(src),114000)
+        import gzip
+        self.assertLess(len(src),121000)
+        self.assertLess(len(gzip.compress(src,compresslevel=6)),39000)
 
     def test_notes_only(self):
         tick=bytes([96])

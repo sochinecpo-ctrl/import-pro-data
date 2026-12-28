@@ -94,19 +94,19 @@ def payload(who,manifest,backup,ip=None,eac=None):
     if log is not None:out['panel']=filter_rows(log,out['reserve'])
     return out
 
-READING_PIN='2e819163d8304df1d5d0e637d1a693b86875fbba656ad2725f4cb520c5688dad'
+READING_PIN='b6c3c41cfe973bd3a50cad3c3d1bdf939ce41d6697a9a9fcb7e0c8fb7e910ff0'
 
 def reading_rows(data):
     """Dated editorial text only. No titles from the network can enter a script."""
-    require(type(data)is bytes and 0<len(data)<32500 and sha(data)==READING_PIN and
+    require(type(data)is bytes and 0<len(data)<37000 and sha(data)==READING_PIN and
             not any(t in data for t in (b'<',b'>',b'@',b'\\',b'http:',b'https:')),BAD)
     rows=decode(data)
-    require(type(rows)is list and len(rows)==129,BAD)
+    require(type(rows)is list and len(rows)==154,BAD)
     used=set()
     for r in rows:
         require(type(r)is list and len(r)==11 and all(type(r[i])is str for i in (0,1,2,5,6,7,8,9)),BAD)
         key,no,at,kind,page,level,topic,why,extra,alias,jan=r
-        require(re.fullmatch('00012026122[1-6][0-9]{4}',key) and key not in used and
+        require(re.fullmatch('00012026122[1-68][0-9]{4}',key) and key not in used and
                 re.fullmatch('[1-9][0-9]{0,4}(-р)?',no) and day(at).replace('-','')<=key[4:12] and
                 type(page)is int and 0<page<=700 and type(kind)is int and 0<=kind<=3 and
                 type(jan)is int and jan in (0,1) and level in ('P','C','I') and
@@ -204,7 +204,7 @@ def display_source():
     marker=b'/*PERIOD-INDEX*/'
     require(guide.count(marker)==1,BAD)
     guide=guide.replace(marker,dates)
-    static=reading_rows(file('bulletins.json',32500))
+    static=reading_rows(file('bulletins.json',37000))
     a=b'/*PUBLIC-READING-GUIDE*/';b=b'/*PUBLIC-READING-ROWS*/'
     require(source.count(a)==guide.count(b)==1,BAD)
     joined=source.replace(a,guide.replace(b,static))
@@ -237,7 +237,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1318356,'429ad4676e1570cdd1af7990af53b5701ba2e7e605e1ea4b2cdda45cf4e1a0b8']
+DISPLAY_NEW=[1320501,'1cc03b5facc3f693e4623c5abf97c534204bf62e77cea98f868512847b78c2a7']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(

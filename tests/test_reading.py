@@ -11,14 +11,20 @@ class Reading(TestCase):
 
     def test_reviewed(self):
         self.assertEqual(c.sha(self.body), sb.READING_PIN)
-        self.assertEqual(len(self.index),129)
-        self.assertEqual(sum(x[5]=='P' for x in self.index),9)
-        self.assertEqual(sum(x[3]==3 for x in self.index),81)
-        self.assertEqual(sum(x[3]==2 for x in self.index),31)
-        self.assertEqual(sum(x[-1] for x in self.index),24)
+        self.assertEqual(len(self.index),154)
+        self.assertEqual(sum(x[5]=='P' for x in self.index),12)
+        self.assertEqual(sum(x[3]==3 for x in self.index),97)
+        self.assertEqual(sum(x[3]==2 for x in self.index),37)
+        self.assertEqual(sum(x[-1] for x in self.index),28)
 
     def test_navigation(self):
         guide={k[1]:k for k in self.index}
+        self.assertEqual(guide['1813'][0],'0001202612280091')
+        self.assertEqual(guide['1813'][4:6],[2,'P'])
+        self.assertIn('квот',guide['1813'][6])
+        self.assertIn('меха',guide['1820'][7])
+        self.assertIn('Гохран',guide['4198-р'][6])
+        self.assertIn('Сабетта',guide['4154-р'][6])
         self.assertEqual(guide['1757'][4],5)
         self.assertEqual(guide['1782'][4],2)
         self.assertIn('4415 20',guide['1782'][6])

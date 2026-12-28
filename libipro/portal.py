@@ -353,7 +353,7 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
             copies=tw.observe(part['titles'],expected,obtain)
             record['taxCopies']=copies
             results=tw.compare(copies,expected,part['titles'])
-            announce('Новые налоговые публикации · файлы совпали с подборкой от 28.12.2026 по HTTP — '+
+            announce('Новые налоговые публикации · файлы совпали с архивными копиями по HTTP — '+
                      str(list(results.values()).count('same'))+' из '+str(len(results))+'. Без изменения ставок.')
     record['at']=current()
     if at_day(record['at'])!=log['day']:return None
