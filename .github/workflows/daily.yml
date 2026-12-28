@@ -1,0 +1,123 @@
+# Inactive example. Only a public, dedicated repository controlled by the operator.
+name: Import PRO · контроль базы
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Операция
+        type: choice
+        options: [update, review, rollback, redeploy]
+        default: update
+      reference:
+        description: Код запроса из чата или ID отката
+        type: string
+        required: false
+permissions: {}
+env:
+  IMPORTPRO_VISIBILITY: ${{ github.event.repository.private == false && 'public' || 'private' }}
+concurrency:
+  group: import-pro-feed
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'sochinecpo-ctrl/import-pro-data' && github.ref == 'refs/heads/main' && github.event.repository.private == false && !github.event.repository.fork && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.bundle.outputs.ready }}
+      incomplete: ${{ steps.run.outputs.failed }}
+      site_sha: ${{ steps.receipt.outputs.site_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Проверить версии и образцы
+        run: |
+          sha256sum --quiet -c SHA256SUMS.txt
+          python -m libipro.distribute app
+          if [ -e state ]; then python -m libipro.distribute verify; fi
+          python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+          python -m unittest discover -s tests -v
+      - name: Подготовить браузер для открытой таблицы ЕЭК
+        if: inputs.action == 'update' || inputs.action == ''
+        run: |
+          npm ci --prefix ci --ignore-scripts --no-fund --no-audit
+          node ci/node_modules/playwright-core/cli.js install chromium --only-shell
+      - name: Зафиксировать запуск GitHub и исходную редакцию
+        env:
+          REQUEST: ${{ inputs.action || 'update' }}
+        run: |
+          if [ ! -e state ]; then python -B -m libipro.release --store state init; fi
+          python -B -m libipro.hosted begin
+      # Source files, temporary pages and delivery headers stay on the one disposable runner.
+      - id: run
+        name: Проверка источников и согласование
+        env:
+          REQUEST: ${{ inputs.action || 'update' }}
+          REFERENCE: ${{ inputs.reference }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_APPROVER_ID: ${{ secrets.TELEGRAM_APPROVER_ID }}
+        run: python -m libipro.operator
+      - name: Подготовить облегченную страницу и сверить с исходной программой
+        if: steps.run.outputs.publish == 'yes'
+        run: python -m libipro.distribute web
+      - name: Сопоставить номер запуска, источники и итоговую редакцию
+        id: receipt
+        env:
+          REQUEST: ${{ inputs.action || 'update' }}
+        run: python -B -m libipro.hosted record
+      - name: Сохранить только журнал и редакции
+        run: |
+          git config user.name "Import PRO"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          python -m libipro.distribute seal
+          git add -- state
+          python -m libipro.distribute check
+          if ! git diff --cached --quiet; then
+            git commit -m "Update verified public tariff feed and job status"
+            git push
+          fi
+      - name: Передать сайт
+        if: steps.run.outputs.publish == 'yes'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+          retention-days: 1
+      - name: Разрешить передачу только после сохранения журнала и загрузки проверенного сайта
+        id: bundle
+        if: success() && steps.run.outputs.publish == 'yes'
+        run: echo "ready=yes" >> "$GITHUB_OUTPUT"
+      - name: Отразить отказ источника
+        if: steps.run.outputs.failed == 'yes'
+        run: |
+          echo "::error::Часть источников не прошла проверку. Расчётная редакция не заменена."
+          exit 1
+  deploy:
+    needs: prepare
+    if: always() && !cancelled() && needs.prepare.outputs.publish == 'yes' && (needs.prepare.result == 'success' || needs.prepare.outputs.incomplete == 'yes')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: libipro
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Проверить опубликованные файлы и обычный адрес
+        env:
+          EXPECTED_SITE: ${{ needs.prepare.outputs.site_sha }}
+        timeout-minutes: 18
+        run: python3 -B -m libipro.hosted readback
