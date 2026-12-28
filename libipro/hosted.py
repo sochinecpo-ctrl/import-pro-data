@@ -5,7 +5,7 @@ from __future__ import annotations
 import json, os, re, sys, time
 from pathlib import Path as P
 import urllib.request as request
-from .core import ROOT, sha, day, digest, put, read, decode, now, require, Refuse
+from .core import ROOT, SCHEMA, sha, day, digest, put, read, decode, now, require, Refuse
 from . import dailylog
 from .distribute import PUBLIC, CHECK, seal_files
 
@@ -119,6 +119,8 @@ def finish(root,env,started,at):
         require(entry.get('id')==after['id'],'Результат оператора относится к другой базе')
     report=dailylog.last_report(root/'state')
     result=compare(started['before'],after,op,entry['state'],report,started['start'],at)
+    if result['checked']:
+        require(instant(result['checked']['at'])<=instant(entry['at']),'Итог записан раньше проверки его источников')
     expected=None
     require(type(entry['exported'])is bool and type(entry['healthOnly'])is bool,'Неизвестное состояние передачи')
     if result['changed']:
@@ -132,6 +134,9 @@ def finish(root,env,started,at):
         site=root/'site'
         expected=seal_files(site,verify=True)['sha256']
         current=read(site/'data/manifest.json')
+        inventory=remote_map((site/CHECK).read_bytes(),expected)
+        data=verify_data_files(current,inventory)
+        require(all((site/k).stat().st_size==n for k,n in data.items()),'Размер данных отличается от манифеста')
         require(point(current)==after and current.get('sync')==report,'Сайт и журнал содержат разные редакции')
         require({k:v for k,v in current.items()if k!='sync'}==read(root/'state/public/manifest.json'),
                 'Публикуемый манифест изменён')
@@ -139,7 +144,78 @@ def finish(root,env,started,at):
     entry['cloud']={**{k:v for k,v in started.items() if k!='prior'},**result,
                     'after':after,'finished':at,'site':expected}
     return history
-def print_receipt(row):
+def verify_data_files(m,files):
+    """Check the references as well as the inventory, even after a new seal.
+    This module must remain standard-library-only on the Pages readback job.
+    """
+    active=point(m)
+    versions=m.get('versions')
+    require(m.get('schema')==SCHEMA and m.get('sha256')==active['id'] and
+            type(versions)is list and 1<=len(versions)<=60,'Неполная история редакций')
+    refs={};known={};prev=None
+    def bind(obj):
+        require(type(obj)is dict and isinstance(obj.get('path'),str),'Нет ссылки на данные')
+        path='data/'+obj['path']
+        require(PUBLIC.fullmatch(path) and path not in refs and files.get(path)==ident(obj['sha256']),
+                'В публикации нет указанного файла или его содержимое изменилось')
+        require(type(obj['bytes'])is int and 0<obj['bytes']<LIMIT,'Размер файла данных вне допуска')
+        refs[path]=obj['bytes']
+    for row in versions:
+        require(type(row)is dict and row.get('chain')==digest({k:v for k,v in row.items()if k!='chain'}),
+                'Изменена запись истории')
+        identifier=ident(row['id'])
+        require(identifier not in known and (row.get('full')or row.get('delta')) and row.get('diff'),
+                'Дубль или неполная редакция')
+        known[identifier]=row
+        if row.get('delta'):
+            require(prev and row.get('parent')==prev,'Нет исходной редакции для изменений')
+        for field,folder,kind in [('full','snapshots','full'),('delta','deltas','delta'),('diff','diff','changes')]:
+            if field not in row:continue
+            meta=row[field]
+            bind(meta)
+            require(meta.get('kind')==kind and meta['path']==folder+'/'+day(row['asOf'])+'-'+identifier+'.json.gz',
+                    'Ссылка ведёт к другой редакции')
+            if field=='full':require(meta.get('rawSha256')==identifier,'Другая полная редакция')
+        prev=identifier
+    current=known.get(active['id'])
+    require(current and current['asOf']==active['date'] and current['codes']==active['codes']
+            and current['diff']==m.get('diff') and current['changes']==m.get('changes'),
+            'Сведения об активной редакции расходятся с историей')
+    if 'sync'in m:
+        sync=dailylog.valid(m['sync'],active['id'])
+        for ref in [sync['trace'],*sync['layers'].values()]:bind(ref)
+    listed={path for path in files if path.startswith('data/')and path.endswith('.json.gz')}
+    require(set(refs)==listed,'В каталоге данных есть лишние архивы')
+    return refs
+
+def public_sources(row,report):
+    """Only validated public enumerations and dates, never an upstream message or URI."""
+    c=row['cloud']
+    if not report or not c['checked']:return []
+    dailylog.valid(report,c['after']['id'])
+    require(c['checked']['stamp']==digest(report),'Сводка относится к иной проверке')
+    names={'tariff':'Тариф и коды ТН ВЭД','register':'Реестр защитных мер','trade':'Решения о защите рынка',
+           'preferences':'Соглашения и преференции','seasons':'Сезонные ставки','monthly':'Сведения по сахару',
+           'classification':'Сборники решений ФТС','restrictions':'Нетарифные ограничения','quota':'Квоты',
+           'fx':'Курсы Банка России','tax':'Изменения налогового законодательства','gov':'Акты Правительства РФ',
+           'documents':'Документы по платежам','practice':'Практика классификации','acts':'Карточки решений ЕЭК'}
+    meanings={'network':'нет ответа','format':'проверить формат','change':'сверить изменения',
+              'clock':'проверить время','missing':'не хватает сведений','other':'проверить источник'}
+    lines=['','### Проверка источников за '+report['day'],'']
+    if c['full']:lines+=['Все разделы прошли проверку. Применимость условий к поставке проверяется по документам.','']
+    else:lines+=['Новая расчётная база не подтверждена. Смотрите дату в строке «После».','']
+    lines+=['| Раздел | Результат | Последняя успешная сверка, МСК | Квитанций |',
+            '|---|---|---|---|']
+    order={'error':0,'review':1,'ok':2}
+    for k in sorted(dailylog.STEPS,key=lambda x:order[report['steps'][x]['state']]):
+        v=report['steps'][k]
+        answer={'ok':'проверено','review':'нужна проверка','error':'задержка'}[v['state']]
+        if v['reason']:answer+=' · '+meanings[v['reason']]
+        last=dailylog.at_day(v['last']) if v['last'] else 'нет данных'
+        lines.append(f"| {names[k]} | {answer} | {last} | {v['seen']} |")
+    return lines+['','Квитанции учитывают полученные материалы, включая повторную проверку. Их количество не равно числу кодов или действующих мер.','']
+
+def print_receipt(row,report=None):
     c=row['cloud'];g=c['checked'];f='нет новой проверки источников'
     if g:
         f='прошли {ok} из {all}, на разборе {review}, ошибок {error}'.format(**g['counts'],all=len(dailylog.STEPS))
@@ -153,7 +229,7 @@ def print_receipt(row):
         '', f"Источники — {f}.", '',
         '| База | Дата | Номер | Кодов | SHA-256 |','|---|---|---|---|---|',
         *(f"| {a} | {v['date']} | {v['release']} | {v['codes']} | \x60{v['id']}\x60 |"for a,v in (('До',c['before']),('После',c['after']))),
-        '',msg,''])
+        '',msg,'',*public_sources(row,report)])
 def remote_map(body,expected):
     require(type(body)is bytes and len(body)<=1_000_000 and sha(body)==ident(expected),'Контрольный список на сайте другой')
     found={}
@@ -180,14 +256,15 @@ def web_read(expected,reader,tag):
     # Check the ordinary path too. A new cache-busted feed alone is insufficient.
     table=reader(CHECK,1_000_000,tag)
     files=remote_map(table,expected)
-    size=0; desc=None
+    size=0; desc=None; lengths={}
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
+        if k in lengths:require(len(b)==lengths[k],'Размер опубликованных данных не совпал')
         size+=len(b);require(size<TOTAL,'Сайт превысил контрольный размер')
         if k=='data/manifest.json':
             m=decode(b);desc=point(m)
-            if 'sync'in m:dailylog.valid(m['sync'],desc['id'])
+            lengths=verify_data_files(m,files)
     for key in ('data/manifest.json','index.html'):
         require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
@@ -210,7 +287,7 @@ def main(cmd):
     elif cmd=='record':
         history=finish(ROOT,env,read(ROOT/RECENT),now())
         put(ROOT/'state/joblog.json',history)
-        row=history[-1];write_summary(print_receipt(row))
+        row=history[-1];write_summary(print_receipt(row,dailylog.last_report(ROOT/'state')))
         with open(env['GITHUB_OUTPUT'],'a',encoding='utf-8')as f:
             f.write('site_sha='+(row['cloud']['site']or'')+'\n')
     elif cmd=='readback':

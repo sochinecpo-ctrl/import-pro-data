@@ -187,3 +187,74 @@ class FetchTests(unittest.TestCase):
         with self.assertRaises(Refuse):self.client.get(TARIFF,limit=5)
 if __name__=='__main__':unittest.main()
 
+
+class TransportContinuity(unittest.TestCase):
+    """Exercise actual bounded reading with local streams, no network I/O."""
+    def setUp(self):
+        from unittest.mock import patch
+        from io import BytesIO
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data=P(tmp.name)
+        self.requests=[]
+        self.inputs=[]
+        class Response(BytesIO):
+            def geturl(self):return TARIFF
+            def getcode(self):return 200
+        def opener(request,timeout):
+            self.requests.append((request,timeout))
+            raw,headers=self.inputs.pop(0)
+            r=Response(raw);r.headers=headers
+            return r
+        op=patch('urllib.request.build_opener')
+        obj=op.start();self.addCleanup(op.stop)
+        obj.return_value.open.side_effect=opener
+        sleep=patch('libipro.fetch.time.sleep')
+        sleep.start();self.addCleanup(sleep.stop)
+        self.client=Download(self.data,retries=1).one_run()
+        self.short=(b'tron',{'Content-Length':'12'})
+        self.answer=(b'complete',{'Content-Length':'8'})
+    def test_short_read_gets_one_fresh_copy(self):
+        self.inputs=[self.short,self.answer]
+        self.assertEqual(self.client.get(TARIFF,limit=15).read(),b'complete')
+        self.assertEqual(len(self.requests),2)
+        self.assertEqual([(a['status'],a['attempts'])for a in self.client.events],[(200,2)])
+        self.assertFalse((self.data/'objects'/sha(self.short[0])).exists())
+    def test_two_short_reads_never_create_a_receipt(self):
+        self.inputs=[self.short,self.short,self.answer]
+        self.assertRaises(Refuse,self.client.get,TARIFF,limit=15)
+        self.assertEqual(len(self.requests),2)
+        self.assertTrue('error' in self.client.events[0]and self.client.events[0]['attempts']==2)
+        self.assertFalse(self.client.seen)
+        self.assertFalse(list((self.data/'objects').glob('*')))
+    def test_no_retry_if_size_exceeds_ceiling(self):
+        self.inputs=[self.short,self.answer]
+        self.assertRaises(Refuse,self.client.get,TARIFF,limit=10)
+        self.assertEqual(len(self.requests),1)
+        self.assertFalse(self.client.seen)
+    def test_no_retry_if_response_exceeds_declared_size(self):
+        self.inputs=[(b'four',{'Content-Length':'3'}),self.answer]
+        self.assertRaises(Refuse,self.client.get,TARIFF,limit=15)
+        self.assertEqual(len(self.requests),1)
+        self.assertFalse(self.client.seen)
+    def test_large_stream_without_length_stays_blocked(self):
+        self.inputs=[(b'four',{}),self.answer]
+        self.assertRaises(Refuse,self.client.get,TARIFF,limit=3)
+        self.assertEqual(len(self.requests),1)
+    def test_success_does_not_mix_two_responses(self):
+        self.inputs=[self.short,self.answer]
+        a=self.client.get(TARIFF)
+        b=self.client.get(TARIFF)
+        self.assertEqual(a,b)
+        self.assertEqual(a.size,8)
+        self.assertEqual([x.get('attempts')for x in self.client.events],[2,0])
+        self.assertEqual(len(self.requests),2)
+    def test_read_after_failure_retries_whole_response(self):
+        self.inputs=[self.short,self.short,self.answer]
+        self.assertRaises(Refuse,self.client.get,TARIFF)
+        self.assertEqual(self.client.get(TARIFF).read(),b'complete')
+        self.assertEqual(len(self.requests),3)
+    def test_no_content_length_but_valid_bytes(self):
+        self.inputs=[(b'complete',{})]
+        self.assertEqual(self.client.get(TARIFF,limit=8).read(),b'complete')
+        self.assertEqual(len(self.requests),1)

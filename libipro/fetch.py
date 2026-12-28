@@ -70,7 +70,12 @@ class Download:
                     if not chunk:break
                     data.extend(chunk)
                 b=bytes(data)
-                require(len(b)<=limit and (l is None or int(l)==len(b)),'Превышение размера или обрыв ответа')
+                # A short response is a transport failure, not a valid file.
+                # Discard it and retry the entire GET within the original budget.
+                # Hard size errors must not trigger a second oversized transfer.
+                require(len(b)<=limit and (l is None or len(b)<=int(l)),'Превышение размера ответа')
+                if l is not None and len(b)<int(l):
+                    raise ConnectionError('Передача документа оборвалась до указанного размера')
                 enc=(fp.headers.get('Content-Encoding')or'identity').lower()
                 if enc=='gzip':b=gzip.GzipFile(fileobj=io.BytesIO(b)).read(limit+1)
                 else:require(enc=='identity','Неподдерживаемое сжатие ответа')

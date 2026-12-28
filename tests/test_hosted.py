@@ -3,6 +3,7 @@ from libipro.core import *
 from libipro import hosted as h, dailylog, distribute
 from tests.test_cloud import Work, DAY, AT, HEAD
 from unittest.mock import patch
+from libipro import ledger
 
 T0='2026-12-27T03:05:11+00:00'
 T1='2026-12-27T03:14:15+00:00'
@@ -43,6 +44,16 @@ class Case(Work):
         if past:put(self.log,past)
         self.started=h.start(self.base,self.env,T0)
         new=dict(new,previous=old['head'])if old!=new else dict(new)
+        # Give the test site real references and files, including the independent
+        # journal layers. A manifest alone must not count as a complete download.
+        body={sha(x):x for x in (b'approved',b'old',b'older')}[new['head']]
+        path=new['date']+'-'+new['head']+'.json.gz'
+        full,body_gz=ledger.bundle('snapshots/'+path,body,'full')
+        changes,changes_gz=ledger.bundle('diff/'+path,raw([]),'changes')
+        item=dict(asOf=new['date'],id=new['head'],parent=None,codes=new['codes'],
+                  changes=0,full=full,diff=changes,fx=new['date'])
+        item['chain']=ledger.chain_id(item)
+        new.update(versions=[item],sha256=new['head'],schema=SCHEMA,diff=changes,changes=0)
         put(self.manifest,new)
         if op=='update':
             self.run_checks(failed=['tariff'] if state=='error'else[],alert=['trade'] if state=='review'else[])
@@ -52,8 +63,13 @@ class Case(Work):
                       healthOnly=bool(op=='update'and old==new and publish))
         put(self.log,(past+[self.row])[-180:])
         if publish:
+            put(self.site/'data'/full['path'],body_gz)
+            put(self.site/'data'/changes['path'],changes_gz)
+            if report:
+                for ref in [report['trace'],*report['layers'].values()]:
+                    put(self.site/'data'/ref['path'],(self.home/ref['path']).read_bytes())
             put(self.site/'index.html',b'example')
-            put(self.site/'data/manifest.json',dict(new,sync=report))
+            put(self.site/'data/manifest.json',dict(new,sync=report) if report else new)
             put(self.site/'data/changelog.md',b'entry')
             self.pin=distribute.seal_files(self.site)['sha256']
         return self
@@ -181,6 +197,83 @@ class Receipt(Case):
         self.assertIn("github.repository == '"+h.OWNER+"'",cfg)
 
 
+
+class LinkedFiles(Case):
+    def setUp(self):
+        super().setUp()
+        self.prepare()
+        self.public=self.site/'data/manifest.json'
+        self.m=read(self.public)
+        self.sync=self.m['sync']
+    def altered(self):
+        self.pin=distribute.seal_files(self.site)['sha256']
+        self.assertRaises(Refuse,h.web_read,self.pin,self.read,'123-1')
+    def replace(self):
+        put(self.public,self.m)
+        self.altered()
+    def loss(self,p):
+        (self.site/'data'/p['path']).unlink()
+        self.altered()
+        self.assertRaises(Refuse,self.finish)
+    def test_missing_full(self):self.loss(self.m['versions'][0]['full'])
+    def test_missing_changes(self):self.loss(self.m['diff'])
+    def test_missing_source_trace(self):self.loss(self.sync['trace'])
+    def test_wrong_snapshot_resealed(self):
+        put(self.site/'data'/self.m['versions'][0]['full']['path'],b'unrelated')
+        self.altered()
+        self.assertRaises(Refuse,self.finish)
+    def test_exchange_replaced(self):
+        put(self.site/'data'/self.sync['layers']['exchange']['path'],b'unrelated')
+        self.altered()
+        self.assertRaises(Refuse,self.finish)
+    def test_orphan_document(self):
+        put(self.site/'data/supplements'/('checks-'+'e'*64+'.json.gz'),b'old')
+        self.altered()
+        self.assertRaises(Refuse,self.finish)
+    def test_no_history(self):
+        del self.m['versions']
+        self.replace()
+    def test_broken_chain(self):
+        self.m['versions'][0]['chain']='0'*64
+        self.replace()
+    def test_repeated_snapshot(self):
+        self.m['versions'].append(self.m['versions'][0])
+        self.replace()
+    def test_changed_date(self):
+        self.m['date']='2026-12-20'
+        self.replace()
+    def test_unbound_diff(self):
+        self.m['diff']=self.m['versions'][0]['full']
+        self.replace()
+    def test_missing_history_anchor(self):
+        item=self.m['versions'][0]
+        del item['full']
+        item['chain']=ledger.chain_id(item)
+        self.replace()
+    def test_ignored_active_version(self):
+        self.m['sha256']='8'*64
+        self.replace()
+    def test_receipt_after_decision(self):
+        put(self.log,[dict(self.row,at=T0)])
+        self.assertRaises(Refuse,self.finish)
+    def test_missing_job_summary_refs(self):
+        c=self.finish()[-1]
+        msg=h.print_receipt(c,self.sync)
+        self.assertIn('Курсы Банка России',msg)
+        self.assertIn('Нетарифные ограничения',msg)
+        self.assertIn('Проверка источников за '+DAY,msg)
+        self.assertNotIn('://docs.eaeunion.org',msg)
+        self.assertNotIn('://eec.eaeunion.org',msg)
+    def test_summary_stops_on_another_stamp(self):
+        c=self.finish()[-1]
+        self.sync['attempt']=4
+        self.assertRaises(Refuse,h.print_receipt,c,self.sync)
+def absent_detail(name):
+    def check(self):self.loss(self.sync['layers'][name])
+    return check
+for item in dailylog.LAYERS.values():
+    setattr(LinkedFiles,'test_missing_'+item,absent_detail(item))
+
 class ReadBack(Case):
     def test_hashes_and_normal_page(self):
         self.prepare()
@@ -189,7 +282,7 @@ class ReadBack(Case):
             got.append((k,t))
             return self.read(k,n,t)
         r=h.web_read(self.pin,audit,'123-1')
-        self.assertEqual(r['files'],3);self.assertEqual(r['active'],h.point(V1))
+        self.assertEqual(r['files'],11);self.assertEqual(r['active'],h.point(V1))
         self.assertIn(('index.html',''),got);self.assertIn(('data/manifest.json',''),got)
         self.assertEqual(got[0],(h.CHECK,'123-1'));self.assertEqual(got[-1],(h.CHECK,'123-1-1'))
     def test_wrong_plain_index(self):
@@ -246,3 +339,68 @@ for key,value in dict(GITHUB_ACTIONS='false',GITHUB_SERVER_URL='http://example.i
     GITHUB_SHA='b'*40,GITHUB_WORKFLOW_SHA='wrong').items():
     setattr(Receipt,'test_wrong_'+key.lower(),fault(key,value))
 
+
+class RollingReferences(Case):
+    def chain(self):
+        # 62 test releases span the February leap day. Only the last 60
+        # are exported. The selected release can be older than the last row.
+        records=[]; parent=None
+        for n in range(62):
+            d=shift('2024-01-27',n)
+            value=raw(dict(asOf=d,amount=n))
+            head=sha(value)
+            path=d+'-'+head+'.json.gz'
+            f,_=ledger.bundle('snapshots/'+path,value,'full')
+            changes,_=ledger.bundle('diff/'+path,raw([]),'changes')
+            r=dict(asOf=d,id=head,parent=parent,codes=2,changes=0,full=f,diff=changes,fx=d)
+            if parent:r['delta']=ledger.bundle('deltas/'+path,raw([n]),'delta')[0]
+            records.append(r)
+            parent=head
+        a=ledger.public_history(records)
+        files={'data/'+x['path']:x['sha256'] for rec in a for k,x in rec.items() if k in ('full','diff','delta')}
+        return a,files
+    def test_sixty_release_window(self):
+        a,f=self.chain()
+        self.assertEqual(len(a),60)
+        self.assertFalse(a[0].get('delta'))
+        self.assertGreater(len(f),120)
+        self.assertEqual(set(h.verify_data_files(ledger.manifest(a),f)),set(f))
+    def test_recovered_historical_pointer(self):
+        a,f=self.chain()
+        entry=next(v for v in a if v['asOf']=='2024-02-29')
+        m=ledger.manifest(a,entry['id'],seq=63)
+        self.assertEqual(set(h.verify_data_files(m,f)),set(f))
+    def test_gap_in_delta(self):
+        a,f=self.chain()
+        del f['data/'+a[1]['delta']['path']]
+        self.assertRaises(Refuse,h.verify_data_files,ledger.manifest(a),f)
+    def test_unrelated_parent(self):
+        a,f=self.chain()
+        a[2]['parent']=a[0]['id']
+        a[2]['chain']=ledger.chain_id(a[2])
+        self.assertRaises(Refuse,h.verify_data_files,ledger.manifest(a),f)
+    def test_inconsistent_file_length(self):
+        self.prepare()
+        m=read(self.site/'data/manifest.json')
+        r=m['versions'][0]
+        r['full']['bytes']+=1
+        r['chain']=ledger.chain_id(r)
+        put(self.site/'data/manifest.json',m)
+        pin=distribute.seal_files(self.site)['sha256']
+        self.assertRaises(Refuse,h.web_read,pin,self.read,'123-1')
+    def test_missing_layer_and_honest_report(self):
+        self.prepare(old=V1,state='error')
+        row=self.finish()[-1]
+        msg=h.print_receipt(row,dailylog.last_report(self.home))
+        self.assertIn('задержка · нет ответа',msg)
+        self.assertIn('Новая расчётная база не подтверждена',msg)
+        self.assertLess(msg.index('| Тариф и коды'),msg.index('| Курсы Банка России'))
+        self.assertNotIn('private raw response',msg)
+    def test_review_first(self):
+        self.prepare(old=V1,state='review')
+        msg=h.print_receipt(self.finish()[-1],dailylog.last_report(self.home))
+        self.assertIn('нужна проверка · сверить изменения',msg)
+        self.assertLess(msg.index('| Решения о защите рынка'),msg.index('| Тариф и коды'))
+    def test_deploy_only_no_day(self):
+        self.prepare(op='redeploy',old=V1,state='unchanged')
+        self.assertNotIn('Проверка источников за',h.print_receipt(self.finish()[-1],None))
