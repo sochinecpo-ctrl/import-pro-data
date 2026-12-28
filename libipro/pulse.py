@@ -207,6 +207,14 @@ def conform_html(eac):
 <div class="bar"><a href="{REG}" rel="noreferrer noopener">Полный реестр</a><a href="{CARD}" rel="noreferrer noopener">Карточка ЕЭК</a><a href="./eac.json">Сведения о файлах</a></div>
 <details><summary>Доступность источников и даты</summary>{issuer_label}{census}<ul>{months}</ul></details></section>"""
 
+def last_contact(sync,reserve):
+    if not sync:
+        return None,'Журнал не получен'
+    rounds=(reserve or {}).get('rounds')
+    if rounds:
+        return (rounds['at'],f"Повтор · попытка {rounds['last']} из 4. Общий обход № {rounds['full']} завершён {reading_time(rounds['finished'])}.")
+    return sync['at'],'Общий обход · попытка '+str(sync['attempt'])+' из 4'
+
 def render(who,manifest,backup,ip=None,eac=None):
     from .status_view import STYLE,LOGO
     a=sb.payload(who,manifest,backup,ip=ip,eac=eac)
@@ -214,6 +222,7 @@ def render(who,manifest,backup,ip=None,eac=None):
     issued=run['event']=='schedule'
     m=decode(manifest)
     sync=m.get('sync')
+    contact,attempt_text=last_contact(sync,a['reserve'])
     state={'published':'Выпуск опубликован','unchanged':'Без смены редакции','invalid':'Выпуск отклонён',
         'review':'Требуется решение','error':'Проверка неполная','blocked':'Выпуск заблокирован',
         'rollback':'Возврат к прежней базе'}.get(a['outcome'],'Нет журнала')
@@ -257,7 +266,7 @@ def render(who,manifest,backup,ip=None,eac=None):
 <p class="lead">Дата расчётной базы и время проверки могут различаться. Всё время указано по Москве.</p>
 <div id="snapshot"><div class="metrics">
 <div class="metric"><span class="meta">База для расчёта</span><strong>{date}</strong><p class="muted">{number(a['codes'])} кодов · № {a['release']}</p></div>
-<div class="metric"><span class="meta">Проверка источников</span><strong>{reading_time(a['at'])}</strong><p class="muted">{'Попытка '+str(sync['attempt'])+' из 4' if sync else 'Журнал не получен'}</p></div>
+<div class="metric"><span class="meta">Проверка источников</span><strong>{reading_time(contact)}</strong><p class="muted">{attempt_text}</p></div>
 <div class="metric"><span class="meta">Сверено разделов</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
 <div id="validation"><p id="verified" class="hold" role="status">Снимок страницы. Текущий выпуск ещё не подтверждён.</p>
 <button type="button" id="reread" hidden>Сверить с сайтом</button></div></div>

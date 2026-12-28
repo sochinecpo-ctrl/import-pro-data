@@ -222,3 +222,10 @@
 #window58 .mismatch27 p{margin:4px 0}
 #window58 #pasted58{font:16px/1.45 system-ui}
 #window58 #problem58 button.secondary58{margin-top:10px}
+
+#hub58 #status58 button.status58 .aboutData29{display:none}
+@media screen{
+ #hub58:has(#stage58:not([hidden]) #flow53.embedded58[open].bill58 #basis26:not([hidden])) #status58 .status58:has(.aboutData29){color:#315361;background:transparent;font-weight:600}
+ #hub58:has(#stage58:not([hidden]) #flow53.embedded58[open].bill58 #basis26:not([hidden])) #status58 .status58:has(.aboutData29)>:not(.aboutData29){display:none!important}
+ #hub58:has(#stage58:not([hidden]) #flow53.embedded58[open].bill58 #basis26:not([hidden])) #status58 button.status58 .aboutData29{display:inline-flex;align-items:center;min-height:44px}
+}

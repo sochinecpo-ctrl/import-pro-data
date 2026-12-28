@@ -171,9 +171,10 @@
    if(!banner){
     banner=document.createElement('small')
     banner.className='iprHintMobile'
-    banner.setAttribute('aria-hidden','true')
     strip.after(banner)
    }
+   const hide=form.matches('.bill58')&&form.querySelector('#basis26:not([hidden])')?'false':'true'
+   if(banner.getAttribute('aria-hidden')!==hide)banner.setAttribute('aria-hidden',hide)
    if(banner.textContent!==value)banner.textContent=value
    banner.classList.toggle('iprNeutral',!warning.classList.contains('accent58'))
   }

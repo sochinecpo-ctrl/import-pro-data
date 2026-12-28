@@ -8,7 +8,7 @@ from .core import require
 
 def styles(name='plain.css'):
     p=Path(__file__).with_name(name)
-    require(not p.is_symlink() and p.is_file() and 0<p.stat().st_size<16000,'Не удалось сверить стили')
+    require(not p.is_symlink() and p.is_file() and 0<p.stat().st_size<(17000 if name=='plain.css' else 16000),'Не удалось сверить стили')
     css=p.read_text(encoding='utf-8')
     require(all(s not in css.lower() for s in ('url(','@import','<','\x60','\x24{','\\','\r')),'Проверьте стили')
     return css
@@ -70,8 +70,32 @@ JS="""
      '<p>Сохраните расчёт. Откройте сайт в новой вкладке и сверьте дату базы. Эта вкладка останется открытой.</p>'+
      '<a href="./" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть сайт в новой вкладке ↗</a></section>'
    }
+   function rounds29(z){
+    const msk=iso=>{
+     const stamp=new Date(Date.parse(iso)+10800000).toISOString()
+     return dateLabel(stamp.slice(0,10))+' в '+stamp.slice(11,16)
+    }
+    const end=Object.values(z.steps).map(v=>v.checked).sort().at(-1)
+    const full='Общий обход № '+z.attempt+' · '+msk(end)+' МСК.'
+    if(!feedState27.web||z.status!=='error'||pageChanged27()||
+       document.documentElement.dataset.iprEdition!=='valid'||z.day>today())return full
+    try{
+     const q=JSON.parse(document.getElementById('iproSourceReceipt').textContent)
+     const r=q?.reserve?.rounds
+     if(q.format!=='ipro-display/1'||q.day!==z.day||q.at!==z.at||q.outcome!==z.status||
+        !r||r.full!==z.attempt||r.finished!==end||typeof r.trace!=='string'||r.trace!==z.trace?.sha256||
+        !Number.isInteger(r.last)||r.last<=r.full||r.last>4||typeof r.at!=='string'||
+        r.at<end||r.at>z.at||!q.reserve.repeats.includes(r.at))return full
+     return full+' Повтор только по недоступным разделам · '+msk(r.at)+' МСК. Попытка '+r.last+' из 4.'
+    }catch{return full}
+   }
    function editionNotice27(){
     const different=pageChanged27()
+    const z=feedState27.cloud.log
+    if(z)document.querySelectorAll('#window58 [data-check-time29]').forEach(row=>{
+     const label=rounds29(z)
+     if(label!==row.textContent)row.textContent=label
+    })
     document.querySelectorAll('#window58 .mismatch27').forEach(e=>{
      if(!different&&e.contains(document.activeElement))dialog.querySelector('button')?.focus({preventScroll:true})
      e.hidden=!different
@@ -304,7 +328,9 @@ LABELS+=(
      warning26.hidden=isNew22
     }"""),
  ("""ent(basis.split(' · '+Feed27.version())[0])+'<span class="extra271"> · '+ent(Feed27.version())+'</span></span>'""",
-  """ent(basis.split(' — ')[0])+'<small class="summaryDay26">'+ent(help22)+'</small></span>'"""),
+  """ent(basis.split(' — ')[0])+'<small class="summaryDay26">'+ent(help22)+'</small></span><span class="aboutData29">О данных</span>'"""),
+ ("note58(ent(z.fault||z.message)+(z.storage===",
+  """note58(ent(z.fault||String(z.message||'').replace(/^Нового выпуска нет[.] В используемой редакции /,'Расчётная база не менялась. В ней '))+(z.storage===""") ,
  ("Ожидаемый вычет, ₽", "Ожидаемый вычет для сравнения, ₽"),
  ("Вставьте строки сюда • Ctrl + V или ⌘ + V", "Вставьте строки из Excel"),
  ("' Сверить с ЕТТ','secondary58'", "' Сверить ставку','secondary58'"),
@@ -483,7 +509,7 @@ LABELS+=(
 # time, the accepted edition, and today's Moscow calendar date independent.
 LABELS+=(
  ("     const why=z?'<p>Проверка источников · '+when(z.at)+' МСК. Попытка '+z.attempt+' из 4.</p>':''",
-  """     const why=(z?'<p>Проверка источников · '+when(z.at)+' МСК. Попытка '+z.attempt+' из 4.</p>':'')+dailyInfo26(z)"""),
+  """     const why=(z?'<p data-check-time29>'+ent(rounds29(z))+'</p>':'')+dailyInfo26(z)"""),
  ("    function extra(){\n     const s=h()","""    function dailyInfo26(z){
      if(!feedState27.web)return ''
      const day=msDay(),label=dateLabel(day),t=new Date(Date.now()+10800000).getUTCHours()

@@ -10,6 +10,40 @@ WHO={'run':733,'attempt':1,'start':'2026-12-27T03:02:01+00:00','operation':'upda
 PIN=raw([[i+1,sha(bytes(i+1))] for i in range(6)])
 DOC=b'<!doctype html><html lang="ru"><body><script>const expected='+PIN+b'\n</script><div id="shell"></div>\n</body></html>\n'
 
+class RetryClock(TestCase):
+    def setUp(self):
+        self.t=lambda t:'2026-12-28T'+t+':00+00:00'
+        self.base={'status':'error','steps':{'tax':{'checked':self.t('16:40')},'gov':{'checked':self.t('16:42')}},
+                   'attempt':2,'trace':{'sha256':'a'*64},'at':self.t('18:30')}
+        self.events=[dict(at=self.t('17:28'),attempt=3),dict(at=self.t('18:30'),attempt=4)]
+
+    def test_late_contacts(self):
+        from libipro import pulse
+        view=sb.retry_rounds(self.base,self.events)
+        self.assertEqual(view,dict(full=2,last=4,finished=self.t('16:42'),at=self.t('18:30'),trace='a'*64))
+        contact,label=pulse.last_contact(self.base,{'rounds':view})
+        self.assertEqual(contact,self.t('18:30'))
+        for part in ('4 из 4','№ 2','19:42'):self.assertIn(part,label)
+        self.assertNotIn('попытка 2 из 4',label)
+
+    def test_no_newer_contacts(self):
+        self.assertIsNone(sb.retry_rounds(self.base,[]))
+        self.assertIsNone(sb.retry_rounds(dict(self.base,attempt=4),self.events))
+        from libipro import pulse
+        self.assertEqual(pulse.last_contact(None,None),(None,'Журнал не получен'))
+        self.assertIn('попытка 2 из 4',pulse.last_contact(self.base,None)[1])
+
+    def test_first_attempt_and_recovery(self):
+        seen=[dict(at=self.t('16:43'),attempt=2),*self.events]
+        self.assertEqual(sb.retry_rounds(dict(self.base,attempt=1),seen)['last'],4)
+        self.assertIsNone(sb.retry_rounds(dict(self.base,status='published',attempt=4),seen))
+
+    def test_disallow_missing_or_reversed_attempts(self):
+        for rows in (self.events[1:],self.events[::-1],[self.events[0]]*2):
+            with self.assertRaises(Refuse):sb.retry_rounds(self.base,rows)
+        for change in (dict(at=self.t('18:29')),dict(status='published'),dict(status='review')):
+            with self.assertRaises(Refuse):sb.retry_rounds({**self.base,**change},self.events)
+
 class Display(Work):
     def setUp(self):
         super().setUp()

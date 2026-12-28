@@ -32,6 +32,20 @@ def filter_rows(log,reserve):
         panel[k]=[r['evidence'],local.strftime('%d.%m.%Y в %H:%M'),r['state']=='ok',r['reason']=='network',level]
     return panel
 
+def retry_rounds(log,probes):
+    """Last full sweep and the later, narrower requests share a public timestamp."""
+    full=log['attempt']
+    later=[v for v in probes if v['attempt']>full]
+    if not later:
+        return None
+    # Never infer missing attempts from the hour or the state of the website.
+    last=later[-1]['attempt']
+    require([v['attempt'] for v in later]==list(range(full+1,last+1)) and last<=4,BAD)
+    last_step=max(v['checked'] for v in log['steps'].values())
+    require(last_step<=later[0]['at']<=later[-1]['at']<=log['at'] and log['status']=='error',BAD)
+    return dict(full=full,last=last,finished=last_step,at=later[-1]['at'],
+                trace=log['trace']['sha256'])
+
 def payload(who,manifest,backup,ip=None,eac=None):
     require(type(manifest)is bytes and 0<len(manifest)<=900000,BAD)
     m=decode(manifest)
@@ -62,6 +76,8 @@ def payload(who,manifest,backup,ip=None,eac=None):
             repeats=[v['at'] for v in record['probes']],
             signals=sum(1 for v in record['sources'].values() if v['state']!='noData'),
             signalsTotal=len(standby.SOURCES))
+        detail=retry_rounds(log,record['probes'])
+        if detail:out['reserve']['rounds']=detail
         if 'tariff'in record:out['reserve']['tariff']=record['tariff']
         if 'ftsScope'in record:
             out['reserve']['ftsScope']=pick(record['ftsScope'],'cards files rows month newestRows newestCards codes')
@@ -237,7 +253,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1320501,'1cc03b5facc3f693e4623c5abf97c534204bf62e77cea98f868512847b78c2a7']
+DISPLAY_NEW=[1322524,'cd556f68c6d7df042f4241199a246702a09f429695dc8e2efe56b7e269adbe66']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
