@@ -140,6 +140,8 @@ def finish(root,env,started,at):
         current=read(site/'data/manifest.json')
         inventory=remote_map((site/CHECK).read_bytes(),expected)
         from . import trois, conformity
+        from . import printed
+        printed.validate_site(site,root/'state',entry,started['start'],report,history[:-1])
         conformity.validate_site(site,root/'state',entry,started['start'])
         trois.validate_site(site,root/'state',entry,started['start'])
         require(('reserve.json'in inventory)==('reserve'in entry),'Потеряна связь с резервными сведениями')
@@ -268,7 +270,7 @@ def web_read(expected,reader,tag):
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
-        if k in ('index.html','data/manifest.json','reserve.json','status.html','trois.json','trois.json.gz','eac.json')or k.startswith('eac-'):badge_files[k]=b
+        if k in ('index.html','data/manifest.json','reserve.json','status.html','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz')or k.startswith('eac-'):badge_files[k]=b
         if k in lengths:require(len(b)==lengths[k],'Размер опубликованных данных не совпал')
         size+=len(b);require(size<TOTAL,'Сайт превысил контрольный размер')
         if k=='reserve.json':
@@ -282,8 +284,11 @@ def web_read(expected,reader,tag):
     from . import conformity
     packets={k:v for k,v in badge_files.items()if conformity.group(k)}
     eac=conformity.check_files(badge_files.get('eac.json'),packets)
-    pulse.confirm(html,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),ip=ip,eac=eac)
-    for key in ('data/manifest.json','index.html','reserve.json','status.html','trois.json','trois.json.gz','eac.json',*sorted(packets)):
+    from . import printed
+    table_meta=printed.check_pair(badge_files.get(printed.META),badge_files.get(printed.FILE))
+    pulse.confirm(html,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),
+                  ip=ip,eac=eac,table=table_meta)
+    for key in ('data/manifest.json','index.html','reserve.json','status.html','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz',*sorted(packets)):
         if key not in files:continue
         require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
@@ -320,4 +325,3 @@ def main(cmd):
         print(json.dumps(report,ensure_ascii=False))
     else:raise Refuse('Команда не предусмотрена')
 if __name__=='__main__':main(sys.argv[1])
-

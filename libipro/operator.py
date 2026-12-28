@@ -112,7 +112,14 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     # The IP reference is an independent layer. It never opens a legal gate
     # for a tariff or converts an unavailable register into an empty list.
     if observe and (deploy or status_only):
-        from . import trois
+        from . import printed, trois
+        table=printed.stage(st.home,path,prior,op,journal)
+        if table:
+            row['printed']=table
+            print('Справочная таблица ЕЭК · '+table['status']+' · '+str(table['table']['rows'])+
+                  ' кодов · '+table['table']['observed']+' · не меняет расчёт',flush=True)
+        elif op=='update':
+            print('::warning::Нет сверенной таблицы ЕЭК для отдельного просмотра.',flush=True)
         info=trois.stage(st.home,path,prior,op,reading_end)
         row['trois']=info
         data=info['stats']
@@ -150,4 +157,3 @@ def cli():
         return 0
     return 2 if failed else 0
 if __name__=='__main__':sys.exit(cli())
-

@@ -174,6 +174,8 @@ def execute(store,when,client,attempt):
             registry_time.remember(store.home,log,getattr(job,'nsi_clock',None),breakdown=True)
             advisories.remember(store.home,job,log)
             ettcheck.remember(store.home,job,log,j.events['tariff'])
+            from . import printed
+            printed.capture(store.home,job,log,j.events['tariff'])
             # This comparison runs only after the original report is sealed.
             # Its inputs are never returned to Collector, Download or stage_candidate.
             if j.faults:
@@ -181,4 +183,3 @@ def execute(store,when,client,attempt):
                 portal.capture(store.home,log,client.events)
         put(store.home/'runs'/('sources-'+digest(log)+'.json.gz'),
             {'progress':log,'failures':failures,'issues':job.issues,'evidence':j.events},private=True)
-

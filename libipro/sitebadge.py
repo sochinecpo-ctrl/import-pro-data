@@ -46,7 +46,7 @@ def retry_rounds(log,probes):
     return dict(full=full,last=last,finished=last_step,at=later[-1]['at'],
                 trace=log['trace']['sha256'])
 
-def payload(who,manifest,backup,ip=None,eac=None):
+def payload(who,manifest,backup,ip=None,eac=None,table=None):
     require(type(manifest)is bytes and 0<len(manifest)<=900000,BAD)
     m=decode(manifest)
     require(type(m)is dict and m.get('simulation',False)is False and day(m.get('date')) and
@@ -107,6 +107,16 @@ def payload(who,manifest,backup,ip=None,eac=None):
         from .conformity import verify
         out['eac']=verify(eac)
         out['eacMeta']=file_info(raw(eac))
+    if table is not None:
+        from . import printed
+        x=printed.evidence(table)
+        printed.bound(x,log)
+        require(x['status']!='read' or who['operation']=='update',BAD)
+        if x['status']=='read'and (out.get('reserve')or{}).get('tariff'):
+            t=out['reserve']['tariff']
+            require(t['listHash']==x['table']['catalogue']and t['observed']==x['table']['rows'],BAD)
+        out['printed']=x
+        out['printedMeta']=file_info(raw(x))
     if log is not None:out['panel']=filter_rows(log,out['reserve'])
     return out
 
@@ -209,13 +219,16 @@ def pack_css(js):
         js=before+start+code+right+suffix+stop[len(right):]+tail
     return js
 
-def display_source():
+def display_source(*,with_table=False):
     def file(name,limit):
         path=P(__file__).with_name(name)
         require(path.is_file()and not path.is_symlink()and 0<path.stat().st_size<limit,BAD)
         return path.read_bytes()
     source=file('sitebadge.js',52000)
     guide=file('commodity_review.js',12500)+file('bulletins.js',14500)+file('period_help.js',14000)+file('panel_state.js',5000)+file('quick_sources.js',10000)+file('freshness.js',4200)
+    # Only a site with an independently checked table can offer this drawer.
+    if with_table: guide+=file('printed.js',16500)
+    else: guide+=b'\n const printedUI=()=>{}\n'
     dates=period_rows(file('period-index.json',8000))
     marker=b'/*PERIOD-INDEX*/'
     require(guide.count(marker)==1,BAD)
@@ -227,10 +240,10 @@ def display_source():
     require(b'</script' not in joined.lower() and END not in joined and b'\r'not in joined,BAD)
     return compact_source(without_notes(pack_css(joined)))
 
-def marker(who,manifest,backup,ip=None,eac=None):
-    info=raw(payload(who,manifest,backup,ip=ip,eac=eac))
+def marker(who,manifest,backup,ip=None,eac=None,table=None):
+    info=raw(payload(who,manifest,backup,ip=ip,eac=eac,table=table))
     require(b'<' not in info and b'>' not in info and len(info)<16000,BAD)
-    return OPEN+info+LOAD+display_source()+CLOSE
+    return OPEN+info+LOAD+display_source(with_table=table is not None)+CLOSE
 
 PIN=re.compile(rb'const expected=(\[\[[0-9]+,"[0-9a-f]{64}"\](?:,\[[0-9]+,"[0-9a-f]{64}"\]){5,7}\])\n')
 
@@ -253,7 +266,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1322524,'cd556f68c6d7df042f4241199a246702a09f429695dc8e2efe56b7e269adbe66']
+DISPLAY_NEW=[1294596,'3d1cd67229b87fc7836102ebd96977bda9e9bb5e343cc49e88a7fa4deb6b6be4']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -275,6 +288,46 @@ const Book31=(()=>{"""),
 from .plain_view import LABELS as VIEW
 LABELS+=VIEW
 
+# Only abbreviate repetitive directory names in the original list of PDF
+# attachments. Both the source and inverse are checked byte for byte. No
+# DOM, JavaScript imports, expressions, network inputs or invoice data.
+REF_START=b'     const inventory='
+REF_HASH='99575f64612bec90e6c77464550f4bca71727faee11492c332cd8e2adb2f6a2d'
+REF_WORDS=(b'https://docs.eaeunion.org/upload/iblock/',b'origin/cache/objects/',
+           b'https://eec.eaeunion.org/',b'https://docs.eaeunion.org/',b'/catr/ett/',
+           b'eec-acts/',b'https://')
+def local_index(script,reverse=False):
+    require(script.count(REF_START)==1,BAD)
+    first,_,body=script.partition(REF_START)
+    value,sep,last=body.partition(b'\n')
+    require(sep and first and last,BAD)
+    words=list(zip((bytes([m])for m in b'~!*^|{}'),REF_WORDS))
+    suffix=b''.join(b".replaceAll('"+k+b"','"+v+b"')"for k,v in words)
+    sep1=b'.concat('
+    start=b"JSON.parse('"
+    tail=b"'"+suffix+b').flat(1)'
+    if reverse:
+        require(value.startswith(start)and value.endswith(tail),BAD)
+        short=value[len(start):-len(tail)]
+        for k,v in words:short=short.replace(k,v)
+        require(short.count(b'\n')==0 and short.count(b'\\n')==0,BAD)
+        two=decode(short)
+        require(type(two)is list and all(type(z)is list for z in two)and [len(z)for z in two]==[357,20,14,240],BAD)
+        expanded=raw(two[0])+sep1+b','.join(raw(z)for z in two[1:])+b')'
+        require(sha(expanded)==REF_HASH,BAD)
+    else:
+        require(sha(value)==REF_HASH and value.count(sep1)==1 and value.endswith(b')'),BAD)
+        left,right=value[:-1].split(sep1)
+        # The dictionary changes string content in JSON data only.
+        short=b'['+left+b','+right+b']'
+        require(raw(decode(short))==short,BAD)
+        require(not any(t in short for t in (b"'",b'\\',b'<',b'\n',b'\r',b'\xe2\x80\xa8',b'\xe2\x80\xa9')),BAD)
+        for k,v in words:
+            require(k not in short and v in short,BAD)
+            short=short.replace(v,k)
+        expanded=start+short+tail
+    return first+REF_START+expanded+sep+last
+
 def display_units(html,reverse=False):
     """Apply specific UI edits only to a known build. Verify both directions."""
     if b'id="check58"' not in html and START not in html and STOP not in html:
@@ -287,11 +340,12 @@ def display_units(html,reverse=False):
     old,new=(DISPLAY_NEW,DISPLAY_OLD) if reverse else (DISPLAY_OLD,DISPLAY_NEW)
     def receipt(b):return [len(b.decode('utf8').encode('utf-16-le'))//2,sha(b)]
     require(receipt(before)==old,BAD)
-    after=before
+    after=local_index(before,True) if reverse else before
     for a,b in (reversed(LABELS) if reverse else LABELS):
         a,b=(b.encode(),a.encode()) if reverse else (a.encode(),b.encode())
         require(after.count(a)==1,BAD)
         after=after.replace(a,b,1)
+    if not reverse:after=local_index(after)
     require(receipt(after)==new,BAD)
     pins=PIN.findall(html)
     require(len(pins)==1 and len(decode(pins[0]))==6 and decode(pins[0])[-1]==old,BAD)
@@ -357,13 +411,13 @@ def local_day(html,reverse=False):
     require(replaced.count(old_note)==1 and new_note not in replaced,BAD)
     return replaced.replace(old_note,new_note,1)
 
-def insert(html,who,manifest,backup,ip=None,eac=None):
+def insert(html,who,manifest,backup,ip=None,eac=None,table=None):
     require(html.count(END)==1 and not html.split(END)[1].strip() and
             OPEN not in html and CLOSE not in html and LOAD not in html,BAD)
-    addition=marker(who,manifest,backup,ip=ip,eac=eac)
+    addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table)
     return boot(display_units(local_day(html)),addition).replace(END,addition+END)
 
-def strip(html,manifest,backup,who=None,ip=None,eac=None):
+def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None):
     """Restore the original core after verifying both web display adjustments."""
     if OPEN not in html:
         require(who is None and ip is None and CLOSE not in html and LOAD not in html,BAD)
@@ -374,10 +428,10 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None):
     require(len(info)<16000 and LOAD in html and after.endswith((CLOSE+END,CLOSE+END+b'\n',CLOSE+END+b'\r\n')),BAD)
     r=decode(info)
     require(type(r)is dict and 'source'in r,BAD)
-    original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac)
+    original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table)
     core=display_units(boot(prefix+tail.partition(CLOSE)[2],original,reverse=True),reverse=True)
     core=local_day(core,reverse=True)
-    require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac)==html,BAD)
+    require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table)==html,BAD)
     return core
 
 def read_files(root):

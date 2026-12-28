@@ -403,6 +403,7 @@
    placement(heading.closest('dialog')?.querySelector('.body58>.stack58'),k,true)
   const fix=by('code56')
   if(fix)placement(fix.closest('.correct56'),turnCode(fix.value))
+  printedUI()
  }
  document.addEventListener('input',e=>{
   if(['v271q','lookup58','code56','q18_code','dayDate2758','dayCode2758'].includes(e.target.id))match()
@@ -651,6 +652,7 @@
   if(offset!==expected.bytes)throw Error('different')
   const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',contents)),n=>n.toString(16).padStart(2,'0')).join('')
   if(sha!==expected.sha256)throw Error('different')
+  return contents
  }
  async function check(quiet=false){
   if(busy)return
@@ -664,7 +666,8 @@
    // small descriptors as well. Data packets stay lazy and independently pinned.
    if(receipt.troisMeta)await validate('trois.json',receipt.troisMeta,ctrl.signal)
    if(receipt.eacMeta)await validate('eac.json',receipt.eacMeta,ctrl.signal)
-   if(receipt.backup||receipt.troisMeta||receipt.eacMeta)await validate('data/manifest.json',receipt.manifest,ctrl.signal)
+   if(receipt.printedMeta)await validate('ett-table.json',receipt.printedMeta,ctrl.signal)
+   if(receipt.backup||receipt.troisMeta||receipt.eacMeta||receipt.printedMeta)await validate('data/manifest.json',receipt.manifest,ctrl.signal)
    state='valid';checked=Date.now()
   }catch(err){state=err?.message==='different'?'mismatch':'offline'}
   finally{

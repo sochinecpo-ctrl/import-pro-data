@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import dailylog, ettcheck, gate, hosted, ledger, model, standby
+from . import dailylog, ettcheck, gate, hosted, ledger, model, printed, standby
 from .core import Refuse, code, day, decode, official, put, require, sha, today
 
 MANIFEST = 'data/manifest.json'
@@ -117,6 +117,7 @@ class Catalogue:
     data: dict
     release: dict
     difference: dict | None
+    observation: tuple | None = None
 
     def card(self, key):
         """JSON-safe reference for a 10-character ASCII string. Does not issue requests."""
@@ -136,10 +137,22 @@ class Catalogue:
                             status=info['status'], published=info['published'],
                             effective=info['effective'], oldCode=ettcheck.LEGACY,
                             options=list(ettcheck.NEW), automatic=False)
+        seen = None
+        if self.observation:
+            meta, table = self.observation
+            seen = dict(source='EEC', status=meta['status'], observed=meta['table']['observed'],
+                        codes=meta['table']['rows'], applied=False, record=printed.lookup(meta,table,key))
+            if meta['status']=='read':
+                latest = seen['record']
+                if (not latest and item) or (latest and (not item or not column or
+                        latest['baseColumn']!=column['text'] or latest['notes']!=column['notes'] or
+                        latest['checks']!=item['checks'])):
+                    status='hold'
         return dict(format='importpro-public-card/1', code=key, name=item['name'] if item else None,
                     status=status, baseColumn=column, rateAtSnapshot=ref, declarationRate=None, total=None,
                     scope=SCOPE, checks=copy.deepcopy(item['checks']) if item else None,
-                    currentComparison=signal, advisory=advisory, release=copy.deepcopy(self.release))
+                    currentComparison=signal, advisory=advisory, release=copy.deepcopy(self.release),
+                    **({'printedTariff':seen} if seen is not None else {}))
 
 
 def _load(read, *, edition=None, pin=None, tag=''):
@@ -173,6 +186,18 @@ def _load(read, *, edition=None, pin=None, tag=''):
         trace = log['trace']
         evidence = ledger.unpack(trace, fetch('data/'+trace['path'], trace['bytes'], trace['sha256']))
         dailylog.check_trace(evidence, log)
+    observation = None
+    require((printed.META in checks)==(printed.FILE in checks), printed.BAD)
+    if printed.META in checks and key==manifest['head']:
+        metadata = fetch(printed.META,1200,checks[printed.META])
+        packet = fetch(printed.FILE,printed.PACK,checks[printed.FILE])
+        meta = printed.check_pair(metadata,packet)
+        printed.bound(meta,log)
+        table = printed.decode_table(packet)
+        require(dailylog.at_day(meta['table']['observed'])<=today(), printed.BAD)
+        if meta['status']=='read':
+            require(printed.files(table)==ettcheck.file_list(evidence['sources']['tariff'],log), printed.BAD)
+        observation = meta,table
     with TemporaryDirectory(prefix='ipro-card-') as directory:
         out = Path(directory)
         for meta in _path(manifest['versions'], key):
@@ -192,7 +217,7 @@ def _load(read, *, edition=None, pin=None, tag=''):
                    selectedIsPublishedHead=key == manifest['head'], publishedHead=manifest['head'],
                    publishedAsOf=manifest['date'], inventorySha256=sha(listing),
                    pinChecked=pin is not None, latestCheck=report)
-    return Catalogue(data, details, comparison)
+    return Catalogue(data, details, comparison, observation)
 
 
 def open_catalogue(site=None, *, edition=None, pin=None):

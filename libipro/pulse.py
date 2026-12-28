@@ -176,6 +176,19 @@ def row_html(k,r,v):
             f'<p>{info} Получено ответов — {number(r["seen"])}. Повторно подтверждено — {number(r["reused"])}.</p>'
             f'{backup}<div>SHA-256 списка квитанций<code>{r["evidence"]}</code></div></div></details></li>')
 
+def printed_html(table):
+    if table is None:return ''
+    t=table['table']
+    label={'read':'Получена таблица','review':'Изменения требуют проверки. Сохранена таблица',
+           'unavailable':'Обновить таблицу не удалось. Сохранена таблица',
+           'retained':'Копия таблицы'}[table['status']]
+    return (f'<section class="block" aria-labelledby="ett-head"><h2 id="ett-head">Базовые ставки ЕЭК</h2>'
+            f'<p>{label} на {reading_time(t["observed"])}. Кодов — {number(t["rows"])}. '
+            'В разделах «Товар и код» и «Ежедневные обновления» можно открыть нужную страницу тарифа.</p>'
+            '<p>Таблица служит для сверки. Дата расчётной базы указана вверху страницы.</p>'
+            '<div class="bar"><a href="https://eec.eaeunion.org/comission/department/catr/ett/" '
+            'target="_blank" rel="noreferrer noopener">Тариф на сайте ЕЭК ↗</a></div></section>')
+
 def register_html(ip):
     if ip is None:return ''
     from .trois import PORTAL, url, evidence
@@ -247,9 +260,9 @@ def last_contact(sync,reserve):
         return (rounds['at'],f"Повтор · попытка {rounds['last']} из 4. Общий обход № {rounds['full']} завершён {reading_time(rounds['finished'])}.")
     return sync['at'],'Общий обход · попытка '+str(sync['attempt'])+' из 4'
 
-def render(who,manifest,backup,ip=None,eac=None):
+def render(who,manifest,backup,ip=None,eac=None,table=None):
     from .status_view import STYLE,LOGO
-    a=sb.payload(who,manifest,backup,ip=ip,eac=eac)
+    a=sb.payload(who,manifest,backup,ip=ip,eac=eac,table=table)
     run=a['source']
     issued=run['event']=='schedule'
     m=decode(manifest)
@@ -283,7 +296,7 @@ def render(who,manifest,backup,ip=None,eac=None):
     script=P(__file__).with_name('pulse.js')
     require(script.is_file()and not script.is_symlink()and 0<script.stat().st_size<20000,FAIL)
     pins=dict(manifest=a['manifest'],backup=a['backup'],day=a['day'],edition=a['date'],at=a['at'],origin=run)
-    for k in ('troisMeta','eacMeta'):
+    for k in ('troisMeta','eacMeta','printedMeta'):
         if k in a:pins[k]=a[k]
     js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+'\n})();'
     require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
@@ -314,7 +327,7 @@ def render(who,manifest,backup,ip=None,eac=None):
 <p class="muted">Проверка разовая. Браузер запрашивает у GitHub только сведения о задании и плановых запусках. Данные поставок не передаются. Если к 08:00 МСК нового события нет, появится предупреждение.</p>
 <noscript>Для повторной сверки в браузере включите JavaScript или откройте журнал GitHub.</noscript></section>
 <section aria-labelledby="sources"><h2 id="sources" tabindex="-1">Источники по разделам</h2><p class="lead">Откройте строку, чтобы увидеть последнюю успешную сверку и контрольную сумму. Резерв помогает заметить изменения. Для расчёта его недостаточно.</p>
-{view}</section>{register_html(ip)}{conform_html(eac)}
+{view}</section>{printed_html(table)}{register_html(ip)}{conform_html(eac)}
 <section class="block foot" aria-labelledby="verify"><h2 id="verify">Как проверить выпуск</h2>
 <p>Основные файлы загружаются по HTTPS. Данные резервного канала HTTP требуют сверки с первоисточником. Если основной источник недоступен, новая сумма на основании резерва не появляется.</p>
 <div>Идентификатор расчётной базы<code>{a['edition']}</code></div>
@@ -324,29 +337,30 @@ def render(who,manifest,backup,ip=None,eac=None):
 <p class="muted">Результат калькулятора предварительный. Проверка файлов не подтверждает применимость ставок, льгот или мер по вашей декларации.</p></section>
 </main><script>{js}</script></body></html>""".encode('utf8')
 
-def check(data,who,manifest,backup,ip=None,eac=None):
-    require(type(data)is bytes and 0<len(data)<88000 and data==render(who,manifest,backup,ip=ip,eac=eac),FAIL)
+def check(data,who,manifest,backup,ip=None,eac=None,table=None):
+    require(type(data)is bytes and 0<len(data)<88000 and data==render(who,manifest,backup,ip=ip,eac=eac,table=table),FAIL)
     return True
 
-def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None):
+def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None,table=None):
     """Validate the home page and the separate status file as a pair."""
     if sb.OPEN not in doc:
-        require(view is None and expected is None and ip is None and eac is None,FAIL)
+        require(view is None and expected is None and ip is None and eac is None and table is None,FAIL)
         return doc
-    bare=sb.strip(doc,manifest,backup,expected,ip=ip,eac=eac)
+    bare=sb.strip(doc,manifest,backup,expected,ip=ip,eac=eac,table=table)
     who=decode(doc.split(sb.OPEN,1)[1].split(sb.LOAD,1)[0])['source']
-    check(view,who,manifest,backup,ip=ip,eac=eac)
+    check(view,who,manifest,backup,ip=ip,eac=eac,table=table)
     return bare
 
 def local(folder,doc,expected=None):
     p=P(folder)/'status.html'
     require(not p.is_symlink()and(not p.exists() or p.is_file()and p.stat().st_size<88000),FAIL)
-    from . import trois, conformity
+    from . import trois, conformity, printed
+    table=printed.local(folder)
     eac=conformity.local(folder)
     ip=trois.check_pair(*trois.local_files(folder))
     if sb.OPEN not in doc:
-        require(not p.exists()and expected is None and ip is None and eac is None,FAIL)
+        require(not p.exists()and expected is None and ip is None and eac is None and table is None,FAIL)
         return doc
-    return confirm(doc,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac)
+    return confirm(doc,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac,table=table)
 
 if __name__=='__main__':raise SystemExit(cli())

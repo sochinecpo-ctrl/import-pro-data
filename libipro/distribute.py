@@ -11,7 +11,7 @@ H=r'[a-f0-9]{64}'
 OBJ=r'(?:snapshots|deltas|diff)/\d{4}-\d\d-\d\d-'+H+r'\.json\.gz'
 FOLDER=H+r'-[a-f0-9]{12}'
 NAMES=re.compile(r'state/(?:'
-    r'SHA256SUMS\.txt|trois\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|(?:joblog|daily-index|health)\.json'
+    r'SHA256SUMS\.txt|trois\.json\.gz|ett-table\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|(?:joblog|daily-index|health)\.json'
     r'|history/(?:releases|entries|pending|declined)/'+H+r'\.json'
     r'|public/(?:changelog\.md|manifest\.json)'
     r'|(?:history|public)/'+OBJ+
@@ -66,11 +66,13 @@ def webify(folder,pin):
                 started.stat().st_size<=8000,'Проверьте запись запуска')
         event=read(started)
         from . import trois, conformity
+        from . import printed
+        table=printed.local(root)
         site_inputs=sitebadge.read_files(root)
         ip=trois.check_pair(*trois.local_files(root))
         docs=conformity.local(root)
-        b=sitebadge.insert(b,event,*site_inputs,ip=ip,eac=docs)
-        put(root/'status.html',pulse.render(event,*site_inputs,ip=ip,eac=docs),immutable=True)
+        b=sitebadge.insert(b,event,*site_inputs,ip=ip,eac=docs,table=table)
+        put(root/'status.html',pulse.render(event,*site_inputs,ip=ip,eac=docs,table=table),immutable=True)
     put(homepage,b)
     seal_files(root)
     restore_web(root,pin)
@@ -104,7 +106,7 @@ def program(where):
             'Изменена программа')
     return target,meta['sha256']
 
-PUBLIC=re.compile(r'(?:index\.html|status\.html|reserve\.json|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
+PUBLIC=re.compile(r'(?:index\.html|status\.html|reserve\.json|ett-table\.json(?:\.gz)?|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
                   r'|supplements/(?:exchange|practice|quotas|acts|sugar|checks)-'+H+r'\.json\.gz))')
 CHECK='SHA256SUMS.txt'
 def seal_files(folder,*,state=False,verify=False):

@@ -69,7 +69,8 @@ const check=async()=>{
   if(pins.backup)await verify('./reserve.json',pins.backup)
   if(pins.troisMeta)await verify('./trois.json',pins.troisMeta)
   if(pins.eacMeta)await verify('./eac.json',pins.eacMeta)
-  if(pins.backup||pins.troisMeta||pins.eacMeta)await verify('./data/manifest.json',pins.manifest)
+  if(pins.printedMeta)await verify('./ett-table.json',pins.printedMeta)
+  if(pins.backup||pins.troisMeta||pins.eacMeta||pins.printedMeta)await verify('./data/manifest.json',pins.manifest)
   const today=utcDay(Date.now())
   visibleDay=today
   if(pins.edition>today||pins.day>today||Date.parse(pins.origin.start)>Date.now()+300000){
