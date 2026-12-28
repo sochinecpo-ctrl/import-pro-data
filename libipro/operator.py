@@ -137,6 +137,17 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
             print('::warning::Изменения ЕАЭС подтверждены не полностью. Проверьте документ по номеру в реестре.',flush=True)
         if op=='update' and meta['orgStatus']!='ok':
             print('::warning::Не подтверждена новая выгрузка реестра органов. Сверьте состояние органа отдельно.',flush=True)
+        # Optional, contact-free public reference. A failed registry fetch cannot approve
+        # a payment, erase the other two indexes or prolong the mandatory source checks.
+        from . import fts_guide
+        guide=fts_guide.stage(st.home,path,prior,op,reading_end)
+        row['guide']=guide
+        for k,label in [('svh','СВХ'),('port','Места хранения'),('doc','Графа 44')]:
+            part=guide['parts'][k]
+            print('Справочник ФТС · '+label+' · '+part['status']+' · '+part['date']+' · '+
+                  str(part['rows'])+' записей',flush=True)
+            if part['status']in ('review','unavailable')or part['hidden']:
+                print('::warning::'+label+' · Сверьте источник. Неподтверждённые описания не используются.',flush=True)
     row.update(at=now(),action=op,active=st.current()['head'],exported=deploy or status_only,healthOnly=status_only)
     put(log,(prior+[row])[-180:])
     protect=frozenset()

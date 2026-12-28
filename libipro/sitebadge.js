@@ -667,7 +667,8 @@
    if(receipt.troisMeta)await validate('trois.json',receipt.troisMeta,ctrl.signal)
    if(receipt.eacMeta)await validate('eac.json',receipt.eacMeta,ctrl.signal)
    if(receipt.printedMeta)await validate('ett-table.json',receipt.printedMeta,ctrl.signal)
-   if(receipt.backup||receipt.troisMeta||receipt.eacMeta||receipt.printedMeta)await validate('data/manifest.json',receipt.manifest,ctrl.signal)
+   if(receipt.guideMeta)await validate('fts-guide.json',receipt.guideMeta,ctrl.signal)
+   if(receipt.backup||receipt.troisMeta||receipt.eacMeta||receipt.printedMeta||receipt.guideMeta)await validate('data/manifest.json',receipt.manifest,ctrl.signal)
    state='valid';checked=Date.now()
   }catch(err){state=err?.message==='different'?'mismatch':'offline'}
   finally{

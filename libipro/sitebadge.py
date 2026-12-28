@@ -46,7 +46,7 @@ def retry_rounds(log,probes):
     return dict(full=full,last=last,finished=last_step,at=later[-1]['at'],
                 trace=log['trace']['sha256'])
 
-def payload(who,manifest,backup,ip=None,eac=None,table=None):
+def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     require(type(manifest)is bytes and 0<len(manifest)<=900000,BAD)
     m=decode(manifest)
     require(type(m)is dict and m.get('simulation',False)is False and day(m.get('date')) and
@@ -117,6 +117,10 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None):
             require(t['listHash']==x['table']['catalogue']and t['observed']==x['table']['rows'],BAD)
         out['printed']=x
         out['printedMeta']=file_info(raw(x))
+    if guide is not None:
+        from . import fts_guide as fg
+        out['guide']=fg.evidence(guide)
+        out['guideMeta']=file_info(raw(guide))
     if log is not None:out['panel']=filter_rows(log,out['reserve'])
     return out
 
@@ -219,7 +223,7 @@ def pack_css(js):
         js=before+start+code+right+suffix+stop[len(right):]+tail
     return js
 
-def display_source(*,with_table=False):
+def display_source(*,with_table=False,with_guide=False):
     def file(name,limit):
         path=P(__file__).with_name(name)
         require(path.is_file()and not path.is_symlink()and 0<path.stat().st_size<limit,BAD)
@@ -229,6 +233,10 @@ def display_source(*,with_table=False):
     # Only a site with an independently checked table can offer this drawer.
     if with_table: guide+=file('printed.js',16500)
     else: guide+=b'\n const printedUI=()=>{}\n'
+    if with_guide:
+        require(source.count(b'  printedUI()\n')==1,BAD)
+        source=source.replace(b'  printedUI()\n',b'  printedUI()\n  guideUI()\n')
+        guide+=file('fts_guide.js',16500)
     dates=period_rows(file('period-index.json',8000))
     marker=b'/*PERIOD-INDEX*/'
     require(guide.count(marker)==1,BAD)
@@ -240,10 +248,10 @@ def display_source(*,with_table=False):
     require(b'</script' not in joined.lower() and END not in joined and b'\r'not in joined,BAD)
     return compact_source(without_notes(pack_css(joined)))
 
-def marker(who,manifest,backup,ip=None,eac=None,table=None):
-    info=raw(payload(who,manifest,backup,ip=ip,eac=eac,table=table))
+def marker(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
+    info=raw(payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide))
     require(b'<' not in info and b'>' not in info and len(info)<16000,BAD)
-    return OPEN+info+LOAD+display_source(with_table=table is not None)+CLOSE
+    return OPEN+info+LOAD+display_source(with_table=table is not None,with_guide=guide is not None)+CLOSE
 
 PIN=re.compile(rb'const expected=(\[\[[0-9]+,"[0-9a-f]{64}"\](?:,\[[0-9]+,"[0-9a-f]{64}"\]){5,7}\])\n')
 
@@ -411,16 +419,16 @@ def local_day(html,reverse=False):
     require(replaced.count(old_note)==1 and new_note not in replaced,BAD)
     return replaced.replace(old_note,new_note,1)
 
-def insert(html,who,manifest,backup,ip=None,eac=None,table=None):
+def insert(html,who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     require(html.count(END)==1 and not html.split(END)[1].strip() and
             OPEN not in html and CLOSE not in html and LOAD not in html,BAD)
-    addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table)
+    addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     return boot(display_units(local_day(html)),addition).replace(END,addition+END)
 
-def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None):
+def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     """Restore the original core after verifying both web display adjustments."""
     if OPEN not in html:
-        require(who is None and ip is None and CLOSE not in html and LOAD not in html,BAD)
+        require(who is None and ip is None and guide is None and CLOSE not in html and LOAD not in html,BAD)
         return html
     require(html.count(OPEN)==html.count(LOAD)==html.count(CLOSE)==1,BAD)
     prefix,_,tail=html.partition(OPEN)
@@ -428,10 +436,10 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None):
     require(len(info)<16000 and LOAD in html and after.endswith((CLOSE+END,CLOSE+END+b'\n',CLOSE+END+b'\r\n')),BAD)
     r=decode(info)
     require(type(r)is dict and 'source'in r,BAD)
-    original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table)
+    original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     core=display_units(boot(prefix+tail.partition(CLOSE)[2],original,reverse=True),reverse=True)
     core=local_day(core,reverse=True)
-    require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table)==html,BAD)
+    require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)==html,BAD)
     return core
 
 def read_files(root):
