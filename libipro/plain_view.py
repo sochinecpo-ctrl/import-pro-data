@@ -25,7 +25,7 @@ def utility(name):
 JS="""
    const viewStyle22=document.createElement('style')
    viewStyle22.textContent=\x60"""+styles()+styles('trois.css')+styles('documents.css')+styles('choices.css')+"""\x60
-   viewStyle22.textContent+=\x60"""+styles('tasks.css')+styles('calendar.css')+"""\x60
+   viewStyle22.textContent+=\x60"""+styles('tasks.css')+styles('calendar.css')+styles('invoice_day.css')+"""\x60
    document.head.append(viewStyle22)
 """+utility('choices.js')+"""   // A verified quote is useful even before the other independent sources
    // recover. Do not rewrite paid amounts, a pinned copy or an in-progress edit.
@@ -877,7 +877,7 @@ LABELS+=PRACTICE_NUDGE
 BASIS_LABEL31=(("return '<div class=\"policy27\"><span><b>Расходы '+ent(who||'требуют проверки')+'</b> · '+\n      (q.deduct==='Полностью'?'НДС к вычету':'НДС в себестоимости')+'</span>'+\n      b58('editBasis27',ic('edit',16)+'<span class=\"v271hidemob\">Распределение и НДС</span>','text58','aria-label=\"Распределение и НДС. Изменить способ распределения расходов и вычет НДС\"')+'</div>'",
 "return '<div class=\"policy27\"><span><b>Расходы '+ent(who||'требуют проверки')+'</b><span class=\"divider31\"> · </span><span class=\"vat31\">'+\n      (q.deduct==='Полностью'?'НДС к вычету':'НДС в себестоимости')+'</span></span>'+\n      b58('editBasis27',ic('edit',16)+'<span class=\"change31\">Изменить</span>','text58','aria-label=\"Изменить распределение расходов и вычет НДС\"')+'</div>'"),
 ("row[2]=(h?h+'. ':'')+fxDay61(own.q.date)+'. Ставки по дате ДТ. Одна декларация.'",
-"const day31=today()\n    const valid31=official.date===day31&&own.q.date===day31&&Desk58.verifiedDay22()\n    const label31=official.date>day31?'Проверьте дату устройства.':\n      valid31?'Источники сверены на дату ДТ.':'На '+dateLabel(day31)+' не подтверждена.'\n    row[2]='База '+dateLabel(official.date)+'. '+label31+' '+(h?h+'. ':'')+fxDay61(own.q.date)+'. Ставки по дате ДТ. Одна декларация.'"),
+"const day31=today()\n    const valid31=official.date===day31&&own.q.date===day31&&Desk58.verifiedDay22()\n    const label31=official.date>day31?'Проверьте дату устройства.':\n      valid31?'Источники сверены на дату ДТ.':'На '+dateLabel(day31)+' не подтверждена.'\n    const stop=DayRates34.guard(source.q)||Editions27.block(source.q)\n    if(!source.a.r){\n     row[2]=(h?h+'. ':'')+fxDay61(source.q.date)+'. '+(stop||'Уточните условия ввоза.')+' Вопросы по инвойсу. Суммы платежей не рассчитаны.'\n     return\n    }\n    if(stop||stage!==3||!active||active!==source||source.q.date!==today()&&own.dateOk264!==today())throw Error('Подтвердите дату расчёта заново.')\n    row[2]='Ставки на '+dateLabel(official.date)+'. '+label31+' '+(h?h+'. ':'')+fxDay61(own.q.date)+'. Одна декларация. Расчёт справочный, окончательное решение за декларантом.'"),
 ("paintDone,entry,steps,bill:bill58,holdDisplay272,holdCard272,",
  "paintDone,entry,steps,bill:bill58,verifiedDay22,holdDisplay272,holdCard272,"),)
 LABELS+=BASIS_LABEL31

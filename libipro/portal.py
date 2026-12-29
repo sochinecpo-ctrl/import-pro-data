@@ -43,7 +43,7 @@ def eligible(log,events,anchor):
         if key=='documents':allowed={TLS+DOC+k for k in anchor['pdf']}
         else:allowed={russian_index_url(key,start(key,log['day']),log['day'],1)}
         matching=[x for x in events if x.get('url')in allowed and x.get('error')]
-        if len(matching)==1 and re.fullmatch(r'(?:URLError <urlopen error (?:timed out|\[Errno (?:60|110)\] (?:Operation|Connection) timed out)>|(?:socket\.timeout|TimeoutError) timed out)',matching[0]['error']):
+        if len(matching)==1 and not matching[0].get('mixedFailure') and re.fullmatch(r'(?:URLError <urlopen error (?:timed out|\[Errno (?:60|110)\] (?:Operation|Connection) timed out)>|(?:socket\.timeout|TimeoutError) timed out)',matching[0]['error']):
             result.append(key)
     return result
 

@@ -149,6 +149,11 @@ DISPLAY += (
      const warning=tariffHold13(cleanTN40(String(row[i]??'')),x.base)
      if(warning)return warning
     }
+    if(!date18(x.base)||x.base>today()||x.awaitingDate35||x.asOf27!==x.base||
+       !Editions27.versions().some(e=>e.id===x.edition27&&e.asOf===x.base&&!e.hold))
+     return 'Дата ДТ или редакция сохранённого расчёта не подтверждена. Суммы скрыты. Откройте исходные данные.'
+    if(x.base===today()&&(DayRates34.reason(x.base)||Editions27.block({date:x.base,pin27:x.edition27})))
+     return 'Расчёт на сегодня требует повторной проверки. Откройте сохранённые данные.'
     return ''
    }
    function recorded58(q,full=false){"""),

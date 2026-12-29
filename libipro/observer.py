@@ -8,6 +8,7 @@ import http.client, socket, ssl, time, urllib.error, urllib.request
 from .core import *
 from . import crosscheck as cross, dailylog as dl, standby as public, sources
 from .fetch import UA
+from . import connection
 
 MAX=3_000_000
 FAILURE_TYPES = {
@@ -67,7 +68,7 @@ def _get(url, timeout, cap):
 def _direct(url,timeout,cap):
     # Only callers below assemble the URL, never use a link from the network.
     req = urllib.request.Request(url,headers={'User-Agent':UA,'Accept-Encoding':'identity'},method='GET')
-    opener=urllib.request.build_opener(NoRedirect())
+    opener=connection.opener(url,NoRedirect())
     started=time.monotonic()
     with opener.open(req,timeout=timeout) as f:
         require(f.status==200 and f.geturl()==url and f.headers.get('Content-Encoding','identity')=='identity',
@@ -116,11 +117,16 @@ def recheck(data,items,attempt,fetch=_get,pause=time.sleep):
         any(data['steps'][k]['reason']!='network' or data['steps'][k]['seen'] for k in miss)):return None
     table=primary_urls(data['day'],items)
     def probe(k,url):
+        started=time.monotonic()
         try:
             got=fetch(url,12,50_000_000 if k=='documents' else 8_000_000)
             require(isinstance(got,bytes) and bool(got),'Пусто')
             return 'response'
-        except Exception as e:return failure(e)
+        except Exception as e:
+            if connection.preconnect(e):
+                elapsed=round(time.monotonic()-started,1)
+                print(f'{dl.TITLES[k]} · соединение не установлено за {elapsed} с. Данные не получены.',flush=True)
+            return failure(e)
     outcomes=group_reads({k:table[k] for k in public.PRIMARY if k in miss},probe,pause)
     return dict(attempt=attempt,at=now(),outcomes=outcomes)
 

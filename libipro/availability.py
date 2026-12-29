@@ -36,7 +36,8 @@ def category(s):
 
 
 def note(events):
-    counts = Counter(category(e['error']) for e in events if e.get('error'))
+    counts = Counter('не удалось подключиться' if e.get('phase')=='connect' else category(e['error'])
+                     for e in events if e.get('error'))
     if not counts:
         return None
     labels = [f'{name} × {n}' for name,n in sorted(counts.items())[:5]]

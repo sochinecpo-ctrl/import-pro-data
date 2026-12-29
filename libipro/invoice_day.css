@@ -1,0 +1,11 @@
+.invoiceDay35{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr);font-size:16px;line-height:1.45}
+.invoiceDay35 label{font-weight:650;color:#142c42}
+.invoiceDay35 input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:46px;padding:9px 10px;font-size:16px;color:#122736;background:white;border-radius:9px;border:1px solid #728896}
+.invoiceDay35 input:focus-visible{outline:3px solid #026750;outline-offset:2px}
+.invoiceDay35 .dayOptions35{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.invoiceDay35 .dayOptions35 button,#flow53 #dates61 button{white-space:normal;overflow-wrap:anywhere;font-size:15px;text-decoration:underline;min-height:42px}
+.invoiceDay35 #dayInfo3558{font-size:15px;color:#18384d;background:#edf4f8;padding:13px 15px;border-radius:11px}
+.invoiceDay35 #dayInfo3558.hold35{background:#fff4e1;color:#653d0f}
+#flow53 .callout58[data-day-hold35]{flex-wrap:wrap}
+#flow53 .callout58[data-day-hold35] div{flex:1 1 240px;min-width:0}
+#flow53 #dates61 button:focus-visible{outline:2px solid #00785d;outline-offset:3px}

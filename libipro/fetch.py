@@ -1,6 +1,7 @@
 """GET only, public HTTPS with strict redirect validation. Zero API keys, cookies or forms."""
 from __future__ import annotations
 from .core import *
+from . import connection
 import concurrent.futures as cf
 import dataclasses, threading, time, urllib.error, urllib.request, email.utils, random, io, http.client, ssl
 MAX=50_000_000
@@ -56,7 +57,7 @@ class Download:
     def _open(self,url,headers,limit):
         # TLS is verified using the system trust store. Never retry with certificate checks disabled.
         request=urllib.request.Request(official(url),headers=headers,method='GET')
-        op=urllib.request.build_opener(Redirect())
+        op=connection.opener(url,Redirect())
         try:
             with op.open(request,timeout=self.timeout)as fp:
                 official(fp.geturl())
@@ -150,7 +151,7 @@ class Download:
                 cached=f
                 for field,head in (('etag','If-None-Match'),('modified','If-Modified-Since')):
                     if prev.get(field)and headersafe(prev[field]):h[head]=prev[field]
-        reason=''
+        reason='';opening=False;other_failure=False
         for attempt in range(self.retries+1):
             self.reserve(url)
             self._pause(url);self.reserve(url);retrieved=now()
@@ -172,6 +173,7 @@ class Download:
                     prev={'url':url,'sha':key,'receivedAt':row.receivedAt,'etag':resp.get('ETag'),'modified':resp.get('Last-Modified')}
                 else:
                     reason='HTTP '+str(status)
+                    other_failure=True
                     if status not in (408,425,429,500,502,503,504):break
                     if attempt<self.retries:
                         retry=resp.get('Retry-After','')
@@ -186,8 +188,19 @@ class Download:
                 return row
             except (TimeoutError,ConnectionError,OSError,http.client.HTTPException,urllib.error.URLError,EOFError) as exc:
                 reason=type(exc).__name__+' '+str(exc)[:155]
+                if not isinstance(getattr(exc,'reason',exc),TimeoutError):other_failure=True
+                if self.until is not None and not self.custom and connection.preconnect(exc):
+                    # All resolved addresses have just failed. The other endpoints
+                    # and the hourly full retries still run. Never reuse an old body.
+                    opening=True
+                    break
                 if attempt<self.retries and not self.custom:time.sleep(2**attempt)
-        with self.lock:self.events.append({'url':url,'error':reason,'attempts':attempt+1,'checkedAt':now()})
+        event={'url':url,'error':reason,'attempts':attempt+1,'checkedAt':now()}
+        if opening:event['phase']='connect'
+        # A response or TLS error before the last TCP timeout is not proof
+        # of a pure connection outage. Do not start the optional HTTP check.
+        if attempt and other_failure:event['mixedFailure']=True
+        with self.lock:self.events.append(event)
         raise Refuse('Нет ответа источника · '+url[:128]+' · '+reason)
     def batch(self,urls):
         unique=list(dict.fromkeys(urls))
