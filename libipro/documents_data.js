@@ -145,7 +145,7 @@
      const candidates=new Set([row,matched[0],...fromNumbers.map(list=>list[0])].filter(Boolean))
      if(candidates.size>1)return {conflict:true}
      const [org]=candidates
-     if(!org)return {missing:true}
+     if(!org)return doc?.length===12&&!manual?{limited:true}:{missing:true}
      if(fromNumbers.some(list=>!list.length))return {reference:true}
      if(registered&&org[2]!==registered||agency&&org[2]!==agency)return {country:true}
      if(org[3]!=='01')return {other:true}
@@ -156,6 +156,7 @@
      // establish a link. Never expose the status of a suggested body.
      if(!row&&!manual)return {indirect:true,dates,difference,ahead,s,hasId:!!fromDoc,agency:!!agency}
      const issues=[]
+     if(doc?.length===12)issues.push('В этом выпуске нет данных для сверки номера и даты аккредитации. Сверьте их по оригиналу.')
      if(ambiguous)issues.push('Этот номер документа встречается несколько раз. Автоматическая привязка отключена.')
      if(!row)issues.push('Связь с документом не установлена. Сверьте орган вручную.')
      if(ahead)issues.push('Дата регистрации аккредитации позже даты данных об органе.')

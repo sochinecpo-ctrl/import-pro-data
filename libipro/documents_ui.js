@@ -204,7 +204,7 @@
       if(revision!==token||!exists()||!output?.isConnected)return
       response(output,issuer(db,a),trigger,from)
       const box=output.closest('details')
-      if(a.conflict||a.country||a.reference||a.several||a.ambiguous||a.indirect||a.difference||a.org&&a.issues.length){
+      if(a.limited||a.conflict||a.country||a.reference||a.several||a.ambiguous||a.indirect||a.difference||a.org&&a.issues.length){
        box.querySelector('summary').textContent='Орган и дата выдачи · проверьте'
        box.querySelector('summary').classList.add('docDiff24')
       }

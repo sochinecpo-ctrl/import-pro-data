@@ -186,7 +186,7 @@ class Ring(unittest.TestCase):
         with patch.object(C,'convert',legacy_doc),patch.object(A,'convert',legacy_org):
             return self.run_day(DAY)
 
-    def test_two_windows_upgraded_only_on_byte_identical_archives(self):
+    def test_entire_window_upgraded_only_on_byte_identical_archives(self):
         a=self.legacy()
         get=lambda s:C.unpack((self.state/C.path(s)).read_bytes())['format']
         bodies=lambda:A.unpack((self.state/A.FILE).read_bytes())['format']
@@ -195,8 +195,8 @@ class Ring(unittest.TestCase):
         self.assertEqual((get(DAY),bodies()),('ipro-eac/1','ipro-issuers/1'))
         self.assertFalse(self.calls)
         result=self.run_day(DAY)
-        self.assertEqual(self.calls,[DAY,shift(DAY,-1),'org'])
-        self.assertEqual((get(DAY),get(shift(DAY,-2)),bodies()),('ipro-eac-day/2','ipro-eac/1','ipro-issuers/2'))
+        self.assertEqual(self.calls,[DAY,shift(DAY,-1),'org']+[shift(DAY,-j)for j in range(2,7)])
+        self.assertEqual((get(DAY),get(shift(DAY,-2)),bodies()),('ipro-eac-day/2','ipro-eac-day/2','ipro-issuers/2'))
         self.assertEqual(a['org']['archive'],result['org']['archive'])
         self.assertNotEqual(a['org']['sha256'],result['org']['sha256'])
         again=self.run_day(DAY)
@@ -205,6 +205,62 @@ class Ring(unittest.TestCase):
         self.assertEqual(C.local(self.root/'edition-0'),a)
         for i in range(1,7):self.run_day(shift(DAY,i))
         self.assertEqual({get(shift(DAY,i))for i in range(7)},{'ipro-eac-day/2'})
+
+    def test_backfill_only_once_for_one_week_after_primary_sources(self):
+        self.legacy()
+        result=self.run_day(DAY)
+        visits=[DAY,shift(DAY,-1),'org']+[shift(DAY,-i) for i in range(2,7)]
+        self.assertEqual(self.calls,visits)
+        self.assertEqual(result['tried'],dict.fromkeys([d for d in visits if d!='org'],'ok'))
+        for d in visits:
+            if d!='org':
+                self.assertEqual(C.unpack((self.state/C.path(d)).read_bytes())['format'],C.DATA_V)
+        self.run_day(DAY)
+        self.assertEqual(self.calls,visits[:3])
+
+    def test_archive_mismatch_during_backfill_keeps_original_and_retries_by_day(self):
+        old=self.legacy()
+        lost=shift(DAY,-4)
+        first=self.run_day(DAY,sources={lost:make(shift(lost))})
+        self.assertEqual(first['tried'].get(lost),'review')
+        self.assertEqual(old['days'][4],first['days'][4])
+        self.assertEqual(C.unpack((self.state/C.path(lost)).read_bytes())['format'],C.V)
+        self.assertEqual(self.run_day(DAY)['tried'][lost],'ok')
+        self.assertEqual(self.calls,[DAY,shift(DAY,-1),lost,'org'])
+        self.assertEqual(C.unpack((self.state/C.path(lost)).read_bytes())['format'],C.DATA_V)
+        self.assertEqual(C.local(self.root/'edition-0'),old)
+
+    def test_hold_archives_on_access_refusal(self):
+        from urllib.error import HTTPError
+        for code in (401,403,429,451,503):
+            with self.subTest(code=code):
+                err=HTTPError(C.remote(DAY),code,'no',{'Retry-After':'120'},None)
+                m=self.run_day(DAY,sources={DAY:err})
+                self.assertEqual(self.calls,[DAY])
+                self.assertEqual(m['tried'][DAY],'unavailable')
+                self.assertEqual(m['orgStatus'],'unavailable')
+                self.assertFalse(m['days'])
+
+    def test_hold_during_issuer_maintenance_preserves_pending_older_files(self):
+        from urllib.error import HTTPError
+        old=self.legacy()
+        err=HTTPError(A.URL,429,'no',{},None)
+        m=self.run_day(DAY,sources={'org':err})
+        self.assertEqual(self.calls,[DAY,shift(DAY,-1),'org'])
+        self.assertEqual(m['orgStatus'],'unavailable')
+        self.assertEqual(m['org'],old['org'])
+        self.assertEqual(m['days'][2:],old['days'][2:])
+        self.assertEqual(m['tried'][shift(DAY,-5)],'unavailable')
+        self.assertEqual(self.run_day(DAY)['tried'][shift(DAY,-5)],'ok')
+
+    def test_missing_day_does_not_mask_following_or_issuer(self):
+        from urllib.error import HTTPError
+        err=HTTPError(C.remote(DAY),404,'not published',{},None)
+        m=self.run_day(DAY,sources={DAY:err})
+        self.assertEqual(self.calls,[shift(DAY,-j) for j in range(7)]+['org'])
+        self.assertEqual(m['tried'][DAY],'unavailable')
+        self.assertEqual(m['orgStatus'],'ok')
+        self.assertEqual(len(m['days']),6)
 
     def test_migration_never_rewrites_a_previous_status(self):
         a=self.legacy(change=True)

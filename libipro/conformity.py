@@ -6,7 +6,7 @@ from public records are published. No contact data, client list or queries.
 """
 from __future__ import annotations
 import base64, datetime as dt, gzip, http.client, io, re, time, unicodedata
-import urllib.request, zipfile, zlib
+import urllib.error, urllib.request, zipfile, zlib
 from .core import MSK, P, Refuse, compressed, day, decode, now, put, raw, require, sha, shift
 from .trois import utc, NoRedirect
 from . import doc_archive as daily_history
@@ -359,6 +359,10 @@ def local(home):
         files[item.name]=item.read_bytes()
     return check_files(p.read_bytes()if p.exists()else None,files)
 
+def _pause_archive(err):
+    # Both extracts are provided by the same host. Respect rate limits and refusals.
+    return err.code in (401,403,429,451) or bool(err.headers and err.headers.get('Retry-After'))
+
 def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe):
     state=P(state);dest=P(dest)
     from . import issuers
@@ -380,14 +384,19 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
         tried.update(unresolved)
     if operation=='update':
         deadline=min(until,time.monotonic()+590)
-        # No search terms or client files are part of these requests.
-        for index in range(WINDOW):
-            d=shift(target,-index)
+        # Process both recent days, missing days, pending checks and issuers first.
+        # Add fields to older slots only when matched against the archived source.
+        hold=False
+        pending=[]
+        def check_day(d):
+            nonlocal hold
             k=path(d)
             old=ready.get(k)
-            if old and old['stamp']==d and index>=2 and d not in unresolved:continue
             if old and old['stamp']>d:raise Refuse(BAD)
             for attempt in range(2):
+                if hold:
+                    tried[d]='unavailable'
+                    break
                 if deadline-time.monotonic()<8:
                     tried.setdefault(d,'limited')
                     break
@@ -414,12 +423,28 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
                         NotImplementedError,zlib.error,EOFError):
                     tried[d]='review'
                     break
+                except urllib.error.HTTPError as err:
+                    tried[d]='unavailable'
+                    hold=_pause_archive(err)
+                    if hold or err.code not in (408,500,502,503,504):break
+                    if attempt==0 and time.monotonic()+9<deadline:time.sleep(0.45)
                 except (OSError,http.client.HTTPException):
                     tried[d]='unavailable'
                     if attempt==0 and time.monotonic()+9<deadline:time.sleep(0.45)
             print('Изменения ЕАЭС · '+d+' · '+tried[d]+(' · '+str(ready[k]['count'])if tried[d]=='ok'else''),flush=True)
+        for index in range(WINDOW):
+            d=shift(target,-index)
+            k=path(d)
+            old=ready.get(k)
+            if old and old['stamp']==d and index>=2 and d not in unresolved:
+                if unpack(packets[k])['format']==V:pending.append(d)
+                continue
+            check_day(d)
         orgstatus='limited'
         for attempt in range(2):
+            if hold:
+                orgstatus='unavailable'
+                break
             if deadline-time.monotonic()<9:break
             begin=time.monotonic()
             try:
@@ -445,6 +470,11 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
                     NotImplementedError,zlib.error,EOFError):
                 orgstatus='review'
                 break
+            except urllib.error.HTTPError as err:
+                orgstatus='unavailable'
+                hold=_pause_archive(err)
+                if hold or err.code not in (408,500,502,503,504):break
+                if attempt==0 and time.monotonic()+10<deadline:time.sleep(0.45)
             except (OSError,http.client.HTTPException):
                 orgstatus='unavailable'
                 if attempt==0 and time.monotonic()+10<deadline:time.sleep(0.45)
@@ -453,6 +483,7 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
             try:observed=probe(deadline)
             except (OSError,ValueError,http.client.HTTPException,KeyError,TypeError):
                 observed={'eaeu':{'csv':'unavailable'},'rf':dict.fromkeys(FSA,'unknown')}
+        for d in pending:check_day(d)
     attempted=clock()
     report=verify(dict(format=V,target=utc(attempted).astimezone(MSK).date().isoformat(),attempted=attempted,
                        days=sorted(ready.values(),key=lambda o:o['stamp'],reverse=True),tried=tried,observed=observed,
