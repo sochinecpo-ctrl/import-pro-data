@@ -81,3 +81,8 @@
 #book31 .slinks.nation48 a{box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;padding-block:8px}
 #book31 #b31download48[hidden]{display:none!important}
 #book31 #b31download48:not([hidden]){margin:10px 0 0;font-size:14px;line-height:1.45;color:#284454;overflow-wrap:anywhere;scroll-margin:14px}
+
+#hub58 #directory58>.tar58.past49{background:#fff8ed;border-color:#e6c38a}
+#hub58 #directory58>.tar58.past49 small{order:-2;flex-basis:100%;color:#7b4207;font-weight:680;line-height:1.4}
+#hub58 #directory58>.tar58.past49>.rate58{color:#513413}
+#hub58 #directory58>.tar58.past49 .rateRU23{color:#513413;background:transparent}

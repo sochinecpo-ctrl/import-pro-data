@@ -98,8 +98,10 @@
      (id.startsWith('72')?tiny58('В файле ЕЭК после стр. 1307 идёт стр. 1311. Сверьте общие пояснения к разделу XV.'):'')
    }
    function copyCard23(c){
-    const data=sourceCard23(c)
-    if(!data||!data.duty||c!==book58.code){
+    const data=jsonCard49(sourceCard23(c)),title=$d('codeTitle'),input=$d('lookup')
+    if(!data||c!==book58.code||data.code!==c||!title||cleanTN40(title.textContent)!==c||
+       !input||(input.value!==book58.text&&cleanTN40(input.value)!==c)||
+       data.edition!==Feed27.active()||data.asOf!==official.date||Feed27.live.busy||Feed27.live.blocked||Feed27.live.loading){
      flash('Справка не выгружена. Сверьте код, ставку и выбранную базу.')
      return
     }
@@ -138,6 +140,17 @@
     return acts.slice(0,5).map(one).join('')+(acts.length>5?
      '<details class="roll58"><summary>Другие решения · '+(acts.length-5)+'</summary>'+acts.slice(5).map(one).join('')+'</details>':'')
    }
+   function cardAge49(d,now=today()){
+    if(!date18(d)||!date18(now)||d>now)return null
+    const past=d<now
+    return {past,now,label:(past?'Архив · ':'')+'Базовый тариф ЕАЭС · '+dateLabel(d)}
+   }
+   function jsonCard49(info){
+    const a=cardAge49(info?.asOf)
+    if(!a||!info?.duty)return null
+    const scope=(a.past?'Архив. На дату выгрузки ставки и условия не подтверждены. ':'')+info.scope
+    return {...info,exportedOn:a.now,scope,declarationRate:null,total:null}
+   }
    function dutyBlock23(info){
     if(!info?.duty)return note58('Не удалось сверить ставку по коду. Проверьте источник и редакцию.','caution')
     const d=info.duty,g=info.rateGuide,a=g.noteRate
@@ -147,15 +160,31 @@
       '<p>В таблице на '+ent(dateLabel(info.asOf))+' · '+ent(d.text)+'. Только для сверки.</p>'+
       link(d.url+'#page='+d.page,'Тариф ЕЭК · стр. '+d.page)+'</div>'
     }
+    const age=cardAge49(info.asOf)
+    if(!age)return note58('Не удалось подтвердить дату базы. Проверьте дату устройства.','caution')
     const hint=!g.corroborated?tiny58('Проверьте условия ставки для ввоза в Россию.'):
      a?'<div class="rateRU23">По примечанию '+ent(a.note)+' для РФ · <b>'+ent(a.text)+'</b></div>':''
     const notes=g.notes.map(n=>'<details class="tarNote23"><summary>Примечание '+ent(n.id)+'</summary>'+
      '<p>'+ent(n.description||'Сверьте текст с оригиналом.')+'</p>'+
      (n.href?link(n.href,'Текст примечания'):'')+n.refs.map(r=>link(r.url,r.title+(r.adopted?' от '+dateLabel(r.adopted):''))).join('')+
      '</details>').join('')
-    return '<div class="tar58"><small>Базовый тариф ЕАЭС · '+ent(dateLabel(info.asOf))+'</small>'+
+    return '<div class="tar58'+(age.past?' past49':'')+'" data-basis49="'+ent(info.asOf)+'"><small>'+ent(age.label)+'</small>'+
      '<div class="rate58">'+ent(d.text)+'</div>'+hint+link(d.url+'#page='+d.page,'Страница тарифа')+notes+'</div>'
    }
+
+   function redrawRate49(){
+    const view=document.querySelector('#directory58 .tar58[data-basis49]')
+    if(!view)return
+    const a=cardAge49(view.dataset.basis49),label=view.querySelector('small')
+    if(!a||!label){
+     view.replaceChildren('Проверьте дату устройства. Ставка скрыта.')
+     view.classList.add('past49')
+     return
+    }
+    view.classList.toggle('past49',a.past)
+    if(label.textContent!==a.label)label.textContent=a.label
+   }
+   document.addEventListener('ipro:roll-day',redrawRate49)
 
    // Only a ten-digit tariff number is shared. Never derive links from the active URL.
    const shareBase27='https://sochinecpo-ctrl.github.io/import-pro-data/#code='

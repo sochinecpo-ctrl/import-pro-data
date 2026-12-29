@@ -11,8 +11,8 @@ class Rates(unittest.TestCase):
     def setUpClass(cls):
         source = (ROOT/'docs/index.html').read_bytes()
         cls.page = sitebadge.display_units(source).decode()
-        begin = cls.page.index('   function dutyBlock23(info){')
-        end = cls.page.index('\n   }\n', begin) + 6
+        begin = cls.page.index('   function cardAge49(')
+        end = cls.page.index('   function redrawRate49(){', begin)
         first = cls.page.index('    function heldRate47(s,r){')
         last = cls.page.index('    const labelHTML=', first)
         cls.prelude = cls.page[begin:end] + '\n' + cls.page[first:last] + r"""
@@ -43,6 +43,7 @@ assert.notEqual(dutyBlock23(null).indexOf('Не удалось'),-1)
 
     def test_no_warning_leak_between_codes(self):
         self.js("""
+const date18=d=>!!d,today=()=>card.asOf
 dutyBlock23(held)
 const html=dutyBlock23({...card,code:'8517130000',rateGuide:{notes:[],corroborated:true}})
 assert.match(html,/rate58/)
@@ -133,4 +134,66 @@ day=asOf
 assert.doesNotMatch(printReference47(),/Архивная справка/)
 ok=false
 assert.equal(printReference47(),'')
+""")
+
+    def test_card_reports_calendar_day(self):
+        self.js(r"""
+const date18=d=>/^\d{4}-\d\d-\d\d$/.test(d)
+let when=card.asOf
+const today=()=>when
+assert.doesNotMatch(dutyBlock23(card),/past49|Архив/)
+when='2026-12-22'
+const past=dutyBlock23(card)
+assert.match(past,/past49/)
+assert.match(past,/Архив · Базовый тариф ЕАЭС · 21.12.2026/)
+assert.match(past,/data-basis49="2026-12-21"/)
+assert.doesNotMatch(dutyBlock23(held),/rate58|past49/)
+""")
+    def test_do_not_use_future_snapshot_on_card(self):
+        self.js(r"""
+const date18=d=>/^\d{4}-\d\d-\d\d$/.test(d),today=()=>'2026-12-20'
+for(const v of [card,{...card,asOf:'bad'}]){
+  assert.doesNotMatch(dutyBlock23(v),/rate58|rateRU23|[0-9]%/)
+  assert.equal(jsonCard49(v),null)
+}
+""")
+    def test_recheck_card_at_export(self):
+        self.js(r"""
+let d='2026-12-21'
+const date18=d=>/^\d{4}-\d\d-\d\d$/.test(d),today=()=>d
+const data={...card,scope:'Справочно.'}
+const same=jsonCard49(data)
+assert.equal(same.exportedOn,d)
+assert.equal(same.scope,data.scope)
+d='2026-12-30'
+for(const v of [data,{...held,scope:'Итог закрыт.'}]){
+ const ret=jsonCard49(v)
+ assert.equal(ret.exportedOn,d)
+ assert.equal(ret.asOf,'2026-12-21')
+ assert.equal(ret.declarationRate,null)
+ assert.equal(ret.total,null)
+ assert.ok(ret.scope.startsWith('Архив.')&&ret.scope.endsWith(v.scope))
+ assert.equal(ret.status,v.status)
+}
+assert.equal(data.scope,'Справочно.')
+assert.equal(data.exportedOn,undefined)
+assert.equal(jsonCard49({...data,duty:null}),null)
+""")
+
+    def test_day_roll_changes_caption_without_resetting_open_details(self):
+        start=self.page.index('   function redrawRate49(){')
+        end=self.page.index("   document.addEventListener('ipro:roll-day',redrawRate49)",start)
+        self.js(self.page[start:end]+r"""
+let d='2026-12-21',on=false
+const date18=d=>/^\d{4}-\d\d-\d\d$/.test(d),today=()=>d
+const caption49={textContent:''}
+const node={dataset:{basis49:d},querySelector:()=>caption49,classList:{toggle(k,x){assert.equal(k,'past49');on=x}}}
+const document={querySelector:()=>node}
+redrawRate49()
+assert.doesNotMatch(caption49.textContent,/Архив/)
+d='2026-12-22'
+redrawRate49()
+assert.equal(on,true)
+assert.match(caption49.textContent,/Архив/)
+assert.equal(node.dataset.basis49,'2026-12-21')
 """)
