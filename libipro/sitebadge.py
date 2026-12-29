@@ -286,7 +286,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1434769,'8f6d7f40fe880d325c2bd2d2c5a6fdd6bf60bd5edb29ae3013106a61e05bdbd6']
+DISPLAY_NEW=[1441701,'8bc4b9047df804541f82958bf97020daf4e916dff894ae0f0da117ecd9a78495']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -400,7 +400,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6548925,'5486201560405273c802e7feb79fde2a8b7b5f63a6247789169654d1c02e0353']
+DAY_NEW=[6548901,'66553b2a673fb9844ac21c8d4f9d8032ec96bfbd6af98fd492dc8cd454d4bd2b']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()

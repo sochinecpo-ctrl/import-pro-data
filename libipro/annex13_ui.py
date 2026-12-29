@@ -23,7 +23,7 @@ function feeHold39(c,d){
 const proof13=Object.freeze({
  brief:'Пошлина требует сверки',
  letter:'Письмо ФТС России от 05.06.2026 № 05-19/34544',
- details:'С 08.03.2026 решение ЕЭК № 13 исключило ссылку на примечание 108С. В таблице по-прежнему указаны 5% со ссылкой на это примечание. Итог закрыт.',
+ details:'Итог закрыт. В таблице ЕЭК указаны 5% и примечание 108С. С 08.03.2026 решение № 13 исключило ссылку на это примечание.',
  app:'https://docs.eaeunion.org/upload/iblock/239/bibsq83msnz2upyzhjcfgifcphya6uz8/Reshenie-Soveta-_-13-ot-30-yanvarya-2026-g.pdf#page=9',
  tariff:'https://eec.eaeunion.org/comission/department/catr/ett/ru.2022/ru.39_2022_08.03.2026.pdf#page=16',
  law:'https://docs.eaeunion.org/documents/461/10520/',
