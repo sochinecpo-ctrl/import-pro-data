@@ -150,8 +150,25 @@ def _laws(doc):
 def _cabinet(doc,k):
     selected='11'if k=='decrees'else'43'
     what='Постановление'if k=='decrees'else'Распоряжение'
-    require(doc.xpath('//input[@name="TYPE_ID_4[]" and @checked]/@value')==[selected],
-            'Фильтр Минфина снят')
+    # The Ministry uses both a checkbox list and a select widget. Its
+    # data-id values are ordinals, not the TYPE_ID_4 identifiers. Accept only
+    # one unambiguous, enabled selection and still verify every result title.
+    boxes=doc.xpath('//input[@name="TYPE_ID_4[]" and @checked]')
+    menus=doc.xpath('//select[@name="TYPE_ID_4[]"]')
+    problem='Фильтр Минфина снят'
+    if menus:
+        require(len(menus)==1 and not boxes and menus[0].get('disabled') is None,problem)
+        active=menus[0].xpath('.//option[@selected]')
+        require(len(active)==1 and active[0].get('value')==selected and
+                active[0].get('disabled') is None and not active[0].xpath('ancestor::optgroup[@disabled]') and
+                not active[0].xpath('ancestor::fieldset[@disabled]') and
+                len(menus[0].xpath('.//option[@value=$key]',key=selected))==1 and
+                sources.label(active[0]) in (what+' Правительства Российской Федерации',
+                                             what+' Правительства РФ'),problem)
+    else:
+        require(len(boxes)==1 and boxes[0].get('value')==selected and
+                boxes[0].get('disabled') is None and boxes[0].get('type','checkbox') in ('checkbox','radio')
+                and not boxes[0].xpath('ancestor::fieldset[@disabled]'),problem)
     rows={}
     for a in doc.xpath('//a[@class="document_title"]'):
         title=sources.label(a)

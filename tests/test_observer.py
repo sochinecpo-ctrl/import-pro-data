@@ -87,6 +87,48 @@ class Panels(TestCase):
                 with self.subTest(k=k):self.assertRaises(Refuse,o.parse,k,s,DAY)
     def test_different_ministry_document(self):
         self.assertRaises(Refuse,o.parse,'decrees',sample('orders'),DAY)
+    def test_minfin_select_and_old_checkboxes_give_same_facts(self):
+        for k in ('orders','decrees'):
+            self.assertEqual(o.parse(k,self.menu(k),DAY),o.parse(k,sample(k),DAY))
+
+    @staticmethod
+    def menu(k):
+        number='11' if k=='decrees' else '43'
+        html='<select name="TYPE_ID_4[]" multiple>'
+        for i,v,t in [('11','43','Распоряжение'),('30','11','Постановление')]:
+            which=' selected="selected"' if v==number else ''
+            html+=f'<option data-id="{i}" value="{v}"{which}>{t} Правительства Российской Федерации</option>'
+        src=sample(k).decode()
+        return (src[:src.index('<input')]+html+'</select>'+src[src.index('<div>'):]).encode()
+
+    def test_no_ambiguous_or_disabled_minfin_selection(self):
+        buf=self.menu('decrees')
+        for a,b in [(b' selected="selected"',b''),(b'<select ',b'<select disabled '),
+                    (b' selected=',b' disabled selected='),(b'value="43"',b'value="43" selected'),
+                    (b'value="43"',b'value="11"'),(b'name="TYPE_ID_4[]"',b'name="OTHER"'),
+                    (b'</select>',b'</select><select name="TYPE_ID_4[]"></select>'),
+                    (b'</select>',b'</select><input name="TYPE_ID_4[]" value="11" checked>')]:
+            with self.subTest(change=b):
+                self.assertRaises(Refuse,o.parse,'decrees',buf.replace(a,b),DAY)
+
+    def test_minfin_data_id_not_the_filter_value(self):
+        buf=self.menu('orders')
+        self.assertRaises(Refuse,o.parse,'decrees',buf,DAY)
+        self.assertRaises(Refuse,o.parse,'orders',buf.replace(b'value="43"',b'value="110"'),DAY)
+
+    def test_minfin_label_and_each_row_must_follow_selection(self):
+        buf=self.menu('orders')
+        orig='Распоряжение'.encode()
+        other='Постановление'.encode()
+        self.assertRaises(Refuse,o.parse,'orders',buf.replace(orig,other,1),DAY)
+        i=buf.index(b'</select>')
+        self.assertRaises(Refuse,o.parse,'orders',buf[:i]+buf[i:].replace(orig,other,1),DAY)
+        self.assertRaises(Refuse,o.parse,'orders',buf[:i]+sample('decrees')[sample('decrees').index(b'<div>'):],DAY)
+
+    def test_minfin_unknown_widget_or_missing_values(self):
+        p=sample('orders')
+        for v in (b'disabled checked',b'type="hidden" checked',b''):
+            self.assertRaises(Refuse,o.parse,'orders',p.replace(b'checked',v),DAY)
     def test_filter_was_removed(self):
         self.assertRaises(Refuse,o.parse,'orders',sample('orders').replace(b' checked',b''),DAY)
     def test_wrong_subject(self):
