@@ -105,7 +105,7 @@ def get(path,cap,end):
     require(urllib.parse.urlsplit(url).netloc=='publication.pravo.gov.ru',BAD)
     op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     q=urllib.request.Request(url,headers={'Accept-Encoding':'identity','User-Agent':'ImportPRO/2.7 (public document comparison)'})
-    limit=min(100 if cap>LIMIT else 45,end-time.monotonic())
+    limit=transfer_window(cap,end-time.monotonic())
     require(limit>1,BAD)
     deadline=time.monotonic()+limit
     with op.open(q,timeout=wait_for_entry(path,limit)) as rx:
@@ -120,7 +120,7 @@ def get(path,cap,end):
                 return bytes(body)
             body.extend(block)
             require(len(body)<=cap,BAD)
-    raise Refuse('Истекло время сверки')
+    raise TimeoutError('Истекло время сверки')
 
 def catalogue(k,d,obtain):
     from .sources import russian_publications,domestic_topic
@@ -162,22 +162,52 @@ def section(k,d,part,old):
                 untitled=len(unnamed),untitledIds=unnamed[:UNNAMED],
                 sample=flags[:SAMPLE],listing=digest({n:v[0]for n,v in ids.items()}))
 
-def documents(obtain,ref,announce):
-    out={};misses=0
-    for i,(n,v) in enumerate(sorted(ref['pdf'].items()),1):
+def transfer_window(cap,remaining):
+    """At most four minutes for a large pinned file, inside the shared deadline."""
+    # A fixed 100 s limit could stop healthy 17 and 21 MB responses at
+    # roughly 170 KiB/s, then skip all twelve following publications.
+    window=45 if cap<=LIMIT else min(240,max(100,20+(cap+95999)//96000))
+    return min(window,remaining)
+
+
+def documents(obtain,ref,announce,*,can_repeat=lambda:False,pause=time.sleep):
+    """Verify the small publications first and repeat transient misses only.
+
+    Once we have bytes for a number they are final for this observation,
+    including a mismatch. No late response can replace an earlier digest.
+    """
+    out={};misses=0;retry=[]
+    numbers=sorted(ref['pdf'],key=lambda n:(ref['pdf'][n]['bytes'],n))
+    def read_one(n):
         stamp(n)
-        size=v['bytes']
-        require(num(size,1,HARD),BAD)
+        size=ref['pdf'][n]['bytes']
+        require(num(size,1,HARD) and n not in out,BAD)
+        data=obtain(DOC+n,size)
+        require(type(data)is bytes and 0<len(data)<=size,BAD)
+        out[n]=[len(data),sha(data)]
+    for i,n in enumerate(numbers,1):
         try:
-            data=obtain(DOC+n,size)
-            require(type(data)is bytes and 0<len(data)<=size,BAD)
-            out[n]=[len(data),sha(data)]
-            del data
+            read_one(n)
             misses=0
-        except Exception:
+        except Exception as exc:
+            why,temporary=issue(exc)
+            announce('Сверка архива РФ · файл '+str(i)+' из '+str(len(numbers))+' · '+why)
+            if temporary:retry.append(n)
             misses+=1
             if misses>=2:break
-        if i%10==0:announce('Сверка архива РФ · просмотрено '+str(i)+' из '+str(len(ref['pdf'])))
+        if i%10==0:announce('Сверка архива РФ · просмотрено '+str(i)+' из '+str(len(numbers)))
+    if retry and out and misses<2 and can_repeat():
+        pause(5)
+        announce('Сверка архива РФ · повторяем только прерванные загрузки')
+        for n in retry:
+            if not can_repeat():break
+            try:
+                read_one(n)
+                misses=0
+            except Exception as exc:
+                announce('Сверка архива РФ · повтор · '+issue(exc)[0])
+                misses+=1
+                if misses>=2:break
     return out
 
 def inventory(rows,ref):
@@ -313,7 +343,7 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
         return result
     announce('Портал РФ · HTTPS не ответил. Сверяем открытые указатели и ранее подтверждённые файлы отдельно от расчёта.')
     for k in which:
-        if k=='documents':pieces[k]=documents(obtain,ref,announce)
+        if k=='documents':pieces[k]={}
         else:
             label='Налоговые законы'if k=='tax'else'Акты Правительства'
             pieces[k]=None
@@ -355,6 +385,11 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
             results=tw.compare(copies,expected,part['titles'])
             announce('Новые налоговые публикации · файлы совпали с архивными копиями по HTTP — '+
                      str(list(results.values()).count('same'))+' из '+str(len(results))+'. Без изменения ставок.')
+    # Complete both list reads and the tax comparison before the heavy
+    # transfers. A slow PDF cannot consume the budget for those checks.
+    if 'documents' in pieces:
+        pieces['documents']=documents(obtain,ref,announce,
+            can_repeat=lambda:failures<2 and clock()+12<end,pause=pause)
     record['at']=current()
     if at_day(record['at'])!=log['day']:return None
     obj=reconcile(record,log,ref,read_locks())

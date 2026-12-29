@@ -281,3 +281,86 @@ class UnknownSubject(unittest.TestCase):
         z=p.section('gov',DAY,dict(pages=['b'*64],titles=rows),dict(gov={}))
         self.assertEqual(z['untitled'],200)
         self.assertEqual(len(z['untitledIds']),100)
+
+
+class FileBudget(unittest.TestCase):
+    def setUp(self):
+        self.ref=crosscheck.reference()
+        seq=self.ref['pdf']
+        self.keys=sorted(seq,key=lambda k:(seq[k]['bytes'],k))
+        self.files=[p.DOC+n for n in self.keys]
+        tmp=tempfile.TemporaryDirectory()
+        self.h=c.P(tmp.name)
+        self.addCleanup(tmp.cleanup)
+    def test_limit_by_size_never_extends_global_deadline(self):
+        self.assertEqual(p.transfer_window(2048,600),45)
+        self.assertEqual(p.transfer_window(4100000,600),100)
+        self.assertGreater(p.transfer_window(17530000,600),180)
+        self.assertLessEqual(p.transfer_window(21160000,600),240)
+        self.assertEqual(p.transfer_window(p.HARD,600),240)
+        for cap in [128,4500000,10000000,p.HARD]:
+            for left in (-2,0,1.9,10,40,50,100,220,300):
+                self.assertLessEqual(p.transfer_window(cap,left),left)
+    def test_small_first_and_both_tables_checked_before_bulk(self):
+        calls=[]
+        def read(path,*args):
+            calls.append(path)
+            return fake(path,*args)
+        x=run(self.h,read=read)
+        self.assertEqual(calls[-34:],self.files)
+        self.assertEqual(len([k for k in calls if k.startswith('/search/')]),4)
+        self.assertEqual(x['sections']['documents']['changed'],34)
+        self.assertFalse(x['authority'])
+    def test_one_timeout_per_number_retried_without_replacing_matches(self):
+        for at in range(34):
+            calls=[];sleeps=[]
+            def unstable(path,size):
+                calls.append(path)
+                if path==self.files[at] and calls.count(path)==1:raise TimeoutError()
+                return b'test'
+            r=p.documents(unstable,self.ref,lambda _:None,can_repeat=lambda:True,pause=sleeps.append)
+            self.assertEqual(calls,self.files+[self.files[at]])
+            self.assertEqual(sleeps,[5])
+            self.assertEqual(len(r),34)
+            self.assertEqual(p.inventory(r,self.ref)['changed'],34)
+    def test_two_down_stop_even_after_success(self):
+        for at in range(33):
+            calls=[]
+            def down(path,size):
+                calls.append(path)
+                if len(calls)>at:raise TimeoutError('secret text')
+                return b'old'
+            log=[]
+            r=p.documents(down,self.ref,log.append,can_repeat=lambda:True,pause=self.fail)
+            self.assertNotIn('secret',' '.join(log))
+            self.assertEqual(calls,self.files[:at+2])
+            self.assertEqual(len(r),at)
+    def test_denied_truncated_and_malformed_are_not_replaced(self):
+        for failure in (ValueError('private'), OSError('private'),p.urllib.error.HTTPError('https://invalid.example/',403,'private',{},None)):
+            calls=[];out=[]
+            def reject(path,cap):
+                calls.append(path)
+                if path==self.files[2]:raise failure
+                return b'x'
+            r=p.documents(reject,self.ref,out.append,can_repeat=lambda:True,pause=self.fail)
+            self.assertEqual(calls,self.files)
+            self.assertEqual(len(r),33)
+            self.assertNotIn('private',' '.join(out))
+    def test_no_renewal_when_budget_spent(self):
+        calls=[]
+        def stalled(path,cap):
+            calls.append(path)
+            if path in self.files[::3]:raise ConnectionResetError()
+            return b'x'
+        r=p.documents(stalled,self.ref,lambda _:None,can_repeat=lambda:False,pause=self.fail)
+        self.assertEqual(calls,self.files)
+        self.assertEqual(len(r),22)
+    def test_limited_repeat_for_a_lost_file(self):
+        calls=[]
+        def stall(path,cap):
+            calls.append(path)
+            if path==self.files[-2]:raise ConnectionResetError()
+            return b'x'
+        r=p.documents(stall,self.ref,lambda _:None,can_repeat=lambda:True,pause=lambda _:None)
+        self.assertEqual(calls,self.files+[self.files[-2]])
+        self.assertEqual(len(r),33)

@@ -479,7 +479,7 @@ LABELS+=(
      if(!input.value.trim()){focus58(input);$d('ann').textContent='Введите название или код товара';return true}
      updateLookup58(input,true)
      const first=$d('directory').querySelector('.match58')
-     if(first&&first.dataset.code&&first.dataset.code===headCode58(input.value))cardFor58(first.dataset.code)
+     if(first&&first.dataset.code&&first.dataset.code===exactKey43(input.value))cardFor58(first.dataset.code)
      else focus58(first||$d('directory'),'center')
      return true
     }"""),
