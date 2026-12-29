@@ -8,7 +8,7 @@ A missing or reissued day is never reconstructed from a different release.
 from __future__ import annotations
 import datetime as dt, re, base64, struct
 from functools import lru_cache
-from .core import MSK, P, day, sha, shift, require
+from .core import MSK, P, day, sha, shift, require, digest
 from .trois import utc
 
 WINDOW=60
@@ -30,6 +30,23 @@ def name(stamp):
     return f'eac-log-{ix:02d}.bin'
 def active(item,target):
     return shift(target,1-WINDOW)<=item['stamp']<=shift(target,-RECENT)
+
+def check_retained(m):
+    """A delayed file may occupy last week's slot. Bind its old receipt, never a new successful probe."""
+    if 'retained' not in m:return
+    kept=m['retained']
+    require(type(kept)is dict and 0<len(kept)<=RECENT,BAD)
+    eligible={v['stamp']:digest(v)for v in m['days']if active(v,m['target'])}
+    for d,v in kept.items():
+        require(d in eligible and d not in m['tried'] and type(v)is str and eligible[d]==v,BAD)
+
+def accepted(prev,slot):
+    d=slot['stamp']
+    # For a displaced day a missing result is ambiguous in older manifests.
+    # A review, failed connection or skipped check must never acquire a receipt by ageing.
+    if prev['tried'].get(d,'ok')!='ok':return False
+    if d>=shift(prev['target'],1-RECENT):return True
+    return prev.get('retained',{}).get(d)==digest(slot)
 
 def listing(m):
     # Older reports have no 'past'. Preserve the exact encoding of all older reports.
@@ -111,14 +128,18 @@ def retain(state,prev,report,operation,path,unpack):
     if not prev:return {}
     before=listing(prev)
     packets=previous(state,prev)
+    live={r['stamp']:r for r in report['days']}
+    # A timeout can delay reassignment of a weekday until another attempt
+    # later in the day. Keep proof of the unchanged, previously accepted bytes.
+    kept={s['stamp']:digest(s)for s in prev['days'] if active(s,report['target'])
+          and s['stamp'] not in report['tried'] and live.get(s['stamp'])==s and accepted(prev,s)}
+    if kept:
+        report['retained']=kept
+        check_retained(report)
     if operation=='update':
-        live={r['stamp']for r in report['days']}
         for slot in prev['days']:
             d=slot['stamp']
-            # An old slot can outlive a refused replacement. If its last outcome
-            # is now outside the attested period, record a gap instead of guessing.
-            if d in live or not active(slot,report['target'])or d<shift(prev['target'],1-RECENT):continue
-            if prev['tried'].get(d,'ok')!='ok':continue
+            if d in live or not active(slot,report['target'])or not accepted(prev,slot):continue
             key=name(d)
             existing=before.get(key)
             require(not existing or existing['stamp']<d and not active(existing,report['target']),BAD)

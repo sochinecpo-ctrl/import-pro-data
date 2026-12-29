@@ -282,7 +282,7 @@ def proof(a,b,clock,elapsed):
 
 def verify(m):
     from . import issuers
-    require(type(m)is dict and set(m)-{'past'}=={'format','attempted','target','days','tried','observed','org','orgStatus'} and
+    require(type(m)is dict and set(m)-{'past','retained'}=={'format','attempted','target','days','tried','observed','org','orgStatus'} and
         m['format']==V and type(m['days'])is list and len(m['days'])<=WINDOW,BAD)
     at=utc(m['attempted'])
     require(day(m['target'])==at.astimezone(MSK).date().isoformat(),BAD)
@@ -313,6 +313,7 @@ def verify(m):
          type(view['rf'])is dict and set(view['rf'])==set(FSA) and
          all(x in ('unknown','unavailable','page')for x in view['rf'].values()),BAD)
     daily_history.listing(m)
+    daily_history.check_retained(m)
     return m
 
 def summary(m):

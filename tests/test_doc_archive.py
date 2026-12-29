@@ -169,3 +169,95 @@ class Retention(unittest.TestCase):
         with self.assertRaises(Refuse):arc.validate({**rec,'sha256':sha(dup)},dup)
         reverse=v[:86]+b''.join(arc.ROW.pack(*f)for f in reversed(fields))
         with self.assertRaises(Refuse):arc.validate({**rec,'sha256':sha(reverse)},reverse)
+
+    def test_recovery_after_same_day_retry_keeps_the_displaced_weekday(self):
+        from libipro import doc_archive as arc
+        d=shift(samples.DAY)
+        initial=self.r.run_day(samples.DAY)
+        old=initial['days'][-1]
+        first=self.r.run_day(d,sources={d:C.Missing()})
+        self.assertEqual(first['days'][-1],old)
+        self.assertNotIn('past',first)
+        self.assertNotIn(old['stamp'],first['tried'])
+        second=self.r.run_day(d,sources={d:C.Missing()})
+        self.assertEqual(C.summary(second)['n'],0)
+        same=self.r.run_day(d,op='redeploy')
+        self.assertEqual(self.r.calls,[])
+        self.assertEqual(same['tried'],{d:'unavailable'})
+        recovered=self.r.run_day(d)
+        self.assertEqual(C.summary(recovered)['n'],7)
+        self.assertEqual([s['stamp'] for s in recovered.get('past',[])],[old['stamp']])
+        kept=recovered['past'][0]
+        self.assertEqual((kept['from'],kept['at'],kept['archive']),(old['sha256'],old['at'],old['archive']))
+        self.assertTrue(arc.validate(kept,(self.r.state/arc.name(old['stamp'])).read_bytes()))
+        self.assertNotIn('retained',recovered)
+        self.assertEqual(self.r.run_day(d)['past'],recovered['past'])
+
+    def test_no_receipt_for_reissued_day_on_delayed_replacement(self):
+        first=samples.DAY
+        self.r.run_day(first)
+        changed=samples.make(rows=[dict(samples.record(),docId='ТР № ИНОЙ-123')])
+        for i in range(1,7):
+            checked=self.r.run_day(shift(first,i),sources={first:changed})
+            self.assertEqual(checked['tried'][first],'review')
+        due=shift(first,7)
+        for op in ['update','redeploy','rollback','update']:
+            wait=self.r.run_day(due,op=op,sources={due:C.Missing()})
+            self.assertNotIn(first,wait.get('retained',{}))
+        recovered=self.r.run_day(due)
+        self.assertNotIn(first,[p['stamp'] for p in recovered['past']])
+        self.assertEqual(C.summary(recovered)['n'],7)
+
+    def test_only_identical_slot_receipts_survive_retry(self):
+        from libipro import doc_archive as arc
+        d=shift(samples.DAY)
+        old=self.r.run_day(samples.DAY)['days'][-1]
+        delayed=self.r.run_day(d,sources={d:C.Missing()})
+        stamp=old['stamp']
+        proof=delayed['retained'][stamp]
+        self.assertTrue(arc.accepted(delayed,old))
+        for forged in (None,{},[],{samples.DAY:proof},{stamp:'0'*64},{d:proof},{stamp:proof,d:proof},
+                       {stamp:False},{stamp:[proof]},{shift(stamp,-60):proof}):
+            with self.subTest(forged=forged),self.assertRaises(Refuse):
+                C.verify(dict(delayed,retained=forged))
+        for field,wrong in [('count',old['count']+1),('archive','1'*64),('sha256','2'*64),('ms',old['ms']+1)]:
+            tampered=copy.deepcopy(delayed)
+            tampered['days'][-1][field]=wrong
+            self.assertFalse(arc.accepted(tampered,tampered['days'][-1]))
+            with self.subTest(field=field),self.assertRaises(Refuse):C.verify(tampered)
+        for state in ['ok','review','unavailable','limited']:
+            with self.subTest(state=state),self.assertRaises(Refuse):
+                C.verify(dict(delayed,tried={stamp:state}))
+        legacy=copy.deepcopy(delayed)
+        del legacy['retained']
+        C.verify(legacy)
+        self.assertFalse(arc.accepted(legacy,old))
+        self.assertEqual(C.summary(legacy)['n'],0)
+
+    def test_two_displaced_days_are_recovered_in_their_own_order(self):
+        d1,d2=shift(samples.DAY),shift(samples.DAY,2)
+        slots=self.r.run_day(samples.DAY)['days'][-2:]
+        first=self.r.run_day(d2,sources={d1:C.Missing(),d2:C.Missing()})
+        self.assertEqual(set(first['retained']),{s['stamp']for s in slots})
+        self.assertNotIn('past',first)
+        partial=self.r.run_day(d2,sources={d2:C.Missing()})
+        self.assertEqual(set(partial['retained']),{slots[0]['stamp']})
+        self.assertEqual(partial['past'][0]['from'],slots[1]['sha256'])
+        rollback=self.r.run_day(d2,op='rollback')
+        self.assertEqual(self.r.calls,[])
+        self.assertEqual(rollback['retained'],partial['retained'])
+        recovered=self.r.run_day(d2)
+        self.assertEqual([s['from'] for s in recovered['past']],[s['sha256'] for s in slots])
+        self.assertNotIn('retained',recovered)
+        self.assertEqual(C.summary(recovered)['n'],7)
+
+    def test_delayed_receipt_expires_with_its_original_day(self):
+        first=self.r.run_day(samples.DAY)
+        missing=shift(samples.DAY)
+        delayed=self.r.run_day(missing,sources={missing:C.Missing()})
+        self.assertIn(first['days'][-1]['stamp'],delayed['retained'])
+        last=shift(samples.DAY,60)
+        stale=self.r.run_day(last,op='redeploy')
+        self.assertNotIn('retained',stale)
+        self.assertEqual(C.summary(stale)['n'],0)
+        self.assertNotIn('past',self.r.run_day(last))
