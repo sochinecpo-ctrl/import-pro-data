@@ -105,7 +105,7 @@ def get(path,cap,end):
     require(urllib.parse.urlsplit(url).netloc=='publication.pravo.gov.ru',BAD)
     op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     q=urllib.request.Request(url,headers={'Accept-Encoding':'identity','User-Agent':'ImportPRO/2.7 (public document comparison)'})
-    limit=transfer_window(cap,end-time.monotonic())
+    limit=transfer_window(cap if path.startswith(DOC) else 0,end-time.monotonic())
     require(limit>1,BAD)
     deadline=time.monotonic()+limit
     with op.open(q,timeout=wait_for_entry(path,limit)) as rx:
@@ -162,11 +162,23 @@ def section(k,d,part,old):
                 untitled=len(unnamed),untitledIds=unnamed[:UNNAMED],
                 sample=flags[:SAMPLE],listing=digest({n:v[0]for n,v in ids.items()}))
 
+def archive_budget(attempt,seconds):
+    """Borrow time only from the first pending retry. Leave three minutes free.
+
+    Never add a minute to a scan that is not already waiting for the
+    domestic retry. A missing receipt, late scan or clock jump keeps the
+    original 12 minute limit. Only the pinned files may use the spare time.
+    """
+    if type(attempt)is not int or attempt!=1 or type(seconds)is not int or not 0<=seconds<3600:
+        return 720
+    return min(1200,max(720,seconds-180))
+
+
 def transfer_window(cap,remaining):
     """At most four minutes for a large pinned file, inside the shared deadline."""
     # A fixed 100 s limit could stop healthy 17 and 21 MB responses at
     # roughly 170 KiB/s, then skip all twelve following publications.
-    window=45 if cap<=LIMIT else min(240,max(100,20+(cap+95999)//96000))
+    window=min(240,max(45 if cap<=LIMIT else 100,20+(cap+95999)//96000))
     return min(window,remaining)
 
 
@@ -316,12 +328,13 @@ def check(obj,log):
         tw.compare(obj['taxCopies'],view['tax'])
     return obj
 
-def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,current=now,announce=None,budget=720):
+def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,current=now,announce=None,budget=720,spare=0):
     from .crosscheck import reference
     if log['status']!='error' or not scope(log):return None
     ref=reference()
     which=eligible(log,events,ref)
     if not which:return None
+    require(num(spare,0,480) and (not spare or (budget==720 and log['attempt']==1)),BAD)
     end=clock()+budget
     if announce is None:announce=lambda msg:print(msg,flush=True)
     pieces={}
@@ -388,6 +401,9 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
     # Complete both list reads and the tax comparison before the heavy
     # transfers. A slow PDF cannot consume the budget for those checks.
     if 'documents' in pieces:
+        if spare and clock()<end:
+            end+=spare
+            announce('Сверка архива РФ · используем до '+str(spare)+' с из паузы перед повтором. Срок следующего обращения не меняется.')
         pieces['documents']=documents(obtain,ref,announce,
             can_repeat=lambda:failures<2 and clock()+12<end,pause=pause)
     record['at']=current()

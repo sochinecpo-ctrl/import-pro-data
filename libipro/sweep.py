@@ -155,10 +155,13 @@ def execute(store,when,client,attempt):
     elapsed={}
     failures=process(j,job,inspect_steps(job,when),elapsed=elapsed,early_nsi=True)
     key=None
+    hold=None
     try:
         # Keep audit results for the healthy sections, but never stage or publish an
         # incomplete financial release. Only the current accepted manifest is exported.
-        if j.faults:raise SourceHold(j.body['steps'],elapsed,nsi_outage=getattr(job,'nsi_outage',False))
+        if j.faults:
+            hold=SourceHold(j.body['steps'],elapsed,nsi_outage=getattr(job,'nsi_outage',False))
+            raise hold
         result=job.finish()
         check_dates(client.events,when)
         require(when==today()and store.current()==prev,'Пока шла загрузка, изменился день или редакция')
@@ -182,6 +185,11 @@ def execute(store,when,client,attempt):
             # Its inputs are never returned to Collector, Download or stage_candidate.
             if j.faults:
                 from . import portal
-                portal.capture(store.home,log,client.events)
+                from .daily import retry_interval
+                # Only an observed domestic network interruption has a known
+                # wait. Delivery, review and all later attempts keep their limits.
+                pause=retry_interval(hold) if hold is not None and hold.end is not None else 0
+                portal.capture(store.home,log,client.events,
+                               spare=portal.archive_budget(attempt,pause)-720)
         put(store.home/'runs'/('sources-'+digest(log)+'.json.gz'),
             {'progress':log,'failures':failures,'issues':job.issues,'evidence':j.events},private=True)

@@ -364,3 +364,79 @@ class FileBudget(unittest.TestCase):
         r=p.documents(stall,self.ref,lambda _:None,can_repeat=lambda:True,pause=lambda _:None)
         self.assertEqual(calls,self.files+[self.files[-2]])
         self.assertEqual(len(r),33)
+
+class ArchiveInRetryInterval(unittest.TestCase):
+    """No connection or real wait. The 34th PDF used to have just 89 s left."""
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.h=c.P(tmp.name)
+        self.docs=crosscheck.reference()['pdf']
+
+    def test_first_attempt_and_known_pause_only(self):
+        for attempt in (0,2,3,4,True,None):
+            self.assertEqual(p.archive_budget(attempt,2400),720)
+        for left in (-1,0,900,3600,3601,None,'1200',False,1105.5):
+            self.assertEqual(p.archive_budget(1,left),720)
+        self.assertEqual(p.archive_budget(1,901),721)
+        self.assertEqual(p.archive_budget(1,1380),1200)
+        self.assertEqual(p.archive_budget(1,2161),1200)
+        self.assertEqual(p.transfer_window(3765140,200),60)
+
+    def test_next_attempt_not_delayed(self):
+        from libipro import daily, sweep, dailylog
+        steps={k:dict(state='ok',seen=1,reason='') for k in dailylog.STEPS}
+        with_network=sample()['steps']
+        steps.update(with_network)
+        hold=sweep.SourceHold(steps,{k:45 for k in with_network})
+        for spent in range(0,3601,7):
+            delay=daily.retry_interval(hold,clock=lambda:45+spent)
+            maximum=p.archive_budget(1,delay)
+            self.assertTrue(720<=maximum<=1200)
+            if maximum==720:continue
+            self.assertLessEqual(maximum,delay-180)
+            pause=daily.retry_interval(hold,clock=lambda:45+spent+maximum)
+            self.assertEqual(spent+maximum+pause,daily.GAP)
+
+    def test_extension_limited_to_the_known_documents(self):
+        calls=[]
+        def reader(path,cap,end):
+            calls.append((path,end))
+            return fake(path,cap,end)
+        observed=run(self.h,read=reader,clock=lambda:10,spare=480)
+        self.assertTrue(calls)
+        self.assertEqual(sum(path.startswith(p.DOC)for path,end in calls),34)
+        for path,end in calls:
+            self.assertEqual(end,1210 if path.startswith(p.DOC)else 730)
+        self.assertFalse(observed['authority'])
+        self.assertEqual(observed['sections']['documents']['changed'],34)
+
+    def test_no_extension_of_caller_deadline(self):
+        for kwargs in [dict(spare=-1),dict(spare=481),dict(budget=719,spare=1),
+                       dict(log=dict(sample(),attempt=2),spare=1),dict(spare=2.2)]:
+            with self.assertRaises(c.Refuse):
+                run(self.h,**kwargs)
+
+    def test_observed_speed_allows_final_file(self):
+        timings=[]
+        def clock():return sum(timings)
+        def reader(path,cap,end):
+            if not path.startswith(p.DOC):return fake(path,cap,end)
+            timings.append(16 if len(timings)<32 else 103 if len(timings)==32 else 154)
+            return b'changed'
+        x=run(self.h,keys=['documents'],read=reader,clock=clock,spare=480)
+        self.assertEqual(len(timings),34)
+        self.assertGreater(sum(timings),720)
+        self.assertEqual(x['sections']['documents']['changed'],34)
+        self.assertEqual(x['sections']['documents']['equal'],0)
+        self.assertFalse(x['authority'])
+
+    def test_explicit_deadline_cannot_be_reopened(self):
+        count=[]
+        def reader(path,cap,end):
+            count.append(path)
+            return b'changed'
+        x=run(self.h,keys=['documents'],read=reader,clock=lambda:25*len(count),budget=720)
+        self.assertLess(len(count),34)
+        self.assertGreater(x['sections']['documents']['unread'],0)
+        self.assertFalse(x['authority'])
