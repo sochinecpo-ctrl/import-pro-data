@@ -108,7 +108,7 @@ const DayRates34=(()=>{
  function status36(){
   const z=Feed27.live,c=z.cloud,r=c?.log,stamp=document.documentElement.dataset.iprEdition
   if(official.date>today())return 'Проверьте дату устройства'
-  if(!z.web)return 'Копия без автообновления'
+  if(!z.web)return 'Локальная копия · обновление вручную'
   if(stamp==='mismatch')return 'Обновите страницу'
   if(z.blocked)return 'База не прошла проверку'
   if(z.loading||z.busy||c?.reading)return 'Проверяем источники…'
@@ -180,6 +180,7 @@ const DayRates34=(()=>{
    const instant=b.dataset.dateLine34==='quick'
    const d=instant?quick():S.date
    const r=bank(d),m=reason(d),now=today()
+   if(instant&&$('q18_date')&&$('q18_date').max!==now)$('q18_date').max=now
    const archive=d===official.date&&d<now&&!m
    const pending=archive&&!!stale27(instant)
    const f=draftConflict27||m||(pending?'Проверьте дату. Выбран архив за '+fmtDate8(d)+'.':
@@ -202,7 +203,23 @@ const DayRates34=(()=>{
     action.textContent='Ставки и курс'
     action.addEventListener('click',()=>{datePane=instant?'quick':'full';dialog8('day34')})
    }
-   b.replaceChildren(span,action)
+   const controls=[span]
+   const date=instant?$('q18_date'):null
+   if(date){
+    const choose=document.createElement('button')
+    choose.type='button';choose.className='out8 chooseDay42'
+    choose.textContent='Выбрать дату ДТ'
+    choose.setAttribute('aria-controls','q18_date')
+    choose.addEventListener('click',()=>{
+     if(!date.isConnected)return
+     date.scrollIntoView({block:'center',behavior:'instant'})
+     date.focus({preventScroll:true})
+     // The native field remains available for keyboard input on older browsers.
+     try{date.showPicker?.()}catch{}
+    })
+    controls.push(choose)
+   }
+   b.replaceChildren(...controls,action)
   }
  }
  let datePane='full'

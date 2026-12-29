@@ -205,7 +205,7 @@ LABELS=(
      barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',18)+'<span>'+ent(day)+'<small>'+ent(help)+'</small></span>',oldDate?'status58 accent58 stale58':'status58')+journal22
     }else barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)"""),
  ("node.hidden=!open\n    if(open){",
-  "node.hidden=!open||joinJournal22()\n    if(open&&!node.hidden){"),
+  "const compact42=['product','mine','more'].includes(current)&&!CloudDesk272.notice()&&\n     !z.pending&&!z.blocked&&!z.fault&&!n&&!suspended&&!CloudDesk272.strip()&&\n     Feed27.installed()&&at!==Feed27.installed()&&official.date<today()&&!pageChanged27()\n    node.hidden=!open||joinJournal22()||!!compact42\n    if(open&&!node.hidden){"),
  ("<p>Excel (.xlsx) · до 12 МБ</p>'+",
   "<p>Excel (.xlsx) до 12 МБ · CSV и TSV до 1 МБ<br>До 500 товаров в расчёте</p>'+"),
  ("<span>Обработка на вашем устройстве</span></div><p class=\"drawCaption27\">До 500 товаров на расчёт. Большой инвойс можно разделить.</p><p class=\"notice272\" id=\"startLimit272\">Предварительный расчёт ввоза в Россию. Суммы к уплате уточните по декларации.</p></div>",
@@ -226,7 +226,7 @@ LABELS=(
  ("Сигнал появится, если товар с такой же страной и валютой в вашем инвойсе дешевле указанной цены.",
   "Покажем, какие строки дешевле. Сравнивайте цены за одинаковую единицу товара."),
  ("Откройте карточку товара и нажмите «Следить за кодом». При запуске программа сравнит сохранённые ставки, разделы мер и правило сбора с открытой редакцией. Для переноса в другой браузер скачайте список и откройте его в новой версии.",
-  "Нажмите «Следить за кодом» в карточке товара. При открытии списка программа сравнит данные с выбранной базой. Оповещения видны на этом устройстве."),
+  "Нажмите «Найти код», откройте карточку товара и выберите «Следить за кодом». При открытии списка сверим коды с выбранной базой. Оповещения видны на этом устройстве."),
  ("flag(n?'wait':'info',n?'Проверить изменения':'Изменений не замечено')","watchTag22(c,n)"),
  ("if(states.length)body+='<h3>Сохранённые наблюдения</h3>'",
   "if(states.length)body+=watchTag22(c,changes.length)+'<h3>Сохранённые наблюдения</h3>'"),

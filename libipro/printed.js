@@ -115,7 +115,7 @@
    const box=el('details',null,'iprTariff')
    hook.set(host,{box,code,day})
    const one=/^[0-9]{10}$/.test(code)
-   const header=el('summary',one?'Сверить с таблицей ЕЭК':'Найти код в таблице ЕЭК')
+   const header=el('summary',one?'Сверить с таблицей ЕЭК':'Открыть таблицу ЕЭК')
    const prior=meta.status==='read'?'':meta.status==='unavailable'?'ЕЭК не ответила. Сохранена таблица от ':meta.status==='review'?'Новый файл требует проверки. Таблица от ':'Сохранена таблица от '
    const observed=new Date(Date.parse(t.observed)+10800000).toISOString().slice(0,10)
    const info=el('div',prior+stamp(t.observed)+' · '+fmt(t.rows)+' кодов. '+(observed<day?'За сегодня нет подтверждения. ':'')+'База сайта от '+d(receipt.date)+'. Сверка не меняет расчёт.','iprPtInfo')
