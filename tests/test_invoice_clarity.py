@@ -9,6 +9,14 @@ class PhysicalInput(TestCase):
     @classmethod
     def setUpClass(cls):
         src = (ROOT/'docs/index.html').read_bytes()
+        view = sb.display_units(src).decode()
+        code = view[view.index('   function requiredMass42('):view.index('   function details264(')]
+        cls.mass_script = code + """
+const tariff=p=>p,parseDutyText=p=>({mode:'percent',specific:p.unit?{unit:p.unit}:null})
+const DayRates34={guard:q=>q.paused},Editions27={block:()=>false},own={q:{}}
+const tariffHold13=c=>c==='hold',b58=(k,t,cls,attrs)=>attrs+' '+t
+const Price41={unit:t=>['machine','flask'].includes(t[4])}
+"""
         html = sb.local_day(src).decode()
         body = html[html.rindex('<script>', 0, html.index('module.exports = Big;'))+8:]
         body = body[:body.index('</script>')]
@@ -84,4 +92,50 @@ for(const [limit,bound] of [[min,80],[max,23.4],[[false,2.2,1,true],28.6]]){
  assert.equal(border17(p,bound-0.000001).good,!limit[0])
  assert.equal(border17(p,bound+0.000001).good,limit[0])
 }
+""")
+
+    def test_price_denominator_differs_from_duty(self):
+        self.js(self.mass_script + """
+const line=limit=>({p:{code:'x',limit,kg:0,gross8:0}})
+for(const [limit,net,gross] of [
+ [min,true,false],[max,false,true],[[true,30,100,false,'net100'],true,false],
+ [[true,65,1,false,'machine'],false,false],[[false,224,1,false,'flask'],false,false],
+ [null,false,false]]){
+ const g=line(limit)
+ assert.deepEqual(requiredMass42(g,{}),{net,gross})
+ assert.equal(requiredMass42(g,{allocation:'Вес'}).net,true)
+ g.p.kg=1
+ assert.deepEqual(requiredMass42(g,{}),{net:false,gross})
+ g.p.gross8=2
+ assert.deepEqual(requiredMass42(g,{}),{net:false,gross:false})
+}
+""")
+
+    def test_jump_to_real_question_without_skipping_holds(self):
+        self.js(self.mass_script + """
+const e1={key:'goods.0.checked8',action:'borderMass17'}
+const e2={key:'goods.0.kg'}
+const g={pos:1,p:{code:'x',limit:max,kg:0,gross8:0,row43:5,unit:'кг'},err:[e1,e2]}
+const a={n:1,lines:[g],needs:[g]}
+assert.ok(weight39(a).includes('нетто и брутто'))
+assert.ok(weight39(a).includes('строку 5'))
+assert.ok(massJump39(a).includes('data-mass="kg"'))
+g.p.kg=5;g.err=[e1]
+assert.ok(weight39(a).includes('Нужен вес брутто'))
+assert.ok(massJump39(a).includes('data-mass="borderMass17"'))
+g.p.code='hold';assert.equal(massJump39(a),'')
+g.p.code='x';own.q.paused=true;assert.equal(massJump39(a),'')
+assert.ok(weight39(a).includes('подтвердятся ставки'))
+own.q.paused=false;g.err=[];assert.equal(massJump39(a),'')
+""")
+
+    def test_net_weight_required_even_for_percent_duty(self):
+        self.js(self.mass_script + """
+const g={pos:2,p:{code:'x',limit:min,kg:0,gross8:1,row43:8},err:[{action:'borderMass17'}]}
+const a={n:1,lines:[g],needs:[g]}
+assert.ok(weight39(a).includes('Нужен вес нетто'))
+assert.ok(massJump39(a).includes('Указать вес нетто'))
+assert.ok(massJump39(a).includes('data-line="2"'))
+assert.ok(massJump39(a).includes('data-mass="borderMass17"'))
+g.p.kg=1;assert.equal(weight39(a),'');assert.equal(massJump39(a),'')
 """)

@@ -53,24 +53,46 @@ DISPLAY = (
      !DayRates34.guard(own.q).includes(current)?' '+current+'.':''
     return reason+' Дождитесь обновления для сегодняшней ДТ.'
    }
+   function requiredMass42(g,q){
+    const p=g.p,rule=needsBorder17(p)
+    // Price tests in units of pure alcohol, per flask or per machine do
+    // not imply a weight. Check the actual comparison denominator.
+    const pending=!!rule&&border17(p)?.field==='borderMass17'
+    const net=!positive39(p.kg)&&(q.allocation==='Вес'||(pending&&!rule[3])||
+     ['кг','т'].includes(parseDutyText(tariff(p,q)).specific?.unit))
+    return {net,gross:pending&&!!rule[3]}
+   }
    function massJump39(a){
     if(DayRates34.guard(own.q)||Editions27.block(own.q)||a.lines.some(g=>tariffHold13(g.p.code,own.q.date)))return ''
-    const g=a.needs.find(g=>!Number(g.p.kg)&&g.err.some(t=>t.key?.endsWith('.kg')))
-    return g?b58('supplyKg39','Указать вес нетто','text58','data-line="'+g.pos+'"'):''
+    for(const g of a.needs){
+     const {net,gross}=requiredMass42(g,own.q)
+     if(!net&&!gross)continue
+     const border=g.err.some(t=>t.action==='borderMass17')
+     const regular=net&&g.err.some(t=>!t.action&&t.key?.endsWith('.kg'))
+     if(!regular&&!border)continue
+     const key=regular?'kg':'borderMass17'
+     const label=regular||!gross?'Указать вес нетто':'Указать вес брутто'
+     return b58('supplyKg39',label,'text58','data-line="'+g.pos+'" data-mass="'+key+'"')
+    }
+    return ''
    }
    function weight39(a){
-    const good=p=>Number.isFinite(p.kg)&&p.kg>0
-    if(!a.n||a.lines.every(g=>good(g.p)))return ''
+    if(!a.n)return ''
     const q=own.q
     if(DayRates34.guard(q)||Editions27.block(q))
-      return 'Проверим, нужен ли вес, когда подтвердятся ставки.'
-    const absent=a.lines.filter(g=>!good(g.p))
-    const byMass=absent.filter(g=>q.allocation==='Вес'||['кг','т'].includes(parseDutyText(tariff(g.p,q)).specific?.unit))
+      return a.lines.every(g=>positive39(g.p.kg)&&positive39(g.p.gross8))?'':'Проверим, нужен ли вес, когда подтвердятся ставки.'
+    const byMass=a.lines.filter(g=>{
+     const {net,gross}=requiredMass42(g,q)
+     return net||gross
+    })
     if(byMass.length){
+     const {net,gross}=requiredMass42(byMass[0],q)
+     const kind=net?(gross?'нетто и брутто':'нетто'):'брутто'
      const where=g=>Number.isSafeInteger(+g.p.row43)&&+g.p.row43>0?'строка '+g.p.row43+' в файле':'позиция '+g.pos
-     return 'Нужен вес нетто в кг за всю строку. Проверьте '+where(byMass[0]).replace(/^строка /,'строку ').replace(/^позиция /,'позицию ')+
+     return 'Нужен вес '+kind+' в кг за всю строку. Проверьте '+where(byMass[0]).replace(/^строка /,'строку ').replace(/^позиция /,'позицию ')+
       (byMass.length>1?' и ещё '+(byMass.length-1):'')+'.'
     }
+    if(a.lines.every(g=>positive39(g.p.kg)))return ''
     if(!a.r||a.manual||a.r.guard||a.r.exc||q.allocation==='Вес')return ''
     if(a.lines.every(g=>['percent','zero'].includes(parseDutyText(tariff(g.p,q)).mode)))
       return 'Для пошлины по этим ставкам вес не нужен. Для распределения расходов по весу укажите нетто.'
@@ -86,10 +108,15 @@ DISPLAY = (
     const kg39=weight39(a)"""),
  ("    if(k==='toIssue'){issueIndex=0;activeFilter58='#'+b.dataset.line;go('issues');return true}",
   """    if(k==='supplyKg39'){
+     const key=b.dataset.mass
+     if(!['kg','borderMass17'].includes(key))return true
+     const from=activeFilter58
      activeFilter58='#'+b.dataset.line
-     issueIndex=Math.max(0,filter58().findIndex(x=>x.k==='kg'))
+     const pos=filter58().findIndex(x=>x.k===key&&String(x.g?.pos)===b.dataset.line)
+     if(pos<0){activeFilter58=from;flash('Сведения изменились. Проверьте строку ещё раз.',true);return true}
+     issueIndex=pos
      go('issues')
-     if(issueOf58()?.k==='kg'&&$d('reply')){
+     if(issueOf58()?.k===key&&$d('reply')){
       $d('reply').focus({preventScroll:true})
       $d('reply').scrollIntoView({block:'center'})
      }
@@ -131,7 +158,7 @@ DISPLAY += (
     if(!rule)return 'Уточните описание в тарифе.'
     if(rule[4])return 'ЕТТ · '+borderLabel17(rule)+'. Сверьте описание и пояснения к коду.'
     return 'ЕТТ · '+borderLabel17(rule)+'. '+(rule[3]?
-     'Взвесьте товар с упаковкой. Исключите многооборотную тару согласно примечанию.':
+     'Учтите защитную упаковку и тару. Исключите то, что явно пригодно для повторного использования.':
      'Используйте массу товара без упаковки.')+' Сверьте вес с упаковочным листом.'
    }
    function answerField58(e){"""),
