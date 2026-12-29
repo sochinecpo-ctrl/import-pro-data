@@ -284,7 +284,7 @@ class SecondPublisher(TestCase):
         info,calls=self.observe_attachments(lambda i,t:b'%PDF-X\n%%EOF')
         self.assertEqual([r[0] for r in calls],[f.BASE+'download/'+str(i)+'/'for i in (6200,6201,6202,6203,5572)])
         self.assertTrue(all(0<t<=40 for u,t in calls[:-1]))
-        self.assertTrue(70<=calls[-1][1]<=90)
+        self.assertEqual(calls[-1][1],153)
         self.assertEqual(f.counts(info)['different'],1)
     def test_one_dropped_transfer_retried_only_after_the_queue(self):
         import urllib.error,http.client

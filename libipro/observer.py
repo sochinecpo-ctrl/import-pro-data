@@ -41,6 +41,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 def _get(url, timeout, cap):
+    end=time.monotonic()+timeout
     try:return _direct(url,timeout,cap)
     except urllib.error.URLError as e:
         if not isinstance(e.reason,ssl.SSLCertVerificationError) or os.environ.get('IMPORT_PRO_NO_CURL'):raise
@@ -51,10 +52,14 @@ def _get(url, timeout, cap):
         if not curl:raise
         with tempfile.TemporaryDirectory() as td:
             target=P(td)/'source'
+            timeout=int(end-time.monotonic())
+            if timeout<1:raise TimeoutError() from None
             flags=['-q','--proto','=https','--silent','--fail','--max-time',str(timeout),
                    '--max-filesize',str(cap),'--user-agent',UA,'--header','Accept-Encoding: identity',
                    '--write-out','%{http_code}','--output',str(target),'--url',url]
-            result=subprocess.run([curl]+flags,capture_output=True,timeout=timeout+3)
+            try:result=subprocess.run([curl]+flags,capture_output=True,timeout=timeout)
+            except subprocess.TimeoutExpired:raise TimeoutError() from None
+            if time.monotonic()>=end or result.returncode==28:raise TimeoutError() from None
             if result.returncode or result.stdout!=b'200':raise
             require(target.is_file() and 0<target.stat().st_size<=cap,'Неполный ответ')
             return target.read_bytes()
@@ -70,9 +75,15 @@ def _direct(url,timeout,cap):
         declared=f.headers.get('Content-Length')
         require(declared is None or (declared.isdigit() and 0<int(declared)<=cap),'Размер ответа вне допуска')
         data=bytearray()
+        # The HTTPS socket timeout normally restarts on every read.
+        # Apply only what remains, including the final read and chunk trailers.
+        sock=getattr(getattr(getattr(f,'fp',None),'raw',None),'_sock',None)
         while len(data)<=cap:
-            if time.monotonic()-started > timeout:raise TimeoutError()
+            left=started+timeout-time.monotonic()
+            if left<=0:raise TimeoutError()
+            if sock is not None and getattr(f,'fp',None) is not None:sock.settimeout(left)
             part=f.read1(min(cap+1-len(data),65536))
+            if time.monotonic()>=started+timeout:raise TimeoutError()
             if not part:break
             data.extend(part)
         require(0<len(data)<=cap and (declared is None or int(declared)==len(data)),'Неполный ответ')

@@ -175,7 +175,12 @@ def concordance(idx):
         if [dte,num,title,link] in idx['tax']:found[k]=link
     return found,covered
 
-def read(at,steps,first,fetch,pause,diagnose,budget=240,clock=time.monotonic):
+def _file_window(key):
+    """Bound time by the locally pinned size, never by a server-provided header."""
+    if key not in ANCHORS or ANCHORS[key][6]<10_000_000:return 40
+    return min(160,(ANCHORS[key][6]+124_999)//125_000+12)
+
+def read(at,steps,first,fetch,pause,diagnose,budget=375,clock=time.monotonic):
     import http.client,urllib.error
     deadline=clock()+budget
     hold=None
@@ -219,8 +224,7 @@ def read(at,steps,first,fetch,pause,diagnose,budget=240,clock=time.monotonic):
             if hold:mark['fault']='http'
             elif clock()+4>=deadline:mark['fault']='budget'
             else:
-                large=k in ANCHORS and ANCHORS[k][6]>=10_000_000
-                data=request(BASE+'download/'+str(num)+'/',85 if large else 40,22_000_000)
+                data=request(BASE+'download/'+str(num)+'/',_file_window(k),22_000_000)
                 require(0<len(data)<=22_000_000 and data.startswith(b'%PDF-')and b'%%EOF'in data[-512:],
                         'Получен неполный документ')
                 mark['sha256']=sha(data)
