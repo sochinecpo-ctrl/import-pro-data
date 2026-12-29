@@ -346,8 +346,20 @@ LABELS+=(
  ("link(official.fees17.web.radio,'Фиксированный сбор')","link(feeDoc23(),'Радиоэлектроника · приложение № 1')"),
  ("link(official.sources.vat.url,'НДС · ФНС России'),link(a.feeRule.ids.length?official.fees17.web.radio:official.fees17.web.tariffs,'Сбор · № 1637')",
   "link(vatFNS23,'НДС · ФНС России'),link(feeDoc23(),'Сбор · № 1637'),link(feeRev23(),'Изменения № 1638')"),
- ("linkAt(a.feeRule.ids.length?official.fees17.web.radio:official.fees17.web.tariffs,'Постановление № 1637',L,749)","linkAt(feeDoc23(),'Постановление № 1637',L,749)"),
- ("linkAt(official.sources.vat.url,'НДС',176,749)","linkAt(vatFNS23,'НДС · ФНС',176,749)"),
+ ("""    linkAt(a.feeRule.ids.length?official.fees17.web.radio:official.fees17.web.tariffs,'Постановление № 1637',L,749)
+    linkAt(official.sources.vat.url,'НДС',176,749)
+    linkAt(official.sources.ad.url,'Меры защиты',218,749)
+    linkAt(official.nt19.index,'Единый перечень',311,749)""",
+  """    const references45=[[feeDoc23(),'Постановление № 1637'],[vatFNS23,'НДС · ФНС'],
+      [official.sources.ad.url,'Меры защиты'],[official.nt19.index,'Единый перечень']]
+    const widths45=references45.map(([,t])=>measure(t,9,strong))
+    const gap45=(R-L-widths45.reduce((a,b)=>a+b,0))/(references45.length-1)
+    if(!(gap45>=12))throw Error('Ссылки не помещаются в PDF. Скачайте расчёт в Excel.')
+    let x45=L
+    for(const [i,[url,text]]of references45.entries()){
+     linkAt(url,text,x45,749)
+     x45+=widths45[i]+gap45
+    }"""),
  ("link(official.fees17.web.tariffs,'Шкала сбора')+link(official.sources.vat.url,'НДС')",
   "link(feeDoc23(),'Сбор · № 1637')+link(feeRev23(),'Изменения № 1638')+link(vatFNS23,'НДС')"),
  ("tiny58(dateLabel(s.asOf)+' · '+s.rate)","tiny58('Сохранено на '+dateLabel(s.asOf)+' · '+s.rate)"),

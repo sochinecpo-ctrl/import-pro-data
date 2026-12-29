@@ -42,7 +42,9 @@
      const attr={formatVersion:version,kind:'preliminary',example:own.demo||own.learn58?'true':'false',
        calculationDate:q.date,baseDate:official.date,edition:field(Feed27.active()),currency:'RUB',
        vatDeduction:field(q.deduct),lines:String(rows.length),technologyFeeIncluded:'false'}
-     return {rows,attr,totals:money.map(([k])=>String(nums[k]/100n)+'.'+String(nums[k]%100n).padStart(2,'0'))}
+     const stamp=paymentDates45(q,attr.example==='true')
+     const notice=usage+' '+stamp.dates+'. '+stamp.text
+     return {rows,attr,notice,totals:money.map(([k])=>String(nums[k]/100n)+'.'+String(nums[k]%100n).padStart(2,'0'))}
     }
     function xml(data){
      const d=document.implementation.createDocument(null,'ImportProCalculation')
@@ -54,7 +56,7 @@
       parent.appendChild(e)
       return e
      }
-     add(root,'notice',usage)
+     add(root,'notice',data.notice)
      const table=add(root,'items')
      for(const row of data.rows){
       const item=add(table,'item')
@@ -80,7 +82,7 @@
      const heading=baseFields.map(([,v])=>v).concat(money.map(([,,v])=>v+', ₽'),
       ['Дата расчёта','Дата базы','Редакция','Вычет НДС','Пример','Формат','Ограничения'])
      const {calculationDate,baseDate,edition,vatDeduction,example}=data.attr
-     const tail=[calculationDate,baseDate,edition,vatDeduction,example==='true'?'Да':'Нет',version,usage]
+     const tail=[calculationDate,baseDate,edition,vatDeduction,example==='true'?'Да':'Нет',version,data.notice]
      const lines=[heading,...data.rows.map(x=>x.fields.concat(x.values.map(v=>v.replace('.',',')),tail))]
      return '\uFEFF'+lines.map(r=>r.map(escapeCell).join(';')).join('\r\n')+'\r\n'
     }
