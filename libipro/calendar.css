@@ -1,0 +1,10 @@
+[data-date-line34][hidden]{display:none!important}
+#guide8 [data-date-line34],#start19 [data-date-line34]{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:12px 14px;font-size:15px;line-height:1.42;color:#684006;border:1px solid #e1c381;background:#fff8e9}
+#guide8 [data-date-line34] span,#start19 [data-date-line34] span{flex:1 1 248px;min-width:0;overflow-wrap:anywhere}
+#guide8 [data-date-line34] button,#start19 [data-date-line34] button{margin:0;min-height:44px;color:#5a3c06;border-color:#c1a25d;background:white;text-decoration:none;font-weight:660;padding:8px 12px;line-height:1.22}
+#window58 .rateField34{display:grid;gap:5px;font-size:14px;font-weight:620;margin:0 0 10px;color:#24394e}
+#window58 .rateDay34{display:block;font:inherit;box-sizing:border-box;min-width:0;max-width:100%;width:100%;font-size:17px;background:white;border:1px solid #a1b4c8;color:#14293a;border-radius:10px;padding:7px 11px;min-height:46px}
+#window58 #quotes34 .bankLink34{display:inline-flex;align-items:center;min-height:44px;font-weight:630;color:#005f51;text-underline-offset:3px}
+#window58 .gridRates34{border-radius:14px;background:#f1f7f9;padding:6px 14px;color:#162f3a}
+#window58 .gridRates34 strong{font-variant-numeric:tabular-nums}
+@media (max-width:515px){#guide8 [data-date-line34] button,#start19 [data-date-line34] button{width:100%}}

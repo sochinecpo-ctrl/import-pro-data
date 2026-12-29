@@ -256,7 +256,10 @@ class Collector:
             if f.sha!=d['sha256']:self.alert('rf-file-'+k,'Изменены байты российского акта',d['title'],[k])
         self.stats['domestic']={k:len(v)for k,v in items.items()}|{'documents':len(docs),'digest':digest(items)}
     def fx(self):
-        row,results=currencies(self.client,self.date,self.cb_start)
+        from . import fxcalendar
+        start=self.cb_start or shift(self.date,-fxcalendar.SPAN)
+        row,results=currencies(self.client,self.date,start)
+        self.fx_calendar=fxcalendar.build(row,results) if not self.cb_start else None
         self.db['fx']=row;fx=results[daily_url(self.date)]
         self.docs['fx']=dict(stable_document(self.docs['fx'],fx),url=fx.url)
         self.stats['fx']={'urls':len(results),'effective':row['effective']}

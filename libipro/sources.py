@@ -25,6 +25,9 @@ def xml(raw,root,limit=20_000_000):
 def val(e):
     nominal=number(e.findtext('Nominal'));value=number(e.findtext('Value'))
     require(nominal in (1,10,100,1000,10000) and 0<value/nominal<10**6,'Курс вне диапазона')
+    per=e.findall('VunitRate')
+    require(len(e.findall('Nominal'))==1 and len(e.findall('Value'))==1 and len(per)<=1 and
+            (not per or number(per[0].text)==value/nominal),'Противоречие в номинале или курсе ЦБ')
     return value/nominal
 def daily_url(date):
     return CB+'XML_daily.asp?date_req='+ru(day(date)).replace('.','/')
@@ -37,7 +40,11 @@ def daily(raw,asof):
     out={'date':asof,'effective':eff}
     for key,c in CURRENCY.items():
         z=one((v for v in x.findall('Valute')if v.findtext('CharCode')==key),'Нет единственного курса '+key)
-        require(z.get('ID')==c,'Код валюты не соответствует идентификатору ЦБ')
+        iso_num={'CNY':'156','USD':'840','EUR':'978'}
+        require(z.get('ID')==c and len(z.findall('CharCode'))==1 and
+                sum(a.get('ID')==c for a in x)==1 and z.findtext('NumCode')==iso_num[key] and
+                len(z.findall('NumCode'))==1 and sum(a.findtext('NumCode')==iso_num[key]for a in x)==1,
+                'Код валюты не соответствует идентификатору ЦБ')
         out[key]=float(val(z))
     return out
 def series(raw,cur,start,end):

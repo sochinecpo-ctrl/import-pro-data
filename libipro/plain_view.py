@@ -25,47 +25,23 @@ def utility(name):
 JS="""
    const viewStyle22=document.createElement('style')
    viewStyle22.textContent=\x60"""+styles()+styles('trois.css')+styles('documents.css')+styles('choices.css')+"""\x60
-   viewStyle22.textContent+=\x60"""+styles('tasks.css')+"""\x60
+   viewStyle22.textContent+=\x60"""+styles('tasks.css')+styles('calendar.css')+"""\x60
    document.head.append(viewStyle22)
-"""+utility('choices.js')+"""   // Keep the selected declaration day and the snapshot day distinct.
-   // The stock date input clears date-dependent choices and asks before doing so.
+"""+utility('choices.js')+"""   // A verified quote is useful even before the other independent sources
+   // recover. Do not rewrite paid amounts, a pinned copy or an in-progress edit.
    ;(()=>{
-    const shell=document.getElementById('guide8')
-    if(!shell)return
-    function attach(){
-     const stage=document.getElementById('stage8')
-     if(!stage||stage===attached)return
-     observer.disconnect();attached=stage
-     observer.observe(stage,{childList:true})
-     view()
+    function dateLine34(){
+     DayRates34.draw()
+     const fx=document.getElementById('fx8')
+     if(!fx||!enabled8||fx.contains(document.activeElement))return
+     const rates=Object.values(S.rates)
+     const missing=!S.rateDate&&rates.every(v=>v.cb==='')
+     if(!missing||!DayRates34.bank(S.date)||!autoCurrency8())return
+     fx.innerHTML=fxRow8()
     }
-    function view(){
-     const bar=attached?.querySelector(':scope > .staleDay19')
-     const pick=document.getElementById('date8')
-     if(!bar||!pick||!pick.value||pick.value===official.date||today()<=official.date||draftConflict27||bar.dataset.dated25)return
-     const selected=pick.value,day=official.date
-     const choose=document.createElement('button')
-     choose.type='button';choose.className='out8 past27';choose.textContent='Считать на '+fmtDate8(day)
-     const heading=document.createElement('span')
-     heading.textContent='Выбрано '+fmtDate8(selected)+'. Ставки и курс в базе на '+fmtDate8(day)+'. Для другой даты сверьте их отдельно.'
-     bar.dataset.dated25='1'
-     bar.replaceChildren(heading,choose)
-     choose.addEventListener('click',()=>{
-      if(!bar.isConnected||pick.value!==selected||day!==official.date||day>=today()||draftConflict27){paint8();return}
-      if(!confirm('Сменить дату расчёта на '+fmtDate8(day)+'? Это архивные ставки. Проверьте курсы и условия поставки на выбранную дату.'))return
-      if(!bar.isConnected||pick.value!==selected||day!==official.date||day>=today()||draftConflict27){paint8();return}
-      pick.value=day
-      pick.dispatchEvent(new Event('change',{bubbles:true}))
-      if(pick.value!==day||S.date!==day||official.date!==day||draftConflict27)return
-      staleAccepted27=staleKey27();paint8()
-      const next=document.querySelector('#stage8 > .staleDay19')
-      if(next){next.tabIndex=-1;next.focus({preventScroll:true})}
-     })
-    }
-    let attached
-    const observer=new MutationObserver(view)
-    new MutationObserver(attach).observe(shell,{childList:true})
-    attach()
+    Feed27.on(()=>queueMicrotask(dateLine34))
+    document.addEventListener('ipro:roll-day',dateLine34)
+    window.addEventListener('pageshow',dateLine34)
    })()
    // Recheck the public files without navigating, accepting a pending edition,
    // or mutating a user's invoice. Feed27 owns the network and storage checks.

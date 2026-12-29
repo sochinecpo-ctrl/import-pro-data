@@ -43,11 +43,19 @@ def archive_export(client,folder):
     refs={}
     for p in client.events:
         url=official(p['url'])
-        if url in refs:continue
-        row=client.rows[url]
+        key=p.get('sha')
+        require(type(key) is str and re.fullmatch('[0-9a-f]{64}',key),'Нет квитанции к файлу')
+        if url in refs:
+            require(refs[url]['sha']==key,'Два разных ответа по одному адресу')
+            continue
+        if isinstance(client,Download):
+            row=Fetch(url,client.dir/'objects'/key,key,p['receivedAt'],p['checkedAt'],p['status'],p['changed'],p['size'])
+        else:row=client.rows[url]
+        require(row.url==url and row.sha==key and row.size==row.path.stat().st_size,'Расхождение исходного файла с квитанцией')
         ref='objects/'+row.sha
         put(P(folder)/ref,row.read(),immutable=True)
         refs[url]={**row.proof(),'file':ref}
+    require(refs,'Нет полученных файлов для архива')
     put(P(folder)/'receipts.json',refs,immutable=True)
 def prepare(store,asof,client,prior=None,*,replay=False,cb_start=None,channel=None):
     prior=prior or seed()

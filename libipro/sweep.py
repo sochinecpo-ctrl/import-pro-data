@@ -74,7 +74,9 @@ def inspect_steps(job,when):
         require(rate['date']==day and all(0<number(rate[c])<=100000 for c in sources.CURRENCY),'Несогласованный курс')
         if any(abs(number(rate[c])/number(job.prior['fx'][c])-1)>decimal.Decimal('.20') for c in sources.CURRENCY):
             job.alert('daily-fx','Резкое изменение курса. Сверьте данные ЦБ.','Проверьте номинал валюты.')
-        return len(sources.CURRENCY),{'version':1,'row':rate,'source':sources.daily_url(day)}
+        payload={'version':1,'row':rate,'source':sources.daily_url(day)}
+        if getattr(job,'fx_calendar',None):payload['calendar']=job.fx_calendar
+        return len(sources.CURRENCY),payload
     def cards():
         data=sx.read_cards(client,day,read(ROOT/'data/embedded.json.gz'))
         return data['acts'],data
