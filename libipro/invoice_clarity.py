@@ -24,7 +24,8 @@ function required39(p,s,t){
 }
 function exactQuantity8(p,u){"""),
  (" if(!(weight>0))return {field:'borderMass17'", " if(!positive39(weight))return {field:'borderMass17'"),
- (" if(!(amount>0))return {field:'borderEUR17'", " if(!positive39(amount))return {field:'borderEUR17'"),
+ (" if(!(amount>0))return {field:'borderEUR17',why:'Уточните стоимость товара на границе ЕАЭС в евро.'}",
+  " if(!positive39(amount))return {field:'borderEUR17',why:mode?'Для этого кода нужна цена по документам.':'Уточните стоимость товара на границе ЕАЭС в евро.'}"),
  (" let path='goods.'+i+'.',a='№ '+(i+1)+' · ',bad=(k,m)=>err(1,path+k,a+m);",
   """ let path='goods.'+i+'.',a='№ '+(i+1)+' · ',bad=(k,m)=>err(1,path+k,a+m);
  const gate39=border17(p)
@@ -128,6 +129,7 @@ DISPLAY += (
   """   function borderHint39(p){
     const rule=needsBorder17(p)
     if(!rule)return 'Уточните описание в тарифе.'
+    if(rule[4])return 'ЕТТ · '+borderLabel17(rule)+'. Сверьте описание и пояснения к коду.'
     return 'ЕТТ · '+borderLabel17(rule)+'. '+(rule[3]?
      'Взвесьте товар с упаковкой. Исключите многооборотную тару согласно примечанию.':
      'Используйте массу товара без упаковки.')+' Сверьте вес с упаковочным листом.'
@@ -138,10 +140,10 @@ DISPLAY += (
      const rule=needsBorder17(p),gate=border17(p)
      if(!rule||!gate||gate.field!==k||gate.good)return ''
      const isMass=k==='borderMass17'
-     input=field58('reply',isMass?(rule[3]?'Вес брутто, кг':'Вес нетто, кг'):'Стоимость на границе, €','','inputmode="decimal" maxlength="23"',
-      isMass?'Укажите вес всей строки по документам.':'Укажите цену всей строки на условиях франко-границы страны ввоза. Не переносите сюда автоматически цену инвойса. При восстановлении или смене даты сверьте цену заново.')+
+     input=field58('reply',isMass?(rule[3]?'Вес брутто, кг':'Вес нетто, кг'):rule[4]?Price41.field(rule):'Стоимость на границе, €','','inputmode="decimal" maxlength="23"',
+      isMass?'Укажите вес всей строки по документам.':rule[4]?Price41.hint(p.code,rule):'Укажите цену всей строки на условиях франко-границы страны ввоза. Не переносите сюда автоматически цену инвойса. При восстановлении или смене даты сверьте цену заново.')+
       link(urlFor(p.code),'Условие в ЕТТ')
-     confirm=isMass?'Сверил вид и величину массы по документам.':'Сверил условия, сумму в евро и массу этой позиции.'
+     confirm=isMass?'Сверил вид и величину массы по документам.':rule[4]?'Сверил цену, единицу и условия кода по документам.':'Сверил условия, сумму в евро и массу этой позиции.'
     }else if(['kg','l','m2'].includes(k)&&!Number(p[k])){"""),
  ("     }else if(['l','kg','m2'].includes(k)&&!p[k]){",
   """     }else if(k==='borderMass17'||k==='borderEUR17'){
@@ -157,10 +159,10 @@ DISPLAY += (
        const z=border17(p,v)
        if(!z.good)return failQ58(z.why+' Условие ЕТТ · '+borderLabel17(rule)+'. Код не изменён.')
        p.borderEUR17=v
-       label='На границе · '+fmt(v,0,6)+' €'
+       label=(rule[4]?Price41.field(rule)+' · ':'На границе · ')+fmt(v,0,6)+(rule[4]?'':' €')
       }
      }else if(['l','kg','m2'].includes(k)&&!p[k]){"""),
- ("      p[k]=x;label=fmt(x,0,6)", "      if(k==='kg')p.borderEUR17=0\n      p[k]=x;label=fmt(x,0,6)"),
+ ("      p[k]=x;label=fmt(x,0,6)", "      if(['kg','l'].includes(k))p.borderEUR17=0\n      p[k]=x;label=fmt(x,0,6)"),
  ("   function paintDone(focus){",
   """   function revealHold39(){
     if(current!=='invoice'||stage!==1||!own||loading||ask||warning)return
