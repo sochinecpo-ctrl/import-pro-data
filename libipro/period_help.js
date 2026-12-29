@@ -49,6 +49,7 @@
    const x=proof13
    title(x.brief)
    line(x.details)
+   line(x.letter+'. В копии письма указаны 5% с исключениями по Договору о ЕАЭС.')
    links.append(timeLink('10520',x.number),outdoor(x.app,x.caption),outdoor(x.tariff,x.group))
   }else if(code===rod){
    title('Прутки из оптического стекла')

@@ -91,6 +91,18 @@ class Annex(TestCase):
             self.assertEqual(held,[k])
             self.assertEqual(events,[('annex13-'+k,a.REVIEW,'Проверить основание для '+k,['gr39'])])
 
+    def test_fts_letter_is_a_reference_only(self):
+        page=(ROOT/'docs/index.html').read_bytes()
+        candidate=sb.display_units(sb.local_day(page)).decode()
+        self.assertNotIn(b'05-19/34544',page)
+        self.assertEqual(candidate.count('Письмо ФТС России от 05.06.2026 № 05-19/34544'),1)
+        self.assertEqual(candidate.count('tiny58(proof13.letter)'),1)
+        self.assertEqual(candidate.count("z.c==='3912398500'?'<small>'+e8(proof13.letter)"),1)
+        reference=sb.display_source(with_table=True).decode()
+        self.assertEqual(reference.count("el('small',proof13.letter)"),1)
+        self.assertEqual(reference.count("line(x.letter+'. В копии письма"),1)
+        self.assertIn('с исключениями по Договору о ЕАЭС',reference)
+
     def test_original_and_scripts_are_reversible_and_fail_closed(self):
         page=(ROOT/'docs/index.html').read_bytes()
         candidate=sb.display_units(sb.local_day(page))

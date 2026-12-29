@@ -22,6 +22,7 @@ function feeHold39(c,d){
 }
 const proof13=Object.freeze({
  brief:'Пошлина требует сверки',
+ letter:'Письмо ФТС России от 05.06.2026 № 05-19/34544',
  details:'С 08.03.2026 решение ЕЭК № 13 исключило ссылку на примечание 108С. В таблице по-прежнему указаны 5% со ссылкой на это примечание. Итог закрыт.',
  app:'https://docs.eaeunion.org/upload/iblock/239/bibsq83msnz2upyzhjcfgifcphya6uz8/Reshenie-Soveta-_-13-ot-30-yanvarya-2026-g.pdf#page=9',
  tariff:'https://eec.eaeunion.org/comission/department/catr/ett/ru.2022/ru.39_2022_08.03.2026.pdf#page=16',
@@ -89,7 +90,7 @@ CORE = (
  (" let title=active?'Арифметика проверена':amber?'Нужна проверка':'Недостаточно данных'",
   " let title=z.held13?'Итог закрыт':active?'Арифметика проверена':amber?'Нужна проверка':'Недостаточно данных'"),
  ("  let unfinished=z.unconfirmed?.filter(t=>t!==msg)||[]",
-  """  if(z.held13)return top+'<p class="reason19">'+e8(z.info)+'</p></div>'
+  """  if(z.held13)return top+'<p class="reason19">'+e8(z.info)+'</p>'+(z.c==='3912398500'?'<small>'+e8(proof13.letter)+'</small>':'')+'</div>'
   let unfinished=z.unconfirmed?.filter(t=>t!==msg)||[]""")
 )
 DISPLAY = (
@@ -122,7 +123,7 @@ DISPLAY += (
  ("const qreason58=k=>({code:", "const qreason58=k=>({annex13:'Ручной ввод ставки не снимет блокировку.',code:"),
  ("const place=g?(e.k==='basis'?", """const place=e.k==='borderMass17'||e.k==='borderEUR17'?borderHint39(p):e.k==='annex13'?(Price41.warning(p.code)?'Ценовой порог и единицу в строке ЕТТ.':feeHold39(p.code,own.q.date)?'Решение ЕЭК № 150 и перечень к постановлению № 1637.':p.code==='3215110000'?'Решение ЕЭК № 43 и описание краски.':'Решение ЕЭК № 13, приложение № 4 и таблицу группы '+p.code.slice(0,2)+'.'):g?(e.k==='basis'?"""),
  ("const fallback=note58('Нужны дополнительные условия.",
-  """const fallback=e.k==='annex13'?(Price41.warning(p.code)?link(urlFor(p.code),'Сверить по ЕТТ'):feeHold39(p.code,own.q.date)?link(scope39.decision,'Решение № 150')+link(scope39.source,'Сбор за декларацию'):p.code==='3215110000'?link('https://docs.eaeunion.org/documents/463/10608/','Решение № 43'):link(proof13.law,proof13.number)+(p.code==='3912398500'?link(proof13.app,proof13.caption)+link(proof13.tariff,proof13.group):'')):note58('Нужны дополнительные условия."""),
+  """const fallback=e.k==='annex13'?(Price41.warning(p.code)?link(urlFor(p.code),'Сверить по ЕТТ'):feeHold39(p.code,own.q.date)?link(scope39.decision,'Решение № 150')+link(scope39.source,'Сбор за декларацию'):p.code==='3215110000'?link('https://docs.eaeunion.org/documents/463/10608/','Решение № 43'):link(proof13.law,proof13.number)+(p.code==='3912398500'?link(proof13.app,proof13.caption)+link(proof13.tariff,proof13.group)+tiny58(proof13.letter):'')):note58('Нужны дополнительные условия."""),
  ("     if(shell)shell.outerHTML=",
   """     const blocked13=a.lines.filter(g=>tariffHold13(g.p.code,own.q.date))
      if(shell&&blocked13.length){
