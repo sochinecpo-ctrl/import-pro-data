@@ -61,7 +61,7 @@ def edits(m):
    live.loading=false;notify()"""),
     )
     view=(
-     ("""const z=l(),warn=notice()||!z,b=z?bad().length:0""",
+     ("""const z=l(),warn=waiting||notice()||!z,b=z?bad().length:0""",
       """const z=l(),warn=true,b=z?bad().length:0"""),
      ("""     if(h().offline||log.day<msDay()||offered())return status()
      if(h().failures.length)return 'Часть справочников недоступна'""",
@@ -70,7 +70,7 @@ def edits(m):
      ("""const notice=()=>!!l()&&!h().reading&&(!clean(l())""","""const notice=()=>!!l()&&!h().reading&&h().failures.length>0&&(!clean(l())"""),
      ("""     if(!feedState27.web)return '<div class="cloud-note272">Эта копия работает без сети. Для смены редакции загрузите файл базы. На сайте журнал показывает дату последней проверки источников.</div>'""",
       """     if(!feedState27.web)return '<section class="cloud-brief272 is-late" id="cloudBrief272"><div><strong>'+(h().failures.length?'Проверьте файл':'Автономная копия')+'</strong><span>'+(l()?'Проверка от '+dateLabel(l().day):'Нет проверенного журнала')+'</span></div>'+(l()?route('Источники'):feedState27.fault?'<span>Скачайте файл заново.</span>':'')+'</section>'"""),
-     ("""     const recheck=b58('cloudRead272',feedState27.busy?'Проверяем…':'Проверить выпуск','secondary58',feedState27.busy?'disabled':'')""",
+     ("""     const recheck=b58('cloudRead272',waiting?'Проверяем…':'Проверить выпуск','secondary58',waiting?'disabled':'')""",
       """     const recheck='<a class="secondary58" style="display:inline-flex;align-items:center;min-height:44px" href="https://sochinecpo-ctrl.github.io/import-pro-data/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть сайт ↗</a>'"""),
      ("""Можно проверить новый выпуск на сайте. Инвойсы и ответы остаются на устройстве.""",
       """Этот файл сам не обновляется. Скачайте свежую копию с сайта. Инвойсы и ответы остаются на устройстве."""),

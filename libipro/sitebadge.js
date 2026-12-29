@@ -1,4 +1,4 @@
-/* Read-only state of the public release. Never read the invoice or change the active edition. */
+// Read-only state of the public release. Never read the invoice or change the active edition.
 ;globalThis.assetCheck27.then(verified => {
  'use strict'
  const sourceNode=document.getElementById('iproSourceReceipt')
@@ -70,7 +70,6 @@
  let state='loading',checked=0,busy=false
  const nowDay=()=>new Date(Date.now()+10800000).toISOString().slice(0,10)
 
- // Presentation only. Leave the invoice, rates, validation and submit controls untouched.
  const handStyle=el('style',null)
  handStyle.textContent=`.iprHintMobile,.iprOneLabel{display:none}
 @media screen and (max-width:640px){
@@ -220,8 +219,7 @@
   if(state!=='valid')return state
   return (receipt.day&&receipt.day>nowDay()||receipt.date>nowDay())?'clock':'valid'
  }
- /* A change in the official catalogue is shown separately from saved goods.
-    The choice is read-only. It never writes to an invoice or its calculation. */
+ // Catalogue choices never edit shipments.
  const routeCss=el('style',null)
  routeCss.textContent=[
   ':is(#hub58,#window58,#v271body) details.iprBox[data-ipro-watch]>summary{display:flex!important;align-items:center;justify-content:space-between;gap:8px;list-style:none!important;padding:10px 13px!important;line-height:1.42;min-height:46px;font-size:14px;white-space:normal;letter-spacing:normal}',
@@ -260,7 +258,7 @@
   a.href=url;a.target='_blank';a.rel='noreferrer noopener';a.referrerPolicy='no-referrer'
   return a
  }
- // Only a narrow reference query may reveal the notice. Do not infer a commodity code from free text.
+ // Match explicit queries only.
  const topic='fiber-cable'
  const displayed=new WeakMap()
  function lookupKey(input){
@@ -348,8 +346,7 @@
  function placement(parent,code,atStart=false,after=null,term=''){
   if(!parent)return
   const how=condition(code)
-  // The result list is redrawn after the user stops typing. Keep only the choice
-  // for this same query, panel and day. Editing any of them starts a fresh question.
+  // Keep the choice only for the same query, panel and day.
   const old=displayed.get(parent)
   const same=old&&how&&old.code===code&&old.day===nowDay()&&old.term===term
   if(same&&old.view.parentNode===parent)return
@@ -409,7 +406,7 @@
  document.addEventListener('input',e=>{
   if(['v271q','lookup58','code56','q18_code','dayDate2758','dayCode2758'].includes(e.target.id))match()
  },{passive:true})
- // The printed subject and the current result are separate. These notices cannot change a payment.
+ // Keep the printed row separate.
  /*PUBLIC-READING-GUIDE*/
  function showPublications(body,sections){
   const view=el('details',null,'iprPortal iprPrimary')
@@ -504,6 +501,7 @@
     box.classList.contains('iprFront')?
      (v?.tariff?.case150?.status==='verified'&&v.tariff.gone&&v.tariff.new?'Тариф изменился. Что проверить?':
       complete&&fresh?'Какие данные проверены?':'Что проверить перед расчётом?'):
+    r.at&&box.dataset.when46===r.day+' '+r.at&&r.passed<15?'Сверено '+r.passed+' из 15 разделов':
     'Проверка за '+d(r.day)+' · '+r.passed+' из 15 разделов'+(r.passed!==15?' · требуют проверки '+(15-r.passed):!complete?' · нужна сверка':!fresh?' · архив':'')
   if(summary.textContent!==head)summary.textContent=head
   box.dataset.tone=tone
@@ -622,6 +620,10 @@
    if(inline&&x.matches('.cloud-list272')&&x.parentElement.querySelector('#cloudBrief272'))continue
    if(inline?x.nextElementSibling?.hasAttribute('data-ipro-watch'):x.querySelector(':scope > [data-ipro-watch]'))continue
    const box=el('details',null,'iprBox'+(x.matches('.landing58')?' iprFront':''))
+   if(x.id==='cloudBrief272'){
+    box.dataset.when46=x.dataset.when46||''
+    box.addEventListener('ipro:moment',()=>details(box))
+   }
    box.setAttribute('data-ipro-watch','')
    const s=el('summary','Журнал сайта'),body=el('div',null,'iprBody')
    body.setAttribute('role','group')
@@ -666,8 +668,7 @@
   try{
    await validate('data/manifest.json',receipt.manifest,ctrl.signal)
    if(receipt.backup)await validate('reserve.json',receipt.backup,ctrl.signal)
-   // A reference update may not change the financial manifest. Check the
-   // small descriptors as well. Data packets stay lazy and independently pinned.
+   // Check descriptors even when financial data stays unchanged.
    if(receipt.troisMeta)await validate('trois.json',receipt.troisMeta,ctrl.signal)
    if(receipt.eacMeta)await validate('eac.json',receipt.eacMeta,ctrl.signal)
    if(receipt.printedMeta)await validate('ett-table.json',receipt.printedMeta,ctrl.signal)

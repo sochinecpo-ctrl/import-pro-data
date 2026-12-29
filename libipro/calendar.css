@@ -23,3 +23,17 @@
  #start19 [data-date-line34]:has(.chooseDay42) button{padding:7px 5px;font-size:14px;white-space:normal;min-height:52px;justify-content:center;text-align:center;text-wrap:balance}
  #start19 .brand19 a.back42 small{font-size:13px}
 }
+/* The source check and its receipt share one panel. */
+#window58 .dataBase27 .status46{width:100%;min-width:0;box-sizing:border-box;border:1px solid #b2ded1;background:#e8f7f2;border-radius:14px}
+#window58 .dataBase27 .status46.late46{background:#fff6e5;border-color:#ecd2a2}
+#window58 .status46 #cloudBrief272{margin:0;border:none;padding:12px 14px;gap:10px}
+#window58 .status46 #cloudBrief272 .cloud-route272{margin:0;min-height:44px}
+#window58 .status46 .iprBox.iprBox{margin:0;border:none;border-top:1px solid #b7cdc9;border-radius:0 0 13px 13px}
+#window58 .late46 .iprBox.iprBox{border-top-color:#ebd2a4}
+#window58 .status46 .iprBox.iprBox>summary{min-height:46px;padding:10px 14px;line-height:1.42}
+#window58 .status46 .iprBox.iprBox[data-tone=hold]>summary{background:#fff6e5}
+#window58 .status46 .iprBox.iprBox[data-tone=seen]>summary{background:#e8f7f2}
+#window58 .status46 .iprBox.iprBox[data-tone=lost]>summary{background:#fff0eb}
+@media(max-width:540px){
+#window58 .status46 #cloudBrief272 .cloud-route272{width:100%;min-width:0}
+}

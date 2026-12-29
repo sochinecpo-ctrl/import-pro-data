@@ -527,8 +527,6 @@ LABELS+=(
     }
     function extra(){
      const s=h()"""),
- ("b58('cloudRead272',feedState27.busy?'Проверяем…':'Проверить сейчас'",
-  "b58('cloudRead272',feedState27.busy?'Проверяем…':'Проверить выпуск'"),
  ("Кнопка проверяет, появился ли на сайте новый выпуск. Инвойсы и ответы остаются на устройстве.",
   "Можно проверить новый выпуск на сайте. Инвойсы и ответы остаются на устройстве."),
 )
@@ -555,7 +553,6 @@ LABELS+=(
 )
 
 LABELS+=(
- ("""id="cloudPanel272">'+banner+why+err+""","""id="cloudPanel272">'+pageAdvice27()+banner+why+err+"""),
  ("modal58('О данных',updatePanel27()+", "modal58('О данных',pageAdvice27()+updatePanel27()+"),
 )
 
