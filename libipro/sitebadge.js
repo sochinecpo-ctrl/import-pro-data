@@ -463,7 +463,7 @@
   const old=body.querySelector('.iprNotices')
   const view=el('details',null,'iprNotices')
   if(old?.open)view.open=true
-  const links={
+  const links={...record.more,
    '11066':['АД-32 · алюминиевая посуда из Китая. Объявлено о публикации версии доклада.','https://docs.eaeunion.org/documents/166/11066/','Открыть уведомление АД-32'],
    '11142':['АД-34 · меламин из Китая. Объявлено о начале повторного расследования.','https://docs.eaeunion.org/documents/166/11142/','Открыть уведомление АД-34'],
    '11136':['Решение № 21 касается платы за обращение в Суд ЕАЭС. Она не входит в платежи за ввоз.','https://docs.eaeunion.org/documents/456/11136/','Открыть решение № 21'],

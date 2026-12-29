@@ -12,12 +12,52 @@ FINGER='7de4a3425e41191a9a26e8482c91621573ca4972484c206324842b174858644d'
 # Numeric IDs refer to one publication. Digest of each complete API row, and of
 # the trade directory entry where applicable. New IDs are never classified by keyword.
 REFERENCE={
+ '11131':('c7d1e963ae9c44b98bbb0ed0a31887fc75742215c075f5dcb1f85a7eb5c8418b',None),
+ '11132':('3d5e33c75875b50e7bd7b6ed9cd0d87c8bbc874c2221de4061b2499cca5726cd',None),
+ '11141':('28e8f2d52b33cf21d66a1a3cb748b5fbac905afc90581c16aa98266e25c40bdf',None),
+ '11144':('86bde7f8b3c2ba37671bbe54e73d7f2abc6fc3cad133f88c081e4ffbc10cd122',None),
+ '11145':('4cfe4eca2510388d4f54c10f9fb473c211f8a11a3972dc373a8e5ad7d974cc62',None),
+ '11146':('c5ba44ff545b257ef7172c65eb7775fc1ed336ba8572cfba52df5146a0a1437b',None),
+ '11147':('240bde8b92c8f54b1d470c802ecab2338367890151d43672f6123e8dce2c91d7',None),
+ '11148':('5aac95a5c103581530e938b76125f3fd1d468619e9fb7d0a021b545ce687a188',None),
  '11066':('209e666d7461eec65202965486e90a3a394c988b7a1821741c6e697ce1e2caa2','e53ea59d2d5a725411178bef4912b99375b604a29e68344e238c7cf375b8e3b6'),
  '11142':('61cdbcc9259b33edebef8b59c627d503584af5e8af6115d68daa9b6deea0ea24','0784f1677e59d81df9632822395357e8aa7d5fbed0e500a187de8ae59c80d600'),
  '11136':('a6a479e298cd21448db23c2f6416b4d95b415ecdbf53a0feb1ce3f47f3663ff5',None)
 }
 # Card URL, document URL, complete labelled field digest, byte digest.
 CARDS={
+ '11131':(DOCS+'/documents/456/11131/',
+          DOCS+'/upload/iblock/e0a/ji2388nklv9uu2osejuaz7co595gxkwl/resh-16-kop.pdf',
+          '9dc5378e4817cd20ee56eb848e85a9c0df24b5885508f47cfb6253e451b38e5b',
+          '5ff0be257f896118422445499a551d22d31fc8ae53430350974a456fd0cf9638'),
+ '11132':(DOCS+'/documents/456/11132/',
+          DOCS+'/upload/iblock/bd3/es6f4u6gae6k63807h6fnllm0tgcfcf1/resh-17-kop.pdf',
+          'a7f318680239dda81a53136ed6f394a89c111c1ebf4e072afdfe59c446fa331f',
+          'a1ba7e5dd73092475dcb29615c6c427af3545daaab799e75746ae7d13c50dd5c'),
+ '11141':(DOCS+'/documents/236/11141/',
+          DOCS+'/upload/iblock/4bc/1yua11wrlel8yi20h7v1o2ko8x5qu2r7/2026-22.12-Protokol_vn-izm-v-TK-EAES-kop.pdf',
+          '1234230c2a0cb7098d8e451badc9c4de9ff31eb56a3f9f3c252361fd490e26ec',
+          '60251518fc8ab3faecfa1b6166e1d3a41d4767cbcc6f0e43193cfec0028dd2a2'),
+ '11144':(DOCS+'/documents/463/11144/',
+          DOCS+'/upload/iblock/6cf/0tyzxpko9unlhq6d9avifi1lbgoquqpp/Reshenie-Kollegii-_-169-ot-25-dekabrya-2026-g.pdf',
+          'b0e4093c0e166ac1bd41c9a99697d9e63b7fd644a5a6f8932e4068317882c546',
+          '973c9b2771e0bfec31e71697a619b4496d0d53b594edcd282a66ddafc12af459'),
+ '11145':(DOCS+'/documents/463/11145/',
+          DOCS+'/upload/iblock/8a4/12g9keboif8tm69doghjj2gujsdasf5h/Reshenie-Kollegii-_-170-ot-25-dekabrya-2026-g.pdf',
+          'b73ec0b8ce0018d4987c894cd9029b414e30dcfe53e14a84c2ddca2b547f41e9',
+          'cfb2482bfb939e9aed11cf17e9a2051a3b35bf47bf7d40abb5944a34d48645af'),
+ '11146':(DOCS+'/documents/463/11146/',
+          DOCS+'/upload/iblock/e9d/yl6q0mxx601uxffvymuvyajd2fq8b04h/Reshenie-Kollegii-_-171-ot-25-dekabrya-2026-g.pdf',
+          '71c0c604321b97e42dc7100f63f68f2d0d30ed5bc0bb41330300df694bfca0c7',
+          'e717597d890886da39d2b1bffae5a9f36509b311d30fa4aee5ab1cc1d35cc6cb'),
+ '11147':(DOCS+'/documents/463/11147/',
+          DOCS+'/upload/iblock/085/bjqd6m5bi5ttrn1cishdo0o10rv0p55l/Reshenie-Kollegii-_-172-ot-25-dekabrya-2026-g.pdf',
+          '94859febd37ba324116bcbdde406f4806d28737cf31102b1ed06a7a8851d7f53',
+          'd729581ebc5b4cd13cfd1f96122e871aa8d0fe344a41714fb5d977f11dcb7aae'),
+ '11148':(DOCS+'/documents/463/11148/',
+          DOCS+'/upload/iblock/5a3/lne3d1j704g2yeq8ytsynrmffukx5pxc/Reshenie-Kollegii-_-173-ot-25-dekabrya-2026-g.pdf',
+          '3292ea6f6cabf68693e80dd775258a448e16649e7e7a02cb47f018d804918fa9',
+          'e2c4b1dcf8face30d2b68d836435540ea1bd10199176b6d8fb1a25430e1f7396'),
  '11066':(DOCS+'/documents/166/11066/',DOCS+'/upload/iblock/e30/i3f2oe3btgnx40cmk3fbp8ekgeqbln4i/AD32R1_notice_publication.pdf',
           '5ec1d40ae774cb45ab260b5421f7db68e80da970e6fd04749e4da7cbe90df2b1',
           '98e5d902e422e3d1dae336e1d3015a3a57c64ba74302edb2ee1dfffb97cb0189'),
@@ -32,6 +72,58 @@ LABELS={'11066':'АД-32 · алюминиевая посуда из Китая,
         '11142':'АД-34 · меламин из Китая, начато повторное расследование',
         '11136':'Суд ЕАЭС · плата за обращение в суд, к сумме ввоза не относится',
         'tech':'ФНС · ссылка на приказ Минпромторга № 5366 от 13.10.2026'}
+# These companion links occur on the card. Match the entire set, but do not
+# follow links received from HTML and do not fetch an editable file or ZIP.
+ALSO={
+ '11144':DOCS+'/upload/iblock/9d4/9m6wbvasln4vigz8i9ihm5jvvqf2qdre/Reshenie-Kollegii-_-169-ot-25-dekabrya-2026-g.docx',
+ '11145':DOCS+'/upload/iblock/628/g8d2ihafwmoo423fzlb84nprafsjouuc/skachat-v-word.zip',
+ '11146':DOCS+'/upload/iblock/9cc/siuwifatyp5p52gro0snu5ywulg332q3/skachat-v-word.zip',
+ '11147':DOCS+'/upload/iblock/bc3/zjsfsy8b7jr5n7z5q6s92gbaqmo830u5/skachat-v-word.zip',
+ '11148':DOCS+'/upload/iblock/529/xgckpix456ffdoidkf9fyq8tq1zj4gzr/Reshenie-Kollegii-_-173-ot-25-dekabrya-2026-g.docx',
+}
+# Title, local explanation, accessible link. Only shown for an exact row match.
+MORE={
+ '11131':('ВЕЭС № 16 · переговоры с Пакистаном',
+          'Пакистан. Переговоры о свободной торговле сами по себе льготы не дают.',
+          'Решение ВЕЭС № 16'),
+ '11132':('ВЕЭС № 17 · проект изменений к соглашению с Сербией',
+          'Сербия. Одобрен проект. Сверьте действующие условия прямой поставки.',
+          'Решение ВЕЭС № 17'),
+ '11141':('Таможенный кодекс · проверьте условия вступления в силу',
+          'Таможенный кодекс. По статье 2 важна дата последнего уведомления. У пунктов 11, 12 и 151 есть отдельное условие.',
+          'Протокол от 22.12.2026'),
+ '11144':('ЕЭК № 169 · перечень продукции по ТР ТС 018/2011',
+          'Колёсные транспортные средства. Сверьте перечень документов по ТР ТС 018/2011.',
+          'Решение № 169'),
+ '11145':('ЕЭК № 170 · сведения о продукции, не отвечающей техрегламентам',
+          'Как страны Союза обмениваются сведениями о несоответствии техрегламентам.',
+          'Решение № 170'),
+ '11146':('ЕЭК № 171 · стандарты и методы испытаний по ТР ТС 034/2013',
+          'Мясо и мясная продукция. Сверьте стандарты и методы испытаний по ТР ТС 034/2013.',
+          'Решение № 171'),
+ '11147':('ЕЭК № 172 · корректировка декларации электронной торговли',
+          'Электронная торговля. Изменение порядка корректировки с 01.04.2027 зависит от вступления в силу протокола от 25.12.2023.',
+          'Решение № 172'),
+ '11148':('ЕЭК № 173 · вывоз отдельных лесоматериалов из Беларуси',
+          'Квота на вывоз отдельных лесоматериалов из сосны белорусского происхождения.',
+          'Решение № 173'),
+}
+LABELS.update({k:v[0] for k,v in MORE.items()})
+
+def keys_for(group):
+    return [k for k in LABELS if k not in MORE or k in group['pairs']]
+
+def amendment(row):
+    """Send changes to review even when a title contains only a decision number."""
+    title=' '.join(row['title'].casefold().split())
+    subject=' '.join(row['name'].casefold().split())
+    if re.search(r'таможенн\w*\s+кодекс\w*|свободн\w+\s+торговл\w*',subject):
+        return True
+    return (title.startswith(('решение коллегии еэк ','решение совета еэк ',
+                              'решение коллегии евразийской экономической комиссии ',
+                              'решение совета евразийской экономической комиссии '))
+            and re.match(r'о (?:внесении изменени[йя]|признании утративш\w+ силу|приостановлении действия|продлении (?:срока )?действия)\b',subject) is not None)
+
 ALLOWED=('same','noData','review')
 
 def select(rows,acts):
@@ -105,7 +197,9 @@ def card(k,raw):
         props[title]=row[len(title):].strip()
     links={urllib.parse.urljoin(url,s)for s in page.xpath('//a/@href')
             if '/upload/'in s or '.pdf'in s.lower()}
-    require(digest(props)==expected and links=={pdf},ERR)
+    expect={pdf}
+    if k in ALSO:expect.add(ALSO[k])
+    require(digest(props)==expected and links==expect,ERR)
 
 def compare(k,fetch,pause):
     if k=='tech':
@@ -114,7 +208,8 @@ def compare(k,fetch,pause):
     url,pdf,_,expected=CARDS[k]
     card(k,fetch(url,12,1_000_000))
     pause(0.8)
-    data=fetch(pdf,18,2_000_000)
+    # One signed protocol has 213 pages. Keep the tighter bound on the rest.
+    data=fetch(pdf,36,5_400_000) if k=='11141' else fetch(pdf,18,2_000_000)
     require(data.startswith(b'%PDF') and sha(data)==expected,ERR)
     return expected
 
@@ -125,7 +220,7 @@ def check(item,log):
             item['at']>=log['steps']['trade']['checked'],ERR)
     validate_map(item['group'],log)
     results=item['results']
-    require(type(results)is dict and set(results)==set(LABELS),ERR)
+    require(type(results)is dict and set(results)==set(keys_for(item['group'])),ERR)
     for key,result in results.items():
         require(type(result)is dict and set(result)=={'state','digest'}and result['state'] in ALLOWED,ERR)
         expected=FINGER if key=='tech'else CARDS[key][3]
@@ -141,7 +236,7 @@ def observe(home,log,fetch,pause,now):
     results={};receipts={}
     base=P(home)/'runs'/'notice-bytes'
     base.mkdir(parents=True,exist_ok=True)
-    for k in LABELS:
+    for k in keys_for(group):
         captured={}
         def record(u,seconds,limit):
             body=fetch(u,seconds,limit)
@@ -177,7 +272,7 @@ def validate(home,log,claim):
         return
     check(claim,log)
     fp=proof_file(home,log)
-    require(fp.is_file()and not fp.is_symlink()and 0<fp.stat().st_size<=6300,ERR)
+    require(fp.is_file()and not fp.is_symlink()and 0<fp.stat().st_size<=9600,ERR)
     saved=read(fp)
     require(type(saved)is dict and set(saved)=={'summary','receipts'}and claim['group']==group
             and saved['summary']==claim and type(saved['receipts'])is dict,ERR)
@@ -210,3 +305,7 @@ def summary(item):
         url=FNS if k=='tech' else CARDS[k][0]
         out.append(f'- [{LABELS[k]}]({url}) · {label}.')
     return out
+
+def captions(watch):
+    """A validated list selects only our own text and pinned card URLs."""
+    return {k:[v[1],CARDS[k][0],v[2]] for k,v in MORE.items() if k in watch['results']}

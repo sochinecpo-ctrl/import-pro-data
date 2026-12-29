@@ -168,7 +168,8 @@ class Collector:
         unlisted.inspect(self,acts)
         term=re.compile('тариф|номенклатур|ввозн|пошлин|защитн|компенсационн|демпинг|нетарифн|ограничени.{0,48}товар|классификаци|квот|запрет|техническ.{0,8} регламент|лицензир|маркировк|преференц|происхожден|расследован',re.I)
         for i,x in acts.items():
-            if not term.search(x['name'])and 'защиты внутреннего' not in x['department'].lower():continue
+            if not (term.search(x['name']) or 'защиты внутреннего' in x['department'].lower()
+                    or advisories.amendment(x)):continue
             if self.known['acts'].get(i)==x:continue
             if x['published']<self.known['asOf'] and i not in self.known['acts'] and x['published']<min(r['published'] for r in self.known['acts'].values()):continue
             name='decision-'+i

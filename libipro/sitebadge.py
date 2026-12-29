@@ -99,6 +99,9 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
         if 'watch'in record:
             w=record['watch']
             out['reserve']['watch']=dict(group=w['group'],at=w['at'],results={k:v['state']for k,v in w['results'].items()})
+            from .advisories import captions
+            extra=captions(w)
+            if extra:out['reserve']['watch']['more']=extra
     if ip is not None:
         from .trois import evidence
         out['trois']=evidence(ip)
