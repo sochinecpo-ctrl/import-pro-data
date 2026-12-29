@@ -76,3 +76,8 @@
  #paper[data-source=code] .end47{border-top:1px solid #a9bdc0;padding-top:10pt;margin-top:18pt;color:#354858;break-inside:avoid}
  #paper[data-source=code] .end47 p{font-size:10.5pt}
 }
+
+#book31 .slinks.nation48{gap:2px 16px;justify-content:flex-start}
+#book31 .slinks.nation48 a{box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;padding-block:8px}
+#book31 #b31download48[hidden]{display:none!important}
+#book31 #b31download48:not([hidden]){margin:10px 0 0;font-size:14px;line-height:1.45;color:#284454;overflow-wrap:anywhere;scroll-margin:14px}

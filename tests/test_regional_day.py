@@ -149,3 +149,66 @@ for(const kind of ['ipro:edition','ipro:roll-day','visibilitychange','pageshow']
  todayValue='2026-12-30'
 }
 """)
+
+    def test_sources_separate_fee_rate_and_taxable_amount(self):
+        src = sitebadge.display_units((ROOT/'docs/index.html').read_bytes()).decode()
+        pos = src.index('const byCode48=')
+        end = src.index('function nationInfo', pos)
+        self.run_js(src[pos:end]+r"""
+const U={'kzfee.html':'fee','kzmrp.html':'month','kztax.html':'tax','kzexfull.html':'export'}
+const refs=(m,f)=>countryRefs48(m,f).map(x=>x[1])
+const root='https://etalonline.by/document/?regnum='
+assert.deepEqual(refs('BY','in'),[root+'P30600443',root+'Hk0900071#122',root+'Hk0900071#138'])
+assert.deepEqual(refs('KZ','in'),['fee','month','tax#z7846','tax#z8609'])
+assert.deepEqual(refs('KZ','out'),['fee','month','export'])
+for(const [m,f] of [['BY','out'],['BY',''],['RU','in'],['KZ','unknown'],['','in']])
+ assert.deepEqual(refs(m,f),[])
+""")
+        self.assertNotIn("srcLink(U.byfee", src)
+        self.assertNotIn("Сбор · вторичный источник", src)
+        self.assertIn("refs.push(...countryRefs48(st.market,st.flow))", src)
+        self.assertIn("С 01.01.2027 проверьте изменения", src)
+
+    def test_belarus_example_chapter_table(self):
+        # Complementary rows of Annex 1 to decree 443. Check the 120 row
+        # independently so a missing group cannot fall through to 50.
+        page = sitebadge.display_units((ROOT/'docs/index.html').read_bytes()).decode()
+        fee = next(row for row in page.splitlines() if row.startswith('function byFee('))
+        self.run_js(fee+r"""
+const from=(a,b)=>Array.from({length:b-a+1},(_,i)=>i+a)
+const annex=[
+ [50,[...from(1,26),30,31,...from(41,70),...from(72,83)]],
+ [120,[...from(27,29),...from(32,40),71,...from(84,97)]]
+]
+const seen=new Set()
+for(const [v,chapters]of annex)for(const n of chapters){
+ assert.ok(!seen.has(n))
+ seen.add(n)
+ assert.equal(byFee(String(n).padStart(2,'0')+'00000000'),v)
+}
+assert.equal(seen.size,97)
+""")
+
+    def test_download_does_not_claim_file_reached_the_device(self):
+        src = sitebadge.display_units((ROOT/'docs/index.html').read_bytes()).decode()
+        start = src.index('function downloadOffice(')
+        end = src.index('\n}', start)+2
+        self.run_js(src[start:end]+r"""
+let seen=0,fail=false
+const notice={hidden:true,scrollIntoView(){seen++}}
+const office31=()=>({docOut:()=>1,workbook:()=>2}),dl=()=>{if(fail)throw Error('no download')}
+const say=s=>log.push(s),$b=()=>notice
+for(const f of ['doc','xlsx','xls']){
+ downloadOffice(f,'Учебный пример 20.12.2026')
+ assert.equal(notice.hidden,false)
+ assert.ok(notice.textContent.includes(f.toUpperCase()+' подготовлен'))
+ assert.ok(!notice.textContent.includes('сохранён'))
+ assert.match(notice.textContent,/если файла нет/i)
+}
+downloadOffice('doc','Справка')
+assert.equal(seen,3)
+assert.equal(log.length,1)
+fail=true
+assert.throws(()=>downloadOffice('xls','Учебный пример 20.12.2026'))
+assert.equal(seen,3)
+""")

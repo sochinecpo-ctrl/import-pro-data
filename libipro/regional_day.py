@@ -112,3 +112,24 @@ DISPLAY = (
  ("'В подключённой части справочника нет подтверждённой ставки. Не считайте её нулевой.'",
   "'Ставка по этому направлению не подтверждена. Проверьте источник.'"),
 )
+
+# Annex 1 and the two tax codes were checked separately on 30 December.
+# Anchors refer to the public articles. No automatic extension to 2027.
+DISPLAY += (
+    ("function nationInfo(m,flow,c){",
+     "// These references belong to the dated example only. Keep duty and VAT sources distinct.\nconst byCode48='https://etalonline.by/document/?regnum=Hk0900071'\nconst byOrder48='https://etalonline.by/document/?regnum=P30600443'\nfunction countryRefs48(m,flow){\n if(m==='BY'&&flow==='in')return [\n  ['Сбор · указ № 443, прил. 1',byOrder48],\n  ['Ставка НДС · ст. 122',byCode48+'#122'],\n  ['База НДС · ст. 138',byCode48+'#138']\n ]\n if(m==='KZ'&&['in','out'].includes(flow))return [\n  ['Сбор · ПП РК № 171',U['kzfee.html']],['МРП',U['kzmrp.html']],\n  ...(flow==='in'?[['База НДС · ст. 466',U['kztax.html']+'#z7846'],['Ставка НДС · ст. 503',U['kztax.html']+'#z8609']]:[['Приказ № 169-НҚ',U['kzexfull.html']]])\n ]\n return []\n}\nconst refsPanel48=(m,flow)=>'<div class=\"slinks nation48\">'+countryRefs48(m,flow).map(([label,url])=>srcLink(url,label)).join('')+\n (m==='KZ'&&flow==='in'?srcLink(U['rateskz.html'],'Перечень ЕЭК'):'')+'</div>'\nfunction nationInfo(m,flow,c){"),
+    (" if(m==='KZ')return tip('Обычная декларация на товары — 6 МРП × 4 325 = 25 950 ₸. '+(flow==='in'?'Общая ставка НДС — 16%. Для пониженной ставки ВТО проверьте условия обращения товара в Казахстане и ограничения на дальнейший вывоз.':'Загружен раздел 1 приказа № 169-НҚ. Для нефти и нефтепродуктов нужен отдельный расчёт.'))+",
+     " if(m==='KZ')return tip('В примере на '+OPENED+' сбор за обычную ДТ равен 6 МРП × 4 325 = 25 950 ₸. '+(flow==='in'?'НДС 16%. Сбор и защитные платежи включены в базу НДС. Для пониженной ставки ВТО проверьте условия обращения товара в Казахстане и ограничения на дальнейший вывоз.':'Загружен раздел 1 приказа № 169-НҚ. Для нефти и нефтепродуктов нужен отдельный расчёт.'))+"),
+    (" '<div class=\"slinks\">'+srcLink(U['kzfee.html'],'ПП РК № 171')+srcLink(U['kzmrp.html'],'МРП')+(flow==='in'?srcLink(U['kztax.html'],'НК РК · ст. 466, 503')+srcLink(U['rateskz.html'],'Перечень ЕЭК'):srcLink(U['kzexfull.html'],'Приказ № 169-НҚ'))+'</div>'",
+     " refsPanel48('KZ',flow)"),
+    (" return flow==='in'?tip('Ориентир — общий НДС 20% и сбор по группе '+c.slice(0,2)+' в размере '+byFee(c)+' BYN. Действующую редакцию указа о сборах по официальному порталу подтвердить не удалось. Только справочный сценарий для одной обычной декларации, без льгот, транспортных средств и специальных процедур.')+",
+     " return flow==='in'?tip('В примере на '+OPENED+' сбор за одну ДТ по группе '+c.slice(0,2)+' равен '+byFee(c)+' BYN. НДС 20% с суммы таможенной стоимости, пошлины и акциза. Без льгот, транспортных средств и специальных процедур. С 01.01.2027 проверьте изменения по указу № 222.')+"),
+    (" '<div class=\"slinks\">'+srcLink(U.byvat,'МНС Беларуси')+srcLink(U['byvatnote.html'],'Ст. 138 · справочно')+srcLink(U.byfee,'Указ № 443 · справочно')+srcLink(U['by222.html'],'Изменения с 2027 г.')+'</div>':",
+     " refsPanel48(m,flow):"),
+    ("  if(st.market==='KZ')refs.push(['Сбор РК',U['kzfee.html']],['МРП',U['kzmrp.html']],['Налоги РК',U['kztax.html']])\n  if(st.market==='BY')refs.push(['Сбор · вторичный источник',U.byfee],['НДС · МНС',U.byvat],['НК · вторичный источник',U['byvatnote.html']])",
+     "  if(st.market==='BY'||st.market==='KZ')refs.push(...countryRefs48(st.market,st.flow))"),
+    ("btn('downloadRegion','XLS','ghost','xls')+'</div>'",
+     "btn('downloadRegion','XLS','ghost','xls')+'</div><p class=\"hint\" id=\"b31download48\" role=\"status\" hidden></p>'"),
+    (" say('Файл подготовлен. Проверьте загрузки браузера.')",
+     " const notice48=$b('download48')\n if(notice48&&title.startsWith('Учебный пример ')&&['xlsx','xls','doc'].includes(fmt)){\n  notice48.textContent=fmt.toUpperCase()+' подготовлен. Если файла нет в загрузках, повторите через несколько секунд.'\n  notice48.hidden=false\n  notice48.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})\n }else say('Файл подготовлен. Проверьте загрузки браузера.')"),
+)
