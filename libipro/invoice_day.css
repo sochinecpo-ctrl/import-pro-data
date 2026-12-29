@@ -9,3 +9,8 @@
 #flow53 .callout58[data-day-hold35]{flex-wrap:wrap}
 #flow53 .callout58[data-day-hold35] div{flex:1 1 240px;min-width:0}
 #flow53 #dates61 button:focus-visible{outline:2px solid #00785d;outline-offset:3px}
+
+#hub58 #flow53 #meta264 .weight39{display:block;flex-basis:100%;max-width:100%;font-size:.9rem;line-height:1.38;color:#314d61}
+#hub58 #flow53 #meta264 .weight39[data-need=yes]{color:#853604}
+#hub58 #flow53 :is(.f-yes,#meta264,#thumb264,#confirmHint272,.f-small,#dates61){scroll-margin-block:16px calc(92px + env(safe-area-inset-bottom))}
+#hub58 #flow53 button[data-f53="costs"][data-review272]:not(:disabled){color:#075549!important;background:#e5f4f0!important;border:1px solid #51867e!important;opacity:1!important}

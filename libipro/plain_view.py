@@ -110,7 +110,7 @@ JS="""
     if(day>now||db>now)return 'Проверьте дату устройства'
     if(own?.demo||own?.learn58)return 'Учебный пример · '+dateLabel(db)
     if(day&&day===db&&day<now){
-     return 'Архив '+dateLabel(db)+' · база на сегодня не подтверждена'
+     return 'Архив · расчёт только на '+dateLabel(db)
     }
     if(day&&day!==db)return 'На '+dateLabel(day)+' итог закрыт'
     return ok?'Ставки и курс на '+dateLabel(db):'На '+dateLabel(now)+' итог закрыт'
@@ -120,7 +120,7 @@ JS="""
     const net=steps.filter(x=>x.state==='error'&&x.reason==='network').length
     const changes=steps.filter(x=>x.state==='review'&&x.reason==='change').length
     const other=steps.length-net-changes-ok
-    const parts=['Сверено '+ok+' из '+steps.length+' разделов']
+    const parts=['Источники · сверено '+ok+' из '+steps.length]
     if(net)parts.push('нет ответа — '+net)
     if(changes)parts.push('изменения — '+changes)
     if(other)parts.push('проверить — '+other)
@@ -154,7 +154,7 @@ JS="""
     }
     const passed=Object.values(r.steps).filter(k=>k.state==='ok').length
     const shown=(s.offline?'Копия ':r.day===today()?'Проверка ':'Отчёт за ')+dateLabel(r.day)
-    return CloudDesk272.route('<span class="sr26">Журнал. </span><span class="date26">'+ent(shown)+'</span><small>'+passed+' из 15 разделов</small>')
+    return CloudDesk272.route('<span class="sr26">Журнал. </span><span class="date26">'+ent(shown)+'</span><small>Источники · '+passed+' из 15</small>')
    }
    // The saved snapshot and later documentary signals are different. A
    // failed or stale read never asserts that the code stayed unchanged.
@@ -201,7 +201,7 @@ LABELS=(
  ("barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)",
  """if(short22){
      const day='База '+dateLabel(official.date)
-     const help=isNew22?'Сверены все 15 разделов':help22
+     const help=isNew22?'Сверены все 15 разделов источников':help22
      barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',18)+'<span>'+ent(day)+'<small>'+ent(help)+'</small></span>',oldDate?'status58 accent58 stale58':'status58')+journal22
     }else barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)"""),
  ("node.hidden=!open\n    if(open){",
@@ -269,9 +269,10 @@ LABELS+=(
   "prefs22.append(details)\n    prefs22.insertAdjacentHTML('beforeend','<div class=\"row58\">'+b58('makeTemplate'"),
  ("Распределение и вычет НДС можно изменить в условиях поставки.","Способ распределения и вычет можно изменить в блоке «Распределение и НДС»."),
  ("const text='Для ДТ '+dateLabel(iso)+' · '+fxDay61(iso).replace(/^К/,'к').replace(/^Н/,'н')",
-  "const text='Дата декларации · '+dateLabel(iso)+' · '+fxDay61(iso)"),
+  "const text='Дата ДТ · '+dateLabel(iso)+' · '+fxDay61(iso)"),
  ("return '<div id=\"meta264\" class=\"facts264\">'+head.map(t=>'<span>'+ent(t)+'</span>').join('')+'</div>'+",
-  """const meta22='<div id="meta264" class="facts264">'+head.map(t=>'<span>'+ent(t)+'</span>').join('')+'</div>'
+  """const meta22='<div id="meta264" class="facts264">'+head.map(t=>'<span>'+ent(t)+'</span>').join('')+
+      (kg39?'<span class="weight39" data-need="'+(kg39.startsWith('Нужен')?'yes':'no')+'">'+ent(kg39)+'</span>'+massJump39(a):'')+'</div>'
     const detail22=!expert&&!blanks&&a.r&&a.lines.every(g=>g.p.kg>0&&g.p.gross8>0)
     return (detail22?'':meta22)+"""),
  ("(a.n>3?'Первые три позиции':'Предпросмотр товаров')+'</summary><div>'+labels",
@@ -279,7 +280,7 @@ LABELS+=(
  ("'Сигналы по документам · '+checked.docs","'Проверить документы по строкам · '+checked.docs+' из '+a.n"),
  ("Сигналы по документам · '+checked.docs+'. Показать товары", "Проверить документы по строкам · '+checked.docs+' из '+a.n+'. Показать товары"),
  ("Расчёт предварительный. Проверка оснований частичная. Сверьте суммы с декларацией, подтвердите происхождение, льготы и разрешения.",
-  "Коды, происхождение, льготы и разрешения проверьте отдельно. Сверьте суммы с декларацией."),
+  "Коды, происхождение, льготы и разрешения проверьте отдельно. Расчёт справочный, окончательное решение за декларантом."),
  ("<summary>Нетарифные меры · '+(nt.length?'разделов для проверки '+nt.length:'не проверено')",
   "<summary>Ограничения ввоза · '+(nt.length?'разделов для проверки · '+nt.length+'':'не проверены')"),
  ("<summary>Примеры классификации ФТС · '+(rows.length||'нет данных')",
@@ -406,8 +407,6 @@ LABELS+=(
 LABELS+=(
  ("const v='Цены и количество · '+a.n+' строк'",
   """const v='Цены и количество · '+a.n+' '+(a.n%10===1&&a.n%100!==11?'строка':a.n%10>=2&&a.n%10<=4&&(a.n%100<12||a.n%100>14)?'строки':'строк')"""),
- ("const head=[new Set(sku).size+' арт.'+(blanks?' · '+blanks+' строк без артикула':''),",
-  "const head=['Артикулов · '+new Set(sku).size+(blanks?'. Строк без артикула · '+blanks:''),"),
  ("'С вопросами '+a.needs.length+' из '+a.n+' позиций. Итог появится после проверки.'",
   "'Строк с вопросами · '+a.needs.length+' из '+a.n+'. Итог появится после проверки.'"),
  ("'. Все '+source.goods.length+' позиций сохранены. Для просмотра списка очистите поиск.'",
@@ -432,7 +431,7 @@ LABELS+=(
 # An invoice line can raise several document signals. Each line counts once.
 LABELS+=(
  ("fact('Кодов ТН ВЭД',String(own.a.nc))+fact('Марок',String(own.a.nb))",
-  "fact('Разных кодов',String(own.a.nc))+fact('Разных марок',String(own.a.nb))"),
+  "fact('Разных кодов',String(own.a.nc))+(own.a.nb?fact('Разных марок',String(own.a.nb)):fact('Марки','не указаны'))"),
  ("<h2>Последние расчёты</h2>'+route('mine','Мои поставки ",
   "<h2>Недавние расчёты</h2>'+route('mine','Все поставки "),
  ("ic('plus',17)+' Шаблон поставщика','text58')+b58('termInfo','О терминах'",

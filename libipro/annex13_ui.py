@@ -115,7 +115,7 @@ CORE += (
 DISPLAY += (
  ("const qname58=k=>({code:", "const qname58=k=>({annex13:'Итог закрыт до сверки тарифа',code:"),
  ("const qreason58=k=>({code:", "const qreason58=k=>({annex13:'Ручной ввод ставки не снимет блокировку.',code:"),
- ("const place=g?(e.k==='basis'?", """const place=e.k==='annex13'?(feeHold39(p.code,own.q.date)?'Решение ЕЭК № 150 и перечень к постановлению № 1637.':p.code==='3215110000'?'Решение ЕЭК № 43 и описание краски.':'Решение ЕЭК № 13, приложение № 4 и таблицу группы '+p.code.slice(0,2)+'.'):g?(e.k==='basis'?"""),
+ ("const place=g?(e.k==='basis'?", """const place=e.k==='borderMass17'||e.k==='borderEUR17'?borderHint39(p):e.k==='annex13'?(feeHold39(p.code,own.q.date)?'Решение ЕЭК № 150 и перечень к постановлению № 1637.':p.code==='3215110000'?'Решение ЕЭК № 43 и описание краски.':'Решение ЕЭК № 13, приложение № 4 и таблицу группы '+p.code.slice(0,2)+'.'):g?(e.k==='basis'?"""),
  ("const fallback=note58('Нужны дополнительные условия.",
   """const fallback=e.k==='annex13'?(feeHold39(p.code,own.q.date)?link(scope39.decision,'Решение № 150')+link(scope39.source,'Сбор за декларацию'):p.code==='3215110000'?link('https://docs.eaeunion.org/documents/463/10608/','Решение № 43'):link(proof13.law,proof13.number)+(p.code==='3912398500'?link(proof13.app,proof13.caption)+link(proof13.tariff,proof13.group):'')):note58('Нужны дополнительные условия."""),
  ("     if(shell)shell.outerHTML=",
@@ -123,6 +123,8 @@ DISPLAY += (
      if(shell&&blocked13.length){
       const g=blocked13[0],extra13=blocked13.length>1?' · ещё '+(blocked13.length-1):''
       shell.outerHTML='<div class="callout58" role="status" data-hold13><div><b>Итог закрыт · позиция '+g.pos+extra13+'</b><p>'+ent(tariffHold13(g.p.code,own.q.date))+'</p></div>'+b58('toIssue','Почему расчёт закрыт','secondary58','data-line="'+g.pos+'"')+'</div>'
+      const title=root.querySelector('.f-titleline'),card=root.querySelector('[data-hold13]')
+      if(title&&card)title.after(card)
      }else if(shell)shell.outerHTML="""),
 )
 
@@ -130,7 +132,12 @@ DISPLAY += (
 # for the affected rows, or carry them over into comparisons or exports.
 CORE += (
  ("function snapshot(r){", """function oldBlocked13(v){
- return !!v?.calculationUnavailable||!!v?.s?.goods?.some(p=>tariffHold13(p.code,v.s.date))
+ if(!v)return false
+ const s=v.s
+ if(v.calculationUnavailable||!s?.goods?.length||DayRates34.guard(s)||Editions27.block(s))return true
+ return s.goods.some(p=>{
+  try{return !p||!!tariffHold13(p.code,s.date)||!!required39(p,s,parseDutyText(tariff(p,s)))}catch{return true}
+ })
 }
 function inputCopy13(){
  const state13=state()
@@ -140,9 +147,9 @@ function inputCopy13(){
 function snapshot(r){"""),
  ("variance=r=>Object.entries(all).map", "variance=r=>oldBlocked13(plan)?[]:Object.entries(all).map"),
  ("scenarioRows=r=>[...list,snapshot(r)].map(", "scenarioRows=r=>[...list,snapshot(r)].filter(v=>!oldBlocked13(v)).map("),
- (" actual:()=>plan?panel(E(plan.title),", " actual:()=>oldBlocked13(plan)?note('План содержит позицию со спорной ставкой. Сравнение закрыто.'):plan?panel(E(plan.title),"),
+ (" actual:()=>plan?panel(E(plan.title),", " actual:()=>oldBlocked13(plan)?note('Сверьте дату, ставки и количество в плане. Сравнение закрыто.'):plan?panel(E(plan.title),"),
  ("+table(scenarioHeads,scenarioRows(r).map(",
-  "+(list.some(oldBlocked13)?note('Варианты со спорной ставкой скрыты. Исходные данные можно открыть для проверки.'):'')+table(scenarioHeads,scenarioRows(r).map("),
+  "+(list.some(oldBlocked13)?note('Варианты с неподтверждённой датой, ставкой или количеством скрыты. Исходные данные можно открыть для проверки.'):'')+table(scenarioHeads,scenarioRows(r).map("),
  ("if(plan)a.push(['План и факт',","if(plan&&!oldBlocked13(plan))a.push(['План и факт',"),
  ("JSON.stringify(state()),'application/json'", "JSON.stringify(inputCopy13()),'application/json'"),
  ("const snap=v=>({s:check(v.s),title:String(v.title),r:Object.fromEntries(Object.keys(all).map(k=>[k,Number(v.r[k])]))});",
@@ -165,6 +172,17 @@ DISPLAY += (
      return 'Дата ДТ или редакция сохранённого расчёта не подтверждена. Суммы скрыты. Откройте исходные данные.'
     if(x.base===today()&&(DayRates34.reason(x.base)||Editions27.block({date:x.base,pin27:x.edition27})))
      return 'Расчёт на сегодня требует повторной проверки. Откройте сохранённые данные.'
+    if(x.history){
+     if(x.edition27!==edition17||x.base!==official.date)return 'Откройте редакцию на дату ДТ и сверьте расчёт.'
+     const s={date:x.base,allocation:x.data?.allocation,pin27:x.edition27}
+     try{
+      for(const row of x.rows){
+       const p=Object.assign(item(),Object.fromEntries(fields58.map((k,i)=>[k,row[i]])))
+       const reason=required39(p,s,parseDutyText(tariff(p,s)))
+       if(reason)return reason+' Сверьте исходные данные.'
+      }
+     }catch{return 'Сверьте количество и единицы измерения в сохранённом инвойсе.'}
+    }
     return ''
    }
    function recorded58(q,full=false){"""),

@@ -286,7 +286,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1407515,'2419897f1e2bc66ac53d900781c0a6790bb5ecf3393a12f8f28fa183f2ab7593']
+DISPLAY_NEW=[1414822,'1eba3b57118470a03e9f21ed7ec8e292db53ae1aa3deacae13c4e13972374a79']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -313,6 +313,9 @@ ANNEX_CORE+=CALENDAR_CORE
 from .invoice_day import DISPLAY as INVOICE_LABELS, CORE as INVOICE_CORE
 LABELS+=INVOICE_LABELS
 ANNEX_CORE+=INVOICE_CORE
+from .invoice_clarity import DISPLAY as CLARITY_LABELS, CORE as CLARITY_CORE
+LABELS+=CLARITY_LABELS
+ANNEX_CORE+=CLARITY_CORE
 
 # Only abbreviate repetitive directory names in the original list of PDF
 # attachments. Both the source and inverse are checked byte for byte. No
@@ -381,7 +384,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6538201,'8ec852424fb20f7c2a82bcc1e210aa70e2897c4ddb274b4042fc90539999f0d6']
+DAY_NEW=[6540095,'21646a5e15b2e73b3ed67eb59b376f4c949bdaa03f1157df34c8dd1598b9e8b0']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
