@@ -286,7 +286,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1423653,'d704312219e92a88795da944e042db21d4aff7ff521c789aa8f5afa9aed4439d']
+DISPLAY_NEW=[1427984,'5ad1bfda76b13306806ca8318df308648ae3ab78f92e8a61760afcacb5138b4a']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -324,6 +324,8 @@ LABELS+=DESK_LABELS
 ANNEX_CORE+=DESK_CORE
 from .lookup_events import DISPLAY as FIND_LABELS
 LABELS+=FIND_LABELS
+from .regional_day import DISPLAY as REGION_LABELS
+LABELS+=REGION_LABELS
 
 # Only abbreviate repetitive directory names in the original list of PDF
 # attachments. Both the source and inverse are checked byte for byte. No

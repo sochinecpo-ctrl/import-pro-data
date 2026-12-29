@@ -101,7 +101,9 @@ DISPLAY = (
  const z=[],t=D.rates[c],base=ett(c,m),notes=record(c)?.[3]||[]"""),
  (" const need=msg=>({ready:false,msg}),amt=v=>decimal(v,2,true)",
   """ const need=msg=>({ready:false,msg}),amt=v=>decimal(v,2,true)
- if(!exp&&tariffHold13(c,stamp))return need(tariffHold13(c,stamp))
+ if(tariffHold13(c,stamp))return need(tariffHold13(c,stamp))
+ if(!sampleIsOpen43(opt)||model!==st.calc||c!==st.code||m!==st.market||flow!==st.flow||cross!==st.cross||
+    sampleId43(scenarioOption())!==model.example43)return need('Расчёт на выбранную дату не подтверждён. Доступен только архивный пример.')
  const limit41=needsBorder17({code:c})
  if(limit41)return need('Сначала сверьте цену для кода по документам. '+borderLabel17(limit41)+'. Сумма не показана.')"""),
  ("    const r=Feed27.findRate(d,c,dt),high=candidates6(p),same=matchingHigh8(p)",
