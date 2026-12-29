@@ -25,6 +25,7 @@ def utility(name):
 JS="""
    const viewStyle22=document.createElement('style')
    viewStyle22.textContent=\x60"""+styles()+styles('trois.css')+styles('documents.css')+styles('choices.css')+"""\x60
+   viewStyle22.textContent+=\x60"""+styles('tasks.css')+"""\x60
    document.head.append(viewStyle22)
 """+utility('choices.js')+"""   // Keep the selected declaration day and the snapshot day distinct.
    // The stock date input clears date-dependent choices and asks before doing so.
@@ -157,7 +158,7 @@ JS="""
     }
    }
    function plainHome22(){
-    return !expert&&current==='invoice'&&!own&&!warning&&!ask&&!loading&&saveLabel58()==='На устройстве'
+    return !expert&&['invoice','mine','product','more'].includes(current)&&!own&&!warning&&!ask&&!loading&&saveLabel58()==='На устройстве'
    }
    function joinJournal22(){
     const z=feedState27
@@ -403,8 +404,6 @@ LABELS+=(
  ("    ['values','compare','Сверка ДТ и ДТС-1',",
   """    ['docHub24','paper','Документы и марки','Сертификаты, декларации, сроки и проверка товарных знаков в ТРОИС'],
     ['values','compare','Сверка ДТ и ДТС-1',"""),
- ("+part(0,6,'Расчёты и файлы')+part(6,8,'Настройки')+part(8,11,'Как пользоваться')",
-  "+part(0,7,'Расчёты и файлы')+part(7,9,'Настройки')+part(9,12,'Как пользоваться')"),
  ("      actionCard('v271docs','code','Сверить строки с ЕТТ',",
   """      actionCard('docHub24','paper','Документы и марки','Сверить номер документа, срок или обозначения из инвойса')+
       actionCard('v271docs','code','Сверить строки с ЕТТ',"""),
@@ -906,3 +905,57 @@ BASIS_LABEL31=(("return '<div class=\"policy27\"><span><b>Расходы '+ent(w
 ("paintDone,entry,steps,bill:bill58,holdDisplay272,holdCard272,",
  "paintDone,entry,steps,bill:bill58,verifiedDay22,holdDisplay272,holdCard272,"),)
 LABELS+=BASIS_LABEL31
+
+# Reversible task finder and the manual path. Public versioned fields stay untouched.
+TASKS32=(
+ ("""     returnFull19()
+     returnLink58()
+     window.scrollTo(0,0)""",
+  """     returnFull19()
+     returnLink58()
+     window.scrollTo(0,0)
+     const formTitle=document.querySelector('#head8 h1')
+     if(formTitle){
+      formTitle.tabIndex=-1
+      formTitle.focus({preventScroll:true})
+     }"""),
+ (r"""   function more58(){
+    const part=(first,last,label)=>'<section class="stack58 moreArea58"><h2>'+label+'</h2><div class="moregrid58">'+extras58.slice(first,last).map(a=>actionCard(...a)).join('')+'</div></section>'
+    return title58('Ещё','Инструменты для отдельных задач.',b58('commands',ic('search',18)+' Найти действие','secondary58'))+part(0,6,'Расчёты и файлы')+part(6,8,'Настройки')+part(8,11,'Как пользоваться')
+   }
+   function actions58(q=''){
+    const main=Object.entries(tabs58).filter(([id])=>id!=='issues'||hasQuestions()).map(([id,t])=>['goto'+id,tabIcon[id],t,{invoice:'Загрузить инвойс Excel или продолжить',product:'Справочник ТН ВЭД',issues:'Уточнить данные',mine:'История, шаблоны, цены и расчёты',more:'Инструменты и помощь'}[id]])
+    let arr=[...main,...extras58,['compareCodes','compare','Сравнить коды или страны','Разница в платежах по ДТ'],['photo','camera','По фото','Распознать текст с этикетки'],['myStars','star','Частые товары','Изменения ставок'],['tree','folder','Все группы','Дерево ТН ВЭД по разделам'],['myPresets','settings','Шаблоны поставщиков','Применить условия к инвойсу'],['myPrices','history','Минимальные цены','Свой ориентир по коду и стране']]
+    const clean=t=>t.toLocaleLowerCase('ru').replace(/ё/g,'е')
+    if(q.trim())arr=arr.filter(r=>clean(q.trim()).split(/\s+/).every(t=>clean(r.slice(2).join(' ')).includes(t)))
+    return arr.map(([k,p,t,d])=>actionCard(k,p,t,d)).join('')||tiny58('Попробуйте «курсы», «авто» или «код».')
+   }
+   function commands58(){
+    modal58('Поиск действий',field58('cmd','Какую задачу открыть?','','type="search" placeholder="Например, курсы" maxlength="60"')+
+     tiny58('Стрелки ↑ ↓ выбирают действие. Enter открывает его. Esc очищает поиск, затем закрывает окно.')+'<div id="actions58" class="stack58">'+actions58()+'</div>','cmd')
+   }
+   listen(dialog,'input',e=>{if(e.target.id==='cmd58')$d('actions').innerHTML=actions58(e.target.value)})
+   listen(dialog,'keydown',e=>{
+    if(!$d('actions')||e.isComposing)return
+    const list=[$d('cmd'),...$d('actions').querySelectorAll('button')]
+    if(e.key==='Escape'&&list[0].value){e.preventDefault();e.stopPropagation();list[0].value='';$d('actions').innerHTML=actions58();focus58(list[0]);return}
+    if(e.key==='Enter'&&e.target===list[0]){e.preventDefault();list[1]?.click()}
+    if(['ArrowDown','ArrowUp'].includes(e.key)){
+     e.preventDefault();const n=list.indexOf(e.target)
+     focus58(list[Math.max(0,Math.min(list.length-1,n+(e.key==='ArrowDown'?1:-1)))])
+    }
+   })
+""",utility('tasks.js')),
+ ("""     '<div class="examples58">'+button('template',ic('download',18)+' Шаблон Excel','link')+'<i></i>'+button('demo',ic('play',19)+' Пример на 100 товаров','link')+'<i></i>'+b58('v271all',ic('compare',19)+' Сверить код ТН ВЭД',""","""     '<div class="examples58">'+button('template',ic('download',18)+' Шаблон Excel','link')+'<i></i>'+button('demo',ic('play',19)+' Пример на 100 товаров','link')+'<i></i>'+b58('alone32',ic('edit',18)+' Без файла','text58 alt32','aria-label="Расчёт без файла"')+'<i></i>'+b58('v271all',ic('compare',19)+' Сверить код ТН ВЭД',"""),
+ ("""    if(k.startsWith('goto')){go(k.slice(4));return}""","""    if(k==='alone32'){tasks32.alternate();return}
+    if(k==='lookup32'){
+     const digits=b.dataset.digits||''
+     if(!/^[0-9]{2,10}$/.test(digits))return
+     go('product')
+     changeQuery58(digits,true)
+     return
+    }
+    if(k==='gotomine'&&b.closest('#actions58,#toolHits32'))mineTab58='history'
+    if(k.startsWith('goto')){go(k.slice(4));return}"""),
+)
+LABELS+=TASKS32

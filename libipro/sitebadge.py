@@ -283,7 +283,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1379419,'49e4ef392159241236f6b5fdb9105ec14251f8cee5f21780c4794c15b6361744']
+DISPLAY_NEW=[1395950,'2507932cc118d2e4234bcf405106b9b745877c1ea8f7d3fcce1300a9207ecc34']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
