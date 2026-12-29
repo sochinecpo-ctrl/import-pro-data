@@ -10,7 +10,8 @@ from .conformity import BAD, HEX, KEY, NATIONS, ZIP_MAX, field_date, text, token
 URL='https://opendata.eaeunion.org/registry-archives/OP36_v2.0.0_full.zip'
 CARD='https://tech.eaeunion.org/tech/ru/registers/36'
 FILE='eac-7.json.gz'
-V='ipro-issuers/1'
+V='ipro-issuers/2'
+OLD='ipro-issuers/1'
 MAX_BYTES=2500000
 MAX_DATA=8000000
 MIN=2400
@@ -23,6 +24,13 @@ def fingerprint(s):
     require(len(v)<=200,BAD)
     return token('Issuer1|'+v)
 
+def references(c):
+    # OP35.1 v1.0.1 and OP36 v2.0.0 carry two names for accreditation
+    # numbers. Keep both where supplied and never mix in the authority ID.
+    values=[c.get(k) for k in ('docId','accreditationCertificateId')]
+    require(all(x is None or type(x)is str for x in values),BAD)
+    return sorted(set(filter(None,map(fingerprint,values))))
+
 def project(r):
     require(type(r)is dict and r.get('_sysIsDeleted')is False,BAD)
     identity=fingerprint(r['conformityAuthorityId'])
@@ -31,19 +39,20 @@ def project(r):
     stat=r['statusV2Details']
     cert=r['accreditationCertificateDetails']
     cs=cert['statusV2Details']
-    numbers=sorted(set(filter(None,(fingerprint(cert['docId']),fingerprint(cert.get('accreditationCertificateId'))))))
+    numbers=references(cert)
     return [identity,numbers,cc,kind,stat['statusCode']['value'],field_date(stat['eventDate']),
             cs['statusCode']['value'],field_date(cs['eventDate']),field_date(cert['docStartDate']),
-            field_date(cert.get('docValidityDate'))]
+            field_date(cert.get('docValidityDate')),field_date(cert.get('docCreationDate'))]
 
 def valid(a):
     require(type(a)is dict and set(a)=={'format','stamp','archive','size','rows'} and
-        a['format']==V and day(a['stamp']) and HEX.fullmatch(a['archive']) and type(a['size'])is int and
+        a['format']in (V,OLD) and day(a['stamp']) and HEX.fullmatch(a['archive']) and type(a['size'])is int and
         0<a['size']<=ZIP_MAX and type(a['rows'])is list and MIN<=len(a['rows'])<=MAX,BAD)
     seen=set()
     for v in a['rows']:
-        require(type(v)is list and len(v)==10,BAD)
-        key,ids,country,kind,status,since,cs,at,start,end=v
+        require(type(v)is list and len(v)==(11 if a['format']==V else 10),BAD)
+        if len(v)==11:require(v[10]==''or day(v[10]),BAD)
+        key,ids,country,kind,status,since,cs,at,start,end=v[:10]
         require(KEY.fullmatch(key)and key not in seen and
           type(ids)is list and 1<=len(ids)<=2 and ids==sorted(set(ids)) and all(KEY.fullmatch(k)for k in ids)
           and country in NATIONS and kind in ('01','02','03')and status in ('01','02')

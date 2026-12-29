@@ -5,7 +5,7 @@
   const fields={
    svh:['Свидетельства СВХ','Склад временного хранения · номер свидетельства или таможенный орган','Например, 10311100','23fd8580-5a41-4ea7-bc83-f0b84e415aad'],
    port:['Порты и станции','Номер разрешения на хранение, код таможни или поста','Например, 10229080','57902246-0a7e-485a-9cd8-c44a83a1bb0d'],
-   doc:['Документы в графе 44','Код вида документа или его название','Например, 01404 или декларация','34c348f4-8116-4e82-873d-8af66e756894']
+   doc:['Документы в графе 44','Код вида документа или его название','01404 или декларация','34c348f4-8116-4e82-873d-8af66e756894']
   }
   const guideStyle=el('style',null)
   guideStyle.textContent=[
@@ -22,7 +22,7 @@
    '#window58 .ftsRef .ftsWarn{color:#743d06;font-weight:610}',
    '#window58 .ftsRef strong{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
    '#window58 .ftsRef .ftsGrid{display:grid;gap:8px;min-width:0}',
-   '#window58 .ftsRef .ftsGrid button{color:white!important;background:#075561;border:0;border-radius:9px;font-weight:640;padding:10px}',
+   '#window58 .ftsRef .ftsGrid button{color:white!important;background:#075561;border:0;border-radius:9px;font-weight:640;text-align:center;justify-content:center;padding:10px}',
    '#window58 .ftsRef .ftsList{min-width:0;scroll-margin:65px}',
    '#window58 .ftsRef .ftsGrid button:disabled{opacity:.7}',
    '#window58 .ftsRef :focus-visible{outline:3px solid #0165aa;outline-offset:2px}',
@@ -137,18 +137,20 @@
    const clear=()=>{generation++;busy(false);submit.disabled=search.disabled;count.textContent='';area.replaceChildren()}
    const refresh=(reset=false)=>{
     const k=list.value,p=m.parts[k],date=nowDay()
-    const enabled=current()==='valid'&&Date.parse(m.at)<=Date.now()+300000&&p.date<=date
+    const pending=p.status==='moderation'
+    const enabled=current()==='valid'&&Date.parse(m.at)<=Date.now()+300000&&p.date<=date&&
+      (pending?/^\d{4}-\d\d-\d\d$/.test(p.pending)&&p.pending>=p.date&&p.pending<=date:p.pending===undefined)
     const tag=[k,date,enabled].join('-')
     if(!reset&&tag===last)return
     last=tag;clear()
     if(reset)search.value=''
     title.textContent=fields[k][1];search.placeholder=fields[k][2]
     submit.disabled=search.disabled=!enabled
-    const retained=p.status==='unavailable'?'Источник не ответил. ':p.status==='review'?'Новая версия требует сверки. ':p.status==='retained'?'Сохранённая копия. ':''
+    const retained=pending&&enabled?'При проверке выпуск от '+d(p.pending)+' был на модерации. ':p.status==='unavailable'?'Источник не ответил. ':p.status==='review'?'Новая версия требует сверки. ':p.status==='retained'?'Сохранённая копия. ':''
     hint.className=enabled&&p.status==='read'?'ftsHint':'ftsWarn'
-    hint.textContent=enabled?retained+'Файл ФТС от '+d(p.date)+'. Записей · '+fmt(p.rows)+'. Сверено '+stamp(p.checked)+'.':
+    hint.textContent=enabled?'Файл ФТС от '+d(p.date)+'. '+retained:
        'Сверить выпуск не удалось. Обновите страницу или откройте источник.'
-    foot.replaceChildren(el('p',(k==='doc'?'Формат номера не подтверждает действительность документа.':'Наличие записи не подтверждает право на хранение.')+' Запрос остаётся на устройстве.','ftsSmall'),source(k))
+    foot.replaceChildren(...(enabled?[el('p','Записей · '+fmt(p.rows)+'. Последняя сверка файла — '+stamp(p.checked)+'.','ftsSmall')]:[]),el('p',(k==='doc'?'Формат номера не подтверждает действительность документа.':'Наличие записи не подтверждает право на хранение.')+' Запрос остаётся на устройстве.','ftsSmall'),source(k))
    }
    async function find(){
     refresh()

@@ -2,6 +2,22 @@
     const {note,warn,text,b,arrow,select,input,wrap,detail,links,timeline,coverage,result,issuer,compare,hints,memory,date}=DocView24
     const {load,norm,number,states,types,checkNames,lookup}=Eac24
     const {read,index,due,persist,signature,restore,remove,notices,refresh,russian}=Watch24
+    // Route all three native exit gestures through the same guard as in-panel actions.
+    // The panel is replaced on each view. A WeakMap keeps no closed document alive.
+    const mayExit=new WeakMap()
+    function guardExit(e){
+     const panel=dialog.querySelector('.docPanel24'),leave=panel&&mayExit.get(panel)
+     if(!leave||!dialog.open||e.defaultPrevented)return
+     if(e.type==='cancel'){
+      if(e.target!==dialog)return
+     }else if(e.target===dialog){
+      const {top,left,right,bottom}=dialog.getBoundingClientRect()
+      if(e.clientY>=top&&e.clientY<=bottom&&e.clientX>=left&&e.clientX<=right)return
+     }else if(!e.target.closest?.('[data-w58="dismiss"]'))return
+     if(!leave()){e.preventDefault();e.stopImmediatePropagation()}
+    }
+    dialog.addEventListener('cancel',guardExit,true)
+    dialog.addEventListener('click',guardExit,true)
     const label=()=>'Документы и марки'
     const action=()=>b58('docHub24',ic('paper',17)+' '+ent(label()),'text58 checksStart24')
     const message=err=>/^[А-ЯЁ]/u.test(err?.message||'')?err.message:'Данные не прочитаны. Сверьте их в реестре.'
@@ -24,6 +40,7 @@
     }
     function show(name,html,init=''){
      modal58(name,'<section class="docPanel24">'+html+'</section>',init)
+     Marks23.notice()
      return dialog.querySelector('.docPanel24')
     }
     function commands(el,handlers){
@@ -69,11 +86,16 @@
         detail('Официальные реестры',links()+timeline()+part('docCover24',arrow('cover','Какие выпуски загружены')))+
         note('Совпадение номера не подтверждает, что документ подходит для вашего товара.'),'docNumber')
      const field=el.querySelector('#docNumber58'),code=el.querySelector('[data-dv="hint"]')
+     let revision=0
      const find=async()=>{
-      if(norm(field.value).length<6||norm(field.value).length>180)
+      const raw=field.value,id=revision,active=()=>el.isConnected&&dialog.open&&field.value===raw&&revision===id
+      if(norm(raw).length<6||norm(raw).length>180)
        return alertIn(el,'Введите номер целиком, от 6 до 180 символов.',field)
-      try{await number(field.value)}catch{return alertIn(el,'Проверьте номер и уберите служебные символы.',field)}
-      if(el.isConnected)await card(ctx,field.value.trim())
+      try{await number(raw)}catch{
+       if(active())alertIn(el,'Проверьте номер и уберите служебные символы.',field)
+       return
+      }
+      if(active())await card(ctx,raw.trim())
      }
      const tips=async()=>{
       const value=code.value.replace(/\s/g,'')
@@ -93,7 +115,7 @@
      commands(el,{find,tips,list:()=>list(ctx),cover,retry:btn=>btn.closest('.docRules24')?tips():cover()})
      for(const [input,key]of [[field,'find'],[code,'tips']]){
       input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();el.querySelector('[data-doc24="'+key+'"]').click()}})
-      input.addEventListener('input',()=>{alertIn(el,'');if(input===code)el.querySelector('.docRules24').textContent=''})
+      input.addEventListener('input',()=>{alertIn(el,'');if(input===field)revision++;if(input===code)el.querySelector('.docRules24').textContent=''})
      }
      if(ctx.code&&ctx.hint)void tips()
     }
@@ -129,7 +151,7 @@
     function orgArea(d){
      return detail('Орган и дата выдачи',
        wrap(input('cert','Номер аккредитации',d?.cert,'text','maxlength="160"')+
-       input('issued','Выдан документ',d?.issued,'date','max="'+today()+'"'),'docGrid24')+
+       input('issued','Дата выдачи документа',d?.issued,'date','max="'+today()+'"'),'docGrid24')+
        b('organ','Сверить орган','secondary58')+part('docOrg24',''))
     }
     async function card(ctx,no){
@@ -140,8 +162,9 @@
      const vals=()=>Object.fromEntries(Array.from(el.querySelectorAll('[data-dv]'),n=>[n.dataset.dv,n.type==='checkbox'?n.checked:n.value]))
      const snapshot=()=>JSON.stringify(vals())
      let hits=[],db=null,d=null,scope='',initial='',token=0
-     const dirty=()=>!!initial&&snapshot()!==initial
+     const dirty=()=>!!initial&&(snapshot()!==initial||Array.from(section.querySelectorAll('input[type="date"]')).some(n=>n.validity.badInput))
      const leave=()=>!dirty()||confirm('Закрыть без сохранения введённых полей?')
+     mayExit.set(el,leave)
      const state=msg=>{
       const box=el.querySelector('.docFeedback24')
       if(!box)return
@@ -149,13 +172,32 @@
       if(msg)focus(box)
      }
      const invalidDate=(...keys)=>keys.some(k=>el.querySelector('[data-dv="'+k+'"]')?.validity.badInput)
-     const drawIssuer=async()=>{
+     // Move to the answer only after an explicit check. A background lookup must not take focus.
+     const response=(node,html,trigger=null,from=null)=>{
+      node.innerHTML=html
+      for(const key of ['aria-describedby','role','aria-label','tabindex'])node.removeAttribute(key)
+      if(!trigger||!exists()||!node.firstElementChild||!node.closest('details')?.open)return
+      if(document.activeElement!==from&&document.activeElement!==trigger)return
+      const agency=trigger.dataset.doc24==='organ'
+      const first=node.querySelector('.docWarn24')||node.firstElementChild
+      first.id=agency?'docOrgAnswer24':'docMatchAnswer24'
+      node.setAttribute('role','region')
+      node.setAttribute('aria-label',agency?'Результат проверки органа':'Результат сопоставления')
+      node.setAttribute('aria-describedby',first.id)
+      node.tabIndex=-1
+      node.focus({preventScroll:true})
+      const box=node.getBoundingClientRect()
+      const bottom=Math.min(dialog.getBoundingClientRect().bottom,innerHeight)
+      const top=dialog.querySelector('header')?.getBoundingClientRect().bottom||0
+      if(box.top<top+4||box.bottom>bottom-8)trigger.scrollIntoView({block:'start',inline:'nearest'})
+     }
+     const drawIssuer=async(trigger=null,from=null)=>{
       const output=el.querySelector('.docOrg24'),v=vals(),revision=++token
       const a=await Eac24.issuer(db,hits[0],v.cert,v.issued,v.country)
       if(revision!==token||!exists()||!output?.isConnected)return
-      output.innerHTML=issuer(db,a)
+      response(output,issuer(db,a),trigger,from)
       const box=output.closest('details')
-      if(a.conflict||a.country||a.org&&(a.org[4]==='02'||a.org[6]!=='01'||a.issues.length>1)){
+      if(a.conflict||a.country||a.reference||a.several||a.ambiguous||a.indirect||a.difference||a.org&&a.issues.length){
        box.querySelector('summary').textContent='Орган и дата выдачи · проверьте'
        box.querySelector('summary').classList.add('docDiff24')
       }
@@ -178,12 +220,12 @@
         if(['cert','issued','country'].includes(input.dataset.dv)){
          token++
          const box=section.querySelector('.docOrg24')
-         box.innerHTML=note('Данные изменились. Нажмите «Сверить орган».')
+         response(box,note('Данные изменились. Нажмите «Сверить орган».'))
          const title=box.closest('details').querySelector('summary')
          title.textContent='Орган и дата выдачи'
          title.classList.remove('docDiff24')
         }
-        section.querySelector('.docComparison24').innerHTML=''
+        response(section.querySelector('.docComparison24'),'')
         state('')
        })
       }
@@ -203,23 +245,25 @@
       home:()=>{if(leave())search(ctx,no)},
       list:()=>{if(leave())list(ctx)},
       retry:async()=>{if(leave())await card(ctx,no)},
-      compare:async()=>{
-       const request=snapshot()
+      compare:async trigger=>{
+       const request=snapshot(),origin=document.activeElement
        const {app,maker,body,bodyId,model,item,code,rule,from,to,docType,country}=vals()
        const output=section.querySelector('.docComparison24')
-       if(code&&!/^\d{10}$/.test(code)){output.innerHTML=warn('Укажите все десять цифр кода.');return}
-       if(invalidDate('from','to')){output.innerHTML=warn('Проверьте даты начала и окончания.');return}
-       if(from&&to&&from>to){output.innerHTML=warn('Начало срока позже окончания. Сверьте даты.');return}
+       const tell=html=>response(output,html,trigger,origin)
+       if(code&&!/^\d{10}$/.test(code))return tell(warn('Укажите все десять цифр кода.'))
+       if(invalidDate('from','to'))return tell(warn('Проверьте даты начала и окончания.'))
+       if(from&&to&&from>to)return tell(warn('Начало срока позже окончания. Сверьте даты.'))
        const r=await Eac24.compare(hits[0],{country,docType,code,rule,from,to,app,maker,item,body,bodyId,model})
-       if(exists()&&snapshot()===request)output.innerHTML=compare(r)
+       if(exists()&&snapshot()===request)tell(compare(r))
       },
-      organ:async()=>{
-       const x=vals()
-       if(invalidDate('issued')||x.issued>today()){el.querySelector('.docOrg24').innerHTML=warn('Укажите дату выдачи не позже сегодняшней.');return}
-       await drawIssuer()
+      organ:async trigger=>{
+       const x=vals(),origin=document.activeElement
+       if(invalidDate('issued')||x.issued>today())return response(el.querySelector('.docOrg24'),warn('Укажите дату выдачи не позже сегодняшней.'),trigger,origin)
+       await drawIssuer(trigger,origin)
       },
       save:async()=>{
-       const v=vals()
+       const v=vals(),request=snapshot()
+       const unchanged=()=>exists()&&snapshot()===request&&!invalidDate('issued','until','rfDay')
        if(invalidDate('issued','until','rfDay')){state('Заполните дату целиком или очистите незаполненное поле.');return}
        if(v.bind&&(!scope||await signature()!==scope)){state('Состав инвойса изменился. Откройте проверку заново.');return}
        if(!exists())return
@@ -227,11 +271,18 @@
         let token=v.bind?scope:d?.scope&&d.scope!==scope?d.scope:''
         if(v.bind&&d?.scope&&d.scope!==scope&&!confirm('Заменить связь с предыдущим инвойсом?'))return
         const val={...v,no,kind:v.docType,scope:token,previous:d}
-        await persist(val,hits)
+        await persist(val,hits,unchanged)
         if(!exists())return
         list(ctx,'Документ сохранён.')
         badge()
-       }catch(e){state(message(e))}
+       }catch(e){
+        if(!exists())return
+        if(!unchanged()){
+         const box=el.querySelector('.docFeedback24')
+         box.hidden=false
+         box.textContent='Поля изменились. Проверьте их и нажмите «Сохранить» ещё раз.'
+        }else state(message(e))
+       }
       },
       remove:()=>{if(confirm('Удалить этот документ и его историю из списка?'))
        return remove(no,d).then(v=>{if(exists())list(ctx,'Документ удалён.',v);badge()})}
@@ -317,7 +368,7 @@
     }
     let lastRead='',reading=false
     async function update(){
-     if(reading||document.hidden)return
+     if(reading||document.hidden||Marks23.conflict())return
      badge()
      if(!rows()?.length)return
      let when
@@ -344,6 +395,7 @@
     addEventListener('storage',e=>{if(e.key===Watch24.key)badge()})
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)void update()})
     document.addEventListener('ipro:roll-day',()=>void update())
+    document.addEventListener('ipro:edition',()=>{if(Marks23.conflict())lastRead=''})
     setTimeout(update,1800)
     return {open,action,mark,update}
    })()

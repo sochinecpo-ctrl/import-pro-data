@@ -108,7 +108,7 @@ const showDays=(list,now,first,truncated)=>{
  waiting:'В очереди',running:'Идёт проверка',grace:'Ждём до 08:00',upcoming:'Ожидается в 06:00',
  unscheduled:'Создан до 06:00',partial:'История неполна',absent:'Запуск не найден'}
  const node=(name,line)=>{const e=document.createElement(name);e.textContent=line;return e}
- let counted=0,scheduled=0,today='',passing=0
+ let counted=0,settled=0,today='',passing=0,finished=0
  for(let i=0;i<7;i++){
   const plan=msk06-day*i
   if(plan<first)break
@@ -119,7 +119,8 @@ const showDays=(list,now,first,truncated)=>{
    active.x.conclusion!=='success'?'failure':active.x.run_attempt>1?'rerun':'success'):
    now<plan?'upcoming':now<plan+7200000?'grace':truncated&&list.length&&plan<list[list.length-1].made?'partial':'absent'
   if(i===0)today=status
-  if(plan<=now)scheduled++
+  if(plan<=now&&['success','failure','rerun','absent','unscheduled'].includes(status))settled++
+  if(active?.done&&active.age<93600000&&active.made>=plan)finished++
   if(status==='success'){
    counted++
    if(active.age<93600000)passing++
@@ -151,12 +152,15 @@ const showDays=(list,now,first,truncated)=>{
   }else row.append(dateLabel,box)
   container.append(row)
  }
- if(!container.childElementCount)return {today,passing}
- by('day-summary').textContent=scheduled?'Дни с успехом с первой попытки · '+counted+' из '+scheduled:'Ближайший запуск'
- by('day-info').textContent='Показано время последнего планового события за каждый день по Москве. Перезапуски не засчитываем. Дату базы проверьте отдельно.'+
+ if(!container.childElementCount)return {today}
+ by('day-summary').textContent=settled?'Успешно с первой попытки · '+counted+' из '+settled:
+  today==='upcoming'?'Ближайший запуск':'Календарь проверок'
+ by('day-info').textContent=(finished?'За 26 часов завершено проверок в разные дни — '+finished+', из них успешных — '+passing+'. ':'')+
+  'На каждую дату показан последний плановый запуск по Москве. Успех считаем с первой попытки. '+
+  'Пропуск учитываем после 08:00. Ожидание, незавершённые проверки и дни без полной истории в счёт не входят. Дату базы проверьте отдельно.'+
   (truncated?' Доступны десять последних событий. Более ранние дни могут быть показаны не полностью.':'')
  by('run-days').hidden=false
- return {today,passing}
+ return {today}
 }
 const report=(w,raw,now)=>{
  const arr=raw?.workflow_runs
@@ -165,7 +169,6 @@ const report=(w,raw,now)=>{
     !['active','disabled_inactivity','disabled_manually','disabled_fork','deleted'].includes(w.state)||
     !Array.isArray(arr)||!Number.isSafeInteger(raw.total_count)||arr.length!==Math.min(raw.total_count,10))throw Error()
  const ids=new Set()
- const days=new Set()
  const list=arr.map(x=>{
   if(!id(x?.id)||ids.has(x.id)||x.workflow_id!==w.id||!id(x.run_attempt)||x.event!=='schedule'||x.path!==target||
      x.head_branch!=='main'||typeof x.head_sha!=='string'||!/^[0-9a-f]{40}$/.test(x.head_sha)||!checkRepo(x.repository)||
@@ -180,16 +183,13 @@ const report=(w,raw,now)=>{
    const start=parse(x.run_started_at)
    if(start<made||start>now)throw Error()
   }
-  if(age<93600000&&!pending&&!['cancelled','skipped','stale','action_required'].includes(x.conclusion)){
-   days.add(utcDay(made))
-  }
   return {made,x,age,pending,done}
  }).sort((a,b)=>b.made-a.made||b.x.id-a.x.id)
  const tail='Сверено '+fmt(now)+' МСК. '
  if(w.state!=='active')return ['alarm','Расписание отключено',tail+'Проверьте настройки GitHub Actions.','disabled']
  const t=Math.floor(born/86400000)*86400000+10800000
  const first=t>born?t:t+86400000
- const {today,passing}=showDays(list,now,first,raw.total_count>list.length)
+ const {today}=showDays(list,now,first,raw.total_count>list.length)
  const dayStart=Date.parse(utcDay(now)+'T03:00:00Z')
  validUntil=Math.min(now+600000,...[dayStart,dayStart+7200000,...list.map(x=>x.made+93600000)].filter(t=>t>now))
  if(!list.length){
@@ -198,8 +198,9 @@ const report=(w,raw,now)=>{
  }
  const {made,x,age,pending,done}=list[0]
  const detail='№ '+x.id+' · '+fmt(made)+' МСК'+(x.run_attempt>1?' · повтор № '+x.run_attempt:'')+
- '. За 26 часов запусков в разные дни — '+days.size+', из них успешных — '+passing+'. '+tail
+ '. '+tail
  if(age>=93600000)return ['alarm','Нет нового планового запуска за 26 часов',detail,'late']
+ if(today==='absent'&&!done)return ['alarm','Сегодня плановый запуск не найден',detail+'Предыдущая проверка ещё не завершена.','missing']
  if(pending)return ['hold','Плановое задание ожидает старта',detail,'waiting']
  if(!done)return ['info','Проверка по расписанию идёт',detail,'running']
  if(x.conclusion!=='success')return ['alarm','Плановая проверка не завершилась успешно',detail+'Откройте шаги последнего запуска.','failure']

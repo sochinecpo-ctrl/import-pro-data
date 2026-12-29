@@ -13,13 +13,20 @@ def styles(name='plain.css'):
     require(all(s not in css.lower() for s in ('url(','@import','<','\x60','\x24{','\\','\r')),'Проверьте стили')
     return css
 
+def utility(name):
+    p=Path(__file__).with_name(name)
+    require(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<46000,'Проверьте справочный раздел')
+    script=p.read_bytes()
+    require(all(x not in script.lower() for x in (b'\r',b'</script',b'xmlhttprequest',b'sendbeacon',b'websocket',b'eval(')),'Проверьте справочный раздел')
+    return script.decode()
+
 # A plain landing strip is used only before an invoice exists, with storage
 # available and no outstanding actions. All other states retain their own alerts.
 JS="""
    const viewStyle22=document.createElement('style')
-   viewStyle22.textContent=\x60"""+styles()+styles('trois.css')+styles('documents.css')+"""\x60
+   viewStyle22.textContent=\x60"""+styles()+styles('trois.css')+styles('documents.css')+styles('choices.css')+"""\x60
    document.head.append(viewStyle22)
-   // Keep the selected declaration day and the snapshot day distinct.
+"""+utility('choices.js')+"""   // Keep the selected declaration day and the snapshot day distinct.
    // The stock date input clears date-dependent choices and asks before doing so.
    ;(()=>{
     const shell=document.getElementById('guide8')
@@ -379,13 +386,6 @@ LABELS+=(
   "'status58 '+(n||warning?'accent58':'')):'')+journal22\n    if(focused)barEl"),
 )
 
-def utility(name):
-    p=Path(__file__).with_name(name)
-    require(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<46000,'Проверьте справочный раздел')
-    script=p.read_bytes()
-    require(all(x not in script.lower() for x in (b'\r',b'</script',b'xmlhttprequest',b'sendbeacon',b'websocket',b'eval(')),'Проверьте справочный раздел')
-    return script.decode()
-
 LABELS+=(
  ("   function catalog58(){",utility('trois_ui.js')+utility('documents_data.js')+
         utility('documents_watch.js')+utility('documents_view.js')+utility('documents_ui.js')+utility('exchange.js')+"   function catalog58(){"),
@@ -634,4 +634,10 @@ LABELS+=(
      dl('Импорт PRO · инвойс""",
   """     if(!note?.isConnected||!z||(csv27!==z&&textParts27.get(note)!==z)||stampid!==z.stamp)return
      dl('Импорт PRO · инвойс"""),
+)
+
+# A row number, a tariff code and a SKU are all valid searches.
+LABELS+=(
+ ('id="find53" maxlength="160" placeholder="Например, № 37, код или артикул"',
+  'id="find53" maxlength="160" placeholder="№ или код" aria-label="Найти товар по номеру строки, коду или артикулу"'),
 )

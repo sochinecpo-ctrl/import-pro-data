@@ -63,9 +63,10 @@
     const aligns=(d,t)=>t.via==='eu'&&(!d.country||d.country===t.country)&&(!d.kind||d.kind===t.kind)
     const latest=d=>d?.log?.filter(t=>aligns(d,t)).at(-1)
     function importEvents(d,hits){
+     if(Marks23.conflict())return false
      let changed=false
      for(const hit of hits.slice().reverse()){
-      if(hit.ambiguous)continue
+      if(hit.ambiguous||hit.s.stamp>today())continue
       const {s,r,line}=hit
       if((d.country&&d.country!==r[1])||(d.kind&&d.kind!==r[2]))continue
       const last=latest(d)
@@ -81,7 +82,7 @@
      }
      return changed
     }
-    async function persist(f,hits){
+    async function persist(f,hits,unchanged=()=>true){
      const no=norm(f.no)
      await number(no)
      if(!strDay(f.until)||!strDay(f.issued)||!strDay(f.rfDay))throw Error('Укажите календарную дату.')
@@ -90,6 +91,8 @@
      if(!ownKey(russian,f.rf)||f.rf!=='unknown'&&!f.rfDay||f.rf==='unknown'&&f.rfDay)
       throw Error('Выберите результат ручной сверки и её дату либо оставьте оба поля пустыми.')
      return update(s=>{
+      // Check the live form when this tab actually has the lock, after any async waits.
+      if(!unchanged())throw Error('Поля изменились. Запись не сохранена.')
       const at=index(s,no),old=at>=0?s.rows[at]:null
       if(JSON.stringify(old)!==JSON.stringify(f.previous||null))throw Error('Запись изменилась. Откройте список заново.')
       if(old&&old.rfDay&&f.rfDay&&old.rfDay>f.rfDay)throw Error('В списке уже есть более свежая сверка в России.')
@@ -135,7 +138,7 @@
     }
     async function refresh(db){
      const input=read()
-     if(!input.rows.length||!db?.received?.length)return 0
+     if(!input.rows.length||!db?.received?.length||Marks23.conflict())return 0
      const found=new Map()
      for(const d of input.rows)found.set(norm(d.number),lookup(db,await number(d.number)))
      return await update(s=>{

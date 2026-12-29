@@ -56,13 +56,19 @@ def uuid(s):
     require(type(s)is str and UUID.fullmatch(s),FAIL)
     return s
 
+class PendingPublication(Refuse):
+    """Carry only the validated date of a still unpublished attachment."""
+    def __init__(self,stamp):
+        self.stamp=day(stamp)
+        super().__init__('Выпуск на модерации')
+
 def index(body,when):
     """Only the FileId of the explicitly linked last edition and its own structure."""
     require(type(body)is bytes and 0<len(body)<4_000_000,FAIL)
     r=decode(body)
     require(type(r)is dict and r.get('id')==UID and r.get('datasetId')==KEY and r['name']==NAME and
             r['organization']['name']=='Федеральная таможенная служба' and
-            r['format']['name']=='CSV' and r['publicationStatus']['name']=='Опубликован' and
+            r['format']['name']=='CSV' and r['publicationStatus']['name']in ('Опубликован','На модерации') and
             type(r['data'])is list and 0<len(r['data'])<=10000 and
             type(r['structure'])is list and 0<len(r['structure'])<=100,FAIL)
     fid=uuid(r['lastDatasetFile'])
@@ -76,6 +82,8 @@ def index(body,when):
     struct=uuid(main['structureFileId'])
     rows=[x for x in r['structure'] if x['fileId']==struct]
     require(len(rows)==1 and rows[0]['source']==STRUCT and rows[0]['created']=='2015-04-09',FAIL)
+    require(fid!=struct,FAIL)
+    if r['publicationStatus']['name']=='На модерации':raise PendingPublication(date)
     return dict(edition=date,file=fid,schema=struct)
 
 def check_schema(b):
@@ -257,6 +265,20 @@ def discover(get,when,until):
     best=max(v['edition']for v in sources.values())
     return {k:v for k,v in sources.items()if v['edition']==best}
 
+def registry_csv(get,u,until):
+    # Only retry an interrupted transfer. Do not retry certificate failures,
+    # HTTP refusals, rate limits, malformed files or other policy failures.
+    try:
+        return get(u,CAP,min(until,time.monotonic()+410))
+    except (OSError,http.client.HTTPException) as exc:
+        cause=exc.reason if isinstance(exc,urllib.error.URLError) else exc
+        if (isinstance(exc,urllib.error.HTTPError) or until-time.monotonic()<90 or
+            not isinstance(cause,(TimeoutError,Offline,ConnectionResetError,
+                                  http.client.IncompleteRead,http.client.RemoteDisconnected))):
+            raise
+    time.sleep(3)
+    return get(u,CAP,until)
+
 def receive(found,get,until,prior):
     valid={}
     # A passport is not proof of receipt. Bind the first successful CSV to
@@ -267,7 +289,7 @@ def receive(found,get,until,prior):
         pair=(ATTACHMENT+entry['schema'],ATTACHMENT+entry['file']) if tag=='portal'else (STRUCT,url(entry['edition']))
         try:
             check_schema(get(pair[0],16000,until))
-            data=get(pair[1],CAP,until)
+            data=registry_csv(get,pair[1],until)
         except (OSError,http.client.HTTPException):continue
         valid[tag]=sha(data)
         if len(set(valid.values()))>1:raise Refuse(FAIL)
@@ -298,7 +320,7 @@ def evidence(x):
     t=utc(x['attempted'])
     last=utc(x['checked'])
     stamp=last.astimezone(MSK).date().isoformat()
-    require(last<=t and x['status'] in ('observed','unavailable','review','retained') and
+    require(last<=t and x['status'] in ('observed','unavailable','review','retained','moderation') and
             x['channel'] in ('portal','fts','both') and
             (not x['latest'] and x['latest'] is None or day(x['latest'])<=t.astimezone(MSK).date().isoformat()),FAIL)
     c=x['stats']
@@ -310,6 +332,7 @@ def evidence(x):
             all(type(c[k])is str and HASH.fullmatch(c[k]) for k in ('sha256','sourceHash')),FAIL)
     if x['status']=='observed':
         require(x['attempted']==x['checked'] and x['latest']==c['ref']['edition'],FAIL)
+    if x['status']=='moderation':require(day(x['latest'])>=c['ref']['edition'],FAIL)
     if x['channel']!='fts':require(c['ref']['file'] is not None,FAIL)
     return x
 
@@ -342,7 +365,7 @@ def stage(state,dest,history,operation,until,*,get=retrieve,clock=now):
     if operation=='update':
         try:
             day0=utc(clock()).astimezone(MSK).date().isoformat()
-            deadline=min(until,time.monotonic()+410)
+            deadline=min(until,time.monotonic()+590)
             sources=discover(get,day0,deadline)
             latest=max(x['edition']for x in sources.values())
             b,place=receive(sources,get,deadline,base)
@@ -352,6 +375,11 @@ def stage(state,dest,history,operation,until,*,get=retrieve,clock=now):
             else:candidate=original
             require(utc(clock()).astimezone(MSK).date().isoformat()==day0,FAIL)
             packed,base,channel,status=candidate,b,place,'observed'
+        except PendingPublication as pending:
+            if base['ref']['edition']<=pending.stamp<=day0:
+                status,latest='moderation',pending.stamp
+            else:
+                status='review'
         except (OSError,TimeoutError,http.client.HTTPException):
             status='unavailable'
         except (Refuse,ValueError,TypeError,AttributeError,KeyError,UnicodeError,csv.Error,
@@ -387,12 +415,26 @@ def local_files(folder):
         files.append(path.read_bytes() if path.exists()else None)
     return files
 
-def validate_site(folder,state,entry,started):
+def validate_site(folder,state,entry,started,history=()):
     info=check_pair(*local_files(folder))
     require(info==entry.get('trois'),FAIL)
-    if info is None:return
-    require(utc(started)<=utc(info['attempted'])<=utc(entry['at']),FAIL)
+    old=next((evidence(row['trois'])for row in reversed(history)if 'trois'in row),None)
     a=P(state)/FILE
+    if info is None:
+        require(old is None and not a.exists() and not a.is_symlink(),FAIL)
+        return
+    require(utc(started)<=utc(info['attempted'])<=utc(entry['at']),FAIL)
+    require((info['status']=='retained')==(entry.get('action','update')!='update'),FAIL)
+    if old is None:
+        seed,base=load_packet(SEED,PIN)
+        old=dict(stats=details(base,seed),channel='portal',checked=SEED_TIME)
+    before,after=old['stats'],info['stats']
+    require(utc(old['checked'])<=utc(info['checked']) and
+            before['ref']['edition']<=after['ref']['edition'],FAIL)
+    if before['ref']['edition']==after['ref']['edition']:
+        require(before['sourceHash']==after['sourceHash'],FAIL)
+    if info['status']!='observed':
+        require(all(info[k]==old[k] for k in ('stats','channel','checked')),FAIL)
     if not a.exists():
         require(info['stats']['sha256']==PIN and not a.is_symlink(),FAIL)
     else:

@@ -92,12 +92,21 @@ def inspection(meta,raw,at):
     out['week']=daybook(items,at,d,raw['total_count']>len(items))
     out['passed26']=sum(1 for row in out['week']['rows'] if row['state']=='success'
                         and items[row['run']][1]<LIMIT)
+    # Keep expected and days26 stable for existing readers. Score only days with a
+    # known outcome or a confirmed missed slot. The page uses the same denominator.
+    out['assessedDays']=sum(
+        row['state'] in ('success','failure','rerun','absent','unscheduled') and
+        (row['day']<at.astimezone(MSK).date().isoformat() or at.astimezone(MSK).hour>=6)
+        for row in out['week']['rows'])
+    out['finished26']=sum(row['state'] in ('success','failure','rerun') and items[row['run']][1]<LIMIT
+                          for row in out['week']['rows'])
     if items:
         made,age,x=max(items.values(),key=lambda v:(v[0],v[2]['id']))
         state=x['status']
         alert=('late' if age>=LIMIT else 'waiting' if state in PENDING else 'running' if state=='in_progress'
                else 'success' if x['conclusion']=='success'else'failure')
         today=(out['week']['rows']or[{}])[0].get('state')
+        if alert in ('waiting','running')and today=='absent':alert='missing'
         if alert=='success'and made.astimezone(MSK).hour<6:alert='unscheduled'
         elif alert=='success'and x['run_attempt']!=1:alert='rerun'
         if alert=='success'and today in ('absent','grace','partial'):
@@ -182,16 +191,16 @@ def guide_html(x):
     rows=[]
     for k,label in [('svh','Свидетельства СВХ'),('port','Места временного хранения'),('doc','Номера для графы 44')]:
         a=x['parts'][k]
-        text={'read':'Проверено','retained':'Сохранена копия','review':'Требуется сверка',
+        text=('При проверке выпуск от '+ru_date(a['pending'])+' был на модерации') if a['status']=='moderation' else {'read':'Проверено','retained':'Сохранена копия','review':'Требуется сверка',
               'unavailable':'Источник не ответил'}[a['status']]
         ref='https://data.gov.ru/datasets/'+fg.SET[k][1]
         hidden=(' · Без сверенного описания '+str(a['hidden']))if a['hidden']else ''
-        rows.append(f'<li><a href="{ref}" rel="noreferrer noopener">{label}</a> · {text}. '
-                    f'Файл от {ru_date(a["date"])}. Строк в копии — {number(a["rows"])}{hidden}. '
-                    f'Последняя сверка {reading_time(a["checked"])} МСК.</li>')
-    return ('<details><summary>Справочники ФТС</summary><p>В калькуляторе откройте «Ещё» → '
-            '«Документы и марки» → «Склады и графа 44». Эти сведения не меняют платёж.</p><ul>'+
-            ''.join(rows)+'</ul></details>')
+        rows.append(f'<li><a href="{ref}" rel="noreferrer noopener">{label}</a>'
+                    f'<div><strong>Файл от {ru_date(a["date"])}</strong> · Строк в файле — {number(a["rows"])}{hidden}</div>'
+                    f'<p>{text}.</p><small>Последняя сверка файла — {reading_time(a["checked"])} МСК.</small></li>')
+    return ('<div class="block foot"><details><summary>Справочники ФТС</summary><p>В калькуляторе откройте '
+            '«Ещё» → «Документы и марки» → «Склады и графа 44». Эти сведения не меняют платёж.</p><ul>'+
+            ''.join(rows)+'</ul></details></div>')
 
 def printed_html(table):
     if table is None:return ''
@@ -213,7 +222,7 @@ def register_html(ip):
     d=data['ref']['edition']
     observed=reading_time(ip['checked'])
     tried=reading_time(ip['attempted'])
-    state={'observed':'Файл проверен','review':'Проверьте изменения. Показана резервная выгрузка',
+    state=('При проверке выпуск от '+ru_date(ip['latest'])+' был на модерации. В поиске сохранённая копия') if ip['status']=='moderation' else {'observed':'Файл проверен','review':'Проверьте изменения. Показана резервная выгрузка',
            'retained':'Сохранена прежняя выгрузка','unavailable':'Источник не ответил. Показана резервная выгрузка'}[ip['status']]
     return f"""<section class="block foot" aria-labelledby="ip"><h2 id="ip">ТРОИС России</h2>
 <p>{state}. Выпуск ФТС от {ru_date(d)}. Номеров в реестре по файлу — {number(data['numbers'])}, строк — {number(data['rows'])}.</p>
@@ -309,7 +318,7 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     view=('<div class="filters" role="group" aria-label="Выбрать источники" hidden>'+buttons+'</div>'
          '<p id="display" role="status"></p><ul id="items">'+rows+'</ul>')if rows else '<p>'+summary+'</p>'
     caption='По расписанию'if issued else'Ручной запуск'
-    schedule_hint='Это публикация по расписанию. Время текущего запуска указано выше.'if issued else'Ручная публикация не подтверждает работу расписания.'
+    schedule_hint='План — ежедневно в 06:00 МСК.'
     script=P(__file__).with_name('pulse.js')
     require(script.is_file()and not script.is_symlink()and 0<script.stat().st_size<20000,FAIL)
     pins=dict(manifest=a['manifest'],backup=a['backup'],day=a['day'],edition=a['date'],at=a['at'],origin=run)
@@ -317,10 +326,11 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
         if k in a:pins[k]=a[k]
     js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+'\n})();'
     require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
-    csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
+    csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgdmlld0JveD0iMCAwIDQ4IDQ4Ij48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxNCIgZmlsbD0iIzAwNmY1ZiIvPjxwYXRoIGQ9Ik0yNCA3IDM5IDE1IDM5IDMyIDI0IDQxIDkgMzIgOSAxNVogTTkgMTUgMjQgMjQgMzkgMTUgTTI0IDI0VjQxIE0xNi41IDExIDMxLjUgMTkuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+">
 <title>Состояние источников · Импорт PRO</title><style>{STYLE}</style></head>
 <body><a class="skip" href="#sources">К источникам</a>
 <header><div class="wrap"><div class="brand">{LOGO}Импорт PRO</div><a href="./index.html">К калькулятору →</a></div></header>
@@ -332,11 +342,12 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
 <div class="metric"><span class="meta">Сверено разделов</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
 <div id="validation"><p id="verified" class="hold" role="status">Снимок страницы. Текущий выпуск ещё не подтверждён.</p>
 <button type="button" id="reread" hidden>Сверить с сайтом</button></div></div>
-<section class="block run" aria-labelledby="clock"><div class="line"><h2 id="clock">Ежедневный запуск</h2><span class="tag info">{caption}</span></div>
+<section class="block run" aria-labelledby="clock"><div class="line"><h2 id="clock">Об этом отчёте</h2><span class="tag info">{caption}</span></div>
 <p>{op.capitalize()} · начало {reading_time(run['start'])}.</p>
 <div class="bar"><a href="{ACTIONS}/runs/{run['run']}" rel="noreferrer noopener" target="_blank">Запуск № {run['run']} ↗</a>
-<span class="muted">Попытка запуска на GitHub · {run['attempt']}</span></div>
-<div class="notice"><p id="schedule" role="status">{schedule_hint}</p><p id="schedule-note">План — ежедневно в 06:00 МСК. GitHub может задержать запуск.</p></div>
+<span class="muted">Попытка № {run['attempt']}</span></div>
+<h3>Проверка по расписанию</h3>
+<div class="notice"><p id="schedule" role="status">{schedule_hint}</p><p id="schedule-note">GitHub может задержать запуск. Чтобы увидеть последнее событие, проверьте расписание.</p></div>
 <div class="bar"><button type="button" class="primary" id="probe" hidden>Проверить расписание</button>
 <a href="{WORKFLOW}?query=event%3Aschedule" target="_blank" rel="noopener noreferrer">Журнал GitHub ↗</a></div>
 <details id="run-days" hidden><summary id="day-summary">Плановые запуски</summary>

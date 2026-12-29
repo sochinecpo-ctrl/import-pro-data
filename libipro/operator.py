@@ -125,6 +125,8 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
         data=info['stats']
         print('ТРОИС РФ · '+info['status']+' · '+data['ref']['edition']+' · '+
               str(data['rows'])+' строк · '+str(data['numbers'])+' номеров',flush=True)
+        if info['status']=='moderation':
+            print('::notice::ТРОИС · Выпуск от '+info['latest']+' на модерации. Поиск по предыдущему файлу.',flush=True)
         if info['status'] in ('review','unavailable'):
             print('::warning::Сведения ТРОИС требуют сверки. Оставлена прежняя выгрузка ФТС.',flush=True)
         from . import conformity
@@ -146,6 +148,8 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
             part=guide['parts'][k]
             print('Справочник ФТС · '+label+' · '+part['status']+' · '+part['date']+' · '+
                   str(part['rows'])+' записей',flush=True)
+            if part['status']=='moderation':
+                print('::notice::'+label+' · Выпуск от '+part['pending']+' на модерации. Поиск по предыдущему файлу.',flush=True)
             if part['status']in ('review','unavailable')or part['hidden']:
                 print('::warning::'+label+' · Сверьте источник. Неподтверждённые описания не используются.',flush=True)
     row.update(at=now(),action=op,active=st.current()['head'],exported=deploy or status_only,healthOnly=status_only)

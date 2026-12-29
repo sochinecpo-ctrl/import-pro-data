@@ -274,7 +274,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1294596,'3d1cd67229b87fc7836102ebd96977bda9e9bb5e343cc49e88a7fa4deb6b6be4']
+DISPLAY_NEW=[1313070,'e77db6bee62f8da6922a4861cd053e28cadfbb05bf59d682bf03e39cb81bf987']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -363,7 +363,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6515999,'d994c5d6867c33d7a3a3d8a89ea945bf478a5dd10a04ab77a38a754b07f9fe63']
+DAY_NEW=[6516003,'215680a0a9392ddd40e50fe18e38711c99c1b4aa995813aa09f9c9d6613b5b1f']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
@@ -394,6 +394,13 @@ body>#boot58~*,#boot58 .start26>strong,#boot58 .start26>p{display:none!important
 </style><strong>Для расчёта нужен JavaScript</strong>
 <p>Включите JavaScript в настройках браузера и обновите страницу. Если вы просматриваете файл в почте, откройте его в браузере.</p></noscript></div>""".encode()
 
+# Unique, reversible UI literals in the companion screens. No effect on amounts.
+COMPACT_SEARCH=(
+    ("productField8('sku43','Артикул','Код товара у продавца'", "productField8('sku43','Артикул','A-125'",1),
+    ('placeholder="Например, смартфон или 8517130000"', 'placeholder="Смартфон" aria-description="Укажите название товара или код ТН ВЭД."',1),
+    ("window.innerWidth<520?'Смартфон или 8517130000'", "window.innerWidth<520?'Смартфон или код'",2),
+)
+
 def local_day(html,reverse=False):
     """Restore the original script and its exact checksum on unpack."""
     if DAY_START not in html and b'id="check58"'not in html and START not in html:
@@ -411,6 +418,10 @@ def local_day(html,reverse=False):
     before,after=(PATH_TO,PATH_FROM)if reverse else(PATH_FROM,PATH_TO)
     require(a.count(before)==1 and after not in a,BAD)
     b=a.replace(x,y,1).replace(before,after,1)
+    for old_hint,new_hint,count in COMPACT_SEARCH:
+        left,right=(new_hint,old_hint) if reverse else (old_hint,new_hint)
+        require(b.count(left.encode())==count and right.encode()not in b,BAD)
+        b=b.replace(left.encode(),right.encode(),count)
     for buf,spec in ((a,old),(b,new)):
         require(sha(buf)==spec[1] and len(buf.decode().encode('utf-16-le'))==spec[0]*2,BAD)
     expected[2]=new

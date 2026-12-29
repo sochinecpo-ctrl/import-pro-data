@@ -65,12 +65,21 @@
      }).catch(()=>null)
     }
     function validate(x,s){
-     need(x?.format===version&&x.stamp===s.stamp&&x.archive===s.archive&&x.size===s.size&&
+     const extended=x?.format==='ipro-eac-day/2'
+     need((extended||x?.format===version)&&x.stamp===s.stamp&&x.archive===s.archive&&x.size===s.size&&
         Array.isArray(x.rows)&&x.rows.length===s.count)
      const map=new Map()
      for(let i=0;i<x.rows.length;i++){
       const r=x.rows[i]
-      need(Array.isArray(r)&&r.length===12)
+      need(Array.isArray(r)&&r.length===(extended?13:12))
+      if(extended){
+       const extra=r[12]
+       need(Array.isArray(extra)&&extra.length===3)
+       const [state,ids,registered]=extra
+       need((state===''||ownKey(states,state))&&Array.isArray(ids)&&ids.length<=2&&
+        ids.every((n,j)=>typeof n==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(n)&&(!j||n>ids[j-1]))&&
+        (registered===''||validDay(registered)))
+      }
       const [k,c,t,v,d,e,f,g,trs,codes,bits,checks]=r
       need(typeof k==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(k)&&ownKey(states,c)&&ownKey(types,t)&&ownKey(statuses,v)&&
        [d,e,f,g].every(a=>a===''||validDay(a))&&Array.isArray(trs)&&trs.length<=70&&Array.isArray(codes)&&codes.length<=5000&&
@@ -84,12 +93,14 @@
      return {map,rows:x.rows,s}
     }
     function authority(x,s){
-     need(x?.format==='ipro-issuers/1'&&x.stamp===s.stamp&&x.archive===s.archive&&x.size===s.size&&
+     const extended=x?.format==='ipro-issuers/2'
+     need((extended||x?.format==='ipro-issuers/1')&&x.stamp===s.stamp&&x.archive===s.archive&&x.size===s.size&&
         Array.isArray(x.rows)&&x.rows.length===s.count)
      const ids=new Map(),numbers=new Map(),cc=new Set()
      const ok=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(k)
      for(const r of x.rows){
-      need(Array.isArray(r)&&r.length===10)
+      need(Array.isArray(r)&&r.length===(extended?11:10))
+      if(extended)need(r[10]===''||validDay(r[10]))
       const [k,keys,c,t,v,d,e,f,g,h]=r
       need(ok(k)&&!ids.has(k)&&Array.isArray(keys)&&keys.length>0&&keys.length<3&&keys.every(ok)&&new Set(keys).size===keys.length&&
         ownKey(states,c)&&['01','02','03'].includes(t)&&ownKey(bodyState,v)&&ownKey(accreditation,e)&&
@@ -108,30 +119,45 @@
     async function issuer(db,entry,value='',issued='',cc=''){
      const authority=db?.org
      if(!authority)return {unknown:true}
-     const {ids,numbers,s}=authority,fromDoc=entry?.r?.[11]?.[4]?.[0]||''
-     const registered=entry?.r?.[1]||cc
-     const manual=norm(value)
-     const matched=manual?numbers.get(await issuerToken(manual))||[]:[]
+     const {ids,numbers,s}=authority,manual=norm(value),ambiguous=!!entry?.ambiguous
+     if(ambiguous&&!manual)return {ambiguous}
+     const doc=ambiguous?null:entry?.r,fromDoc=doc?.[11]?.[4]?.[0]||''
+     const [agency='',refs=[],dateInDoc='']=doc?.[12]||[]
+     const registered=doc?.[1]||cc
+     if(registered&&(cc&&cc!==registered||agency&&agency!==registered))return {country:true}
      const row=fromDoc?ids.get(fromDoc):null
-     if(matched.length>1)return {several:true}
+     const matched=manual?numbers.get(await issuerToken(manual))||[]:[]
+     const fromNumbers=refs.map(k=>numbers.get(k)||[])
+     if(matched.length>1||fromNumbers.some(list=>list.length>1))return {several:true}
      if(manual&&!matched.length)return {missing:true,known:!!row}
-     if(row&&manual&&matched[0]!==row)return {conflict:true}
-     const org=row||matched[0]
+     const candidates=new Set([row,matched[0],...fromNumbers.map(list=>list[0])].filter(Boolean))
+     if(candidates.size>1)return {conflict:true}
+     const [org]=candidates
      if(!org)return {missing:true}
-     if(registered&&org[2]!==registered)return {country:true}
+     if(fromNumbers.some(list=>!list.length))return {reference:true}
+     if(registered&&org[2]!==registered||agency&&org[2]!==agency)return {country:true}
      if(org[3]!=='01')return {other:true}
+     const dates=[dateInDoc,org[10]||'']
+     const difference=!!(dates[0]&&dates[1]&&dates[0]!==dates[1])
+     const ahead=dates.some(t=>t>s.stamp)
+     // A number, even together with the accreditation date, does not
+     // establish a link. Never expose the status of a suggested body.
+     if(!row&&!manual)return {indirect:true,dates,difference,ahead,s,hasId:!!fromDoc,agency:!!agency}
      const issues=[]
-     if(!row||entry?.ambiguous)issues.push('Связь с документом не установлена. Сверьте орган вручную.')
-     if(org[4]==='02')issues.push('Орган исключён из реестра ЕАЭС. Проверьте основание и дату решения.')
+     if(ambiguous)issues.push('Этот номер документа встречается несколько раз. Автоматическая привязка отключена.')
+     if(!row)issues.push('Связь с документом не установлена. Сверьте орган вручную.')
+     if(ahead)issues.push('Дата регистрации аккредитации позже даты данных об органе.')
+     if(org[4]==='02')issues.push(org[6]==='01'?'Орган исключён из реестра ЕАЭС. Отметка «Действует» относится только к аккредитации. Сверьте решение.':'Орган исключён из реестра ЕАЭС. Проверьте основание и дату решения.')
      if(org[6]!=='01')issues.push('Есть ограничение аккредитации. Сверьте область и сроки.')
-     if(org[8]>s.stamp||org[5]>s.stamp||org[7]>s.stamp||org[9]&&org[8]>org[9])issues.push('Даты выходят за пределы среза или противоречат друг другу.')
+     if(org[8]>s.stamp||org[5]>s.stamp||org[7]>s.stamp||org[9]&&org[8]>org[9])issues.push('Даты в реестре органов требуют сверки.')
      if(issued&&validDay(issued)){
-      if(issued>s.stamp)issues.push('Срез реестра старше даты выдачи документа.')
+      if(issued>s.stamp)issues.push('Сведения об органе получены за период до выдачи документа.')
       if(issued<org[8]||org[9]&&issued>org[9])issues.push('Выдача вне указанного срока аккредитации.')
+      else if(dateInDoc&&issued<dateInDoc)issues.push('Документ выдан раньше даты регистрации аккредитации, указанной в его карточке.')
       if(org[4]==='02'&&issued>=org[5])issues.push('Выдача в день исключения органа или позже. Нужна проверка решения.')
       if(org[6]!=='01'&&issued>=org[7])issues.push('Выдача в день изменения аккредитации или позже. Проверьте документ отдельно.')
      }
-     return {org,issues,s,linked:!!row&&!entry?.ambiguous}
+     return {org,issues,s,linked:!!row,dates,difference,ambiguous}
     }
     const memory=new Map()
     async function one(s,org=false){

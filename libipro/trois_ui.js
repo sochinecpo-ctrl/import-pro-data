@@ -25,9 +25,10 @@
      const a=m?.stats
      need(a&&bytesOK(a.bytes,1,6000000)&&sha.test(a.sha256)&&sha.test(a.sourceHash)&&validDay(a.ref?.edition)&&
       bytesOK(a.rows,30000,120000)&&bytesOK(a.numbers,7000,a.rows)&&bytesOK(a.unnamed,0,a.numbers-1)&&
-      ['observed','retained','review','unavailable'].includes(m.status)&&['portal','fts','both'].includes(m.channel)&&
+      ['observed','retained','review','unavailable','moderation'].includes(m.status)&&['portal','fts','both'].includes(m.channel)&&
       Number.isFinite(Date.parse(m.checked))&&Number.isFinite(Date.parse(m.attempted))&&Date.parse(m.checked)<=Date.parse(m.attempted)&&
       a.ref.edition<=Feed27.cloud.dayMSK(Date.parse(m.checked))&&
+      (m.status!=='moderation'||validDay(m.latest)&&m.latest>=a.ref.edition&&m.latest<=Feed27.cloud.dayMSK(Date.parse(m.attempted)))&&
       (m.status!=='observed'||m.latest===a.ref.edition&&m.attempted===m.checked))
      return a
     }
@@ -100,11 +101,13 @@
       item.variants.get(k).positions.push(i+2)
      }
      need(all.size===a.numbers&&[...all.values()].filter(t=>!t.names.size).length===a.unnamed)
+     // A display order only. No row has legal precedence by its position in the CSV.
+     const priority=v=>/исключ|приостанов/iu.test(v.note)?0:/^срок истек$/iu.test(v.note)?1:v.note?2:3
      for(const item of all.values()){
-      item.views=[...item.variants.values()].sort((x,y)=>y.end.localeCompare(x.end)||y.positions[0]-x.positions[0])
+      item.views=[...item.variants.values()].sort((x,y)=>y.end.localeCompare(x.end)||priority(x)-priority(y)||x.positions[0]-y.positions[0])
       delete item.variants
      }
-     return {all,strict,variants,goods:data.goods}
+     return {all,strict,variants,goods:data.goods,unnamed:a.unnamed}
     }
     let cache=null,waiting=null
     async function obtain(report){
@@ -133,7 +136,11 @@
      if(how==='number'||(how==='auto'&&number.includes('/')&&/^\d{5}\//.test(number))){
       if(!/^\d{5}(?:\/[0-9A-ZА-Я/-]{0,24})?$/u.test(number))return {type:'format',items:[]}
       const exact=db.all.get(number)
-      return {type:exact?'number':'prefix',items:exact?[exact]:[...db.all.values()].filter(x=>x.number.startsWith(number)).sort(order)}
+      if(exact)return {type:'number',items:[exact]}
+      const items=[...db.all.values()].filter(x=>x.number.startsWith(number)).sort(order)
+      // Do not silently substitute letters or report a malformed query as a missing registration.
+      if(!items.length&&number.length>5&&!numberPattern.test(number))return {type:/[A-Z]/u.test(number)?'letters':'format',items:[]}
+      return {type:'prefix',items}
      }
      const same=[...(db.strict.get(needle)||[])].sort(order)
      const possible=new Set()
@@ -178,7 +185,15 @@
      const dest=el.querySelector('.ipParts23')
      if(dest.children.length)return
      const [a,...rest]=entry.views
-     dest.innerHTML='<p class="ipExplain23">Строк в файле · '+entry.count+'. Одинаковые поля показаны вместе. Сортировка по сроку не определяет действующую запись.</p>'+
+     const prior=[]
+     for(const key of ['исключ','приостанов']){
+      const first=entry.views.find(x=>x.note.toLowerCase().includes(key))
+      if(first&&first.end!==entry.end){
+       const caption=key==='исключ'?'Отметка об исключении':'Отметка о приостановке'
+       prior.push('<p class="ipAtt23 ipPrior23">'+caption+(first.end?' в строке с более ранним сроком до '+ent(dateLabel(first.end)):' в строке без срока')+'. Запись CSV · '+first.positions[0]+'.</p>')
+      }
+     }
+     dest.innerHTML=prior.join('')+'<p class="ipExplain23">Строк в файле · '+entry.count+'. Одинаковые поля объединены. Порядок строк не определяет статус знака.</p>'+
       viewRow(a,db)+(rest.length?'<details class="ipPast23"><summary>Другие варианты записи · '+rest.length+'</summary>'+
       rest.map(v=>viewRow(v,db)).join('')+'</details>':'')
     }
@@ -199,7 +214,8 @@
      const a=info.stats
      const dated='Выпуск ФТС от '+dateLabel(a.ref.edition)
      const latest=info.latest&&info.latest>a.ref.edition?' Есть выпуск от '+dateLabel(info.latest)+'.':''
-     let t=info.status==='review'?'Новый файл требует проверки.'+latest+' Показана сохранённая копия.':
+     let t=info.status==='moderation'?'При проверке выпуск от '+dateLabel(info.latest)+' был на модерации. Поиск по сохранённому файлу.':
+      info.status==='review'?'Новый файл требует проверки.'+latest+' Показана сохранённая копия.':
       info.status==='unavailable'?'Источник не ответил.'+latest+' Показана сохранённая копия.':
       info.status==='retained'?'Показана сохранённая копия.':''
      if(a.ref.edition>today())t='Проверьте дату устройства. Выгрузка датирована позже.'
@@ -229,10 +245,12 @@
     const advice='<p class="ipExplain23">Сравните знак, товары и документы на ввоз. Совпадение не доказывает нарушение. Отсутствие совпадений не подтверждает право на ввоз.</p>'
     const detailLabel=(result,index)=>result.type==='number'?'Номер совпал':result.type==='prefix'?'Начало номера':
      index<result.strong?'Название совпало':'Похожее написание'
-    function summary(r){
+    function summary(r,db){
      if(r.type==='blank')return 'Введите марку с упаковки или номер из реестра.'
+     if(r.type==='letters')return 'Проверьте буквы. В номере ТРОИС обозначения ТЗ, АП и НП пишутся кириллицей.'
      if(r.type==='format')return 'Укажите первые 5 цифр или полный номер ФТС. Код ТН ВЭД здесь не подходит.'
-     if(!r.items.length)return 'В этой выгрузке совпадений нет. Проверьте написание и сам знак в реестре ФТС.'
+     if(!r.items.length)return r.type==='prefix'?'Такого номера в выгрузке нет. Сверьте номер и дату в ФТС.':
+      'В этой выгрузке совпадений нет. '+(db.unnamed?'Без названия для поиска · '+nfmt(db.unnamed)+' из '+nfmt(db.all.size)+'. ':'')+'Проверьте изображение и написание в ФТС.'
      if(r.type==='number')return 'Номер совпал. Откройте запись и сверьте товары.'
      if(r.type==='prefix')return 'По началу номера · '+r.items.length
      return 'Совпало по названию · '+r.strong+'   /   Похожее написание · '+(r.items.length-r.strong)
@@ -243,16 +261,33 @@
      '<p>3. Уточните основание ввоза у декларанта. Для параллельного импорта нужна отдельная проверка.</p>'+
      '<p>Поиск не учитывает регистр и лишние пробелы. От трёх знаков дополнительно ищем части названий без пробелов, пунктуации и различия е/ё. Рисунки и переводы автоматически не сравниваются.</p></details>'
     function grouped(db,groups){
-     const rows=groups.map((e,i)=>{
+     // Keep each originating position stable, including after filtering.
+     const sets={exact:[],related:[],empty:[],none:[]}
+     const labels={exact:'Название совпало',related:'Только похожие',empty:'Без марки',none:'Нет совпадений'}
+     let missing=0
+     groups.forEach((e,i)=>{
       const match=e.mark?look(db,e.mark):null
-      const descr=!match?'Не указана марка':match.strong?'Совпало по названию · '+match.strong:
-       match.items.length?'Похожие · '+match.items.length:'Нет совпадений по тексту'
+      const group=!match?'empty':match.strong?'exact':match.items.length?'related':'none'
+      if(!match)missing=e.positions.length
+      const count=match?match.items.length-match.strong:0
+      const descr=!match?'Не указана марка':match.strong?'По названию '+match.strong+(count?' · Похожие '+count:''):
+       count?'Похожие · '+count:'Нет совпадений по тексту'
       const nums=e.positions.slice(0,6).join(', ')+(e.positions.length>6?' и ещё '+(e.positions.length-6):'')
-      return '<button type="button" data-brand23="'+i+'"><strong>'+ent(e.mark||'Проверить по упаковке')+'</strong>'+
-       '<span>'+ent(descr)+'</span><small>Позиции · '+ent(nums)+'</small></button>'
-     }).join('')
-     return '<details class="ipGroups23"'+(groups.length>1?' open':'')+'><summary>Марки из инвойса · '+groups.filter(x=>x.mark).length+'</summary>'+
-      '<div>'+rows+'</div></details>'
+      sets[group].push('<button type="button" data-brand23="'+i+'" data-hit23="'+group+'"><strong>'+ent(e.mark||'Проверить по упаковке')+'</strong>'+
+       '<span>'+ent(descr)+'</span><small>Позиции · '+ent(nums)+'</small></button>')
+     })
+     const names=Object.keys(sets).filter(k=>sets[k].length),count=groups.length-sets.empty.length
+     const option=(key,title,n)=>'<option value="'+key+'">'+title+' · '+n+'</option>'
+     const filter=groups.length>5&&names.length>1?'<select id="ipFilter23" aria-label="Показать марки из инвойса">'+
+      '<option value="all">Все позиции инвойса</option>'+
+      names.map(k=>option(k,k==='empty'?'Без марки, строк':labels[k],k==='empty'?missing:sets[k].length)).join('')+'</select>':''
+     const last=missing%10
+     const unit=missing%100>=11&&missing%100<=14?'позиций':last===1?'позиция':last>=2&&last<=4?'позиции':'позиций'
+     const absent=missing?'Без марки · '+missing+' '+unit:''
+     const heading=count?'Марки из инвойса · '+count+(missing?' · '+absent:''):absent
+     const skip=groups.length>5?'<button type="button" class="ipSkip23">Пропустить список и перейти к поиску</button>':''
+     return '<details class="ipGroups23"'+(groups.length>1?' open':'')+'><summary>'+heading+'</summary>'+
+      filter+skip+'<div>'+names.map(k=>sets[k].join('')).join('')+'</div></details>'
     }
     function start(scope,db,groups,selected){
      const input=scope.querySelector('#markSearch58'),how=scope.querySelector('#marksMode23')
@@ -261,6 +296,16 @@
      const groupEl=scope.querySelector('.ipSet23'),more=scope.querySelector('.ipMore23')
      const tab=scope.querySelector('.ipControl23')
      if(groups.length)groupEl.innerHTML=grouped(db,groups)
+     groupEl.querySelector('#ipFilter23')?.addEventListener('change',e=>{
+      const key=e.currentTarget.value
+      const pane=groupEl.querySelector('.ipGroups23 div')
+      for(const row of pane.children)row.hidden=key!=='all'&&row.dataset.hit23!==key
+      pane.scrollTop=0
+     })
+     groupEl.querySelector('.ipSkip23')?.addEventListener('click',()=>{
+      groupEl.querySelector('details').open=false
+      input.focus()
+     })
      let result=null,n=0,debounce
      function paint(first=false){
       const a=n
@@ -276,13 +321,20 @@
       clearTimeout(debounce)
       if(!scope.isConnected)return
       result=look(db,input.value,how.value)
-      total.textContent=summary(result)
+      total.textContent=result.type==='blank'&&how.value==='number'?'Укажите первые 5 цифр или весь номер ТРОИС.':summary(result,db)
       n=0
       paint(true)
+     }
+     function describeInput(){
+      const number=how.value==='number'
+      tab.classList.toggle('ipByNumber23',number)
+      input.placeholder=number?'Первые 5 цифр':'Текст марки'
+      input.setAttribute('aria-label',number?'Номер ТРОИС':'Название марки')
      }
      function choose(g,focus){
       if(!g)return
       how.value='name'
+      describeInput()
       input.value=g.mark
       origin.innerHTML='<details><summary>Позиции инвойса · '+g.positions.length+'</summary>'+
        g.goods.map(v=>'<p>'+ent([v.position+'.',v.sku,v.name,v.code,v.row?'строка '+v.row:''].filter(Boolean).join(' '))+'</p>').join('')+'</details>'
@@ -303,8 +355,7 @@
      })
      more.addEventListener('click',()=>paint())
      how.addEventListener('change',()=>{
-      input.placeholder=how.value==='number'?'Первые 5 цифр или весь номер':'Марка на упаковке'
-      input.setAttribute('aria-label',how.value==='number'?'Номер ТРОИС':'Название марки')
+      describeInput()
       origin.replaceChildren()
       search()
      })
@@ -323,6 +374,30 @@
      if(selected)choose(selected,false)
      else search()
     }
+    // A dialog can stay open across a publication or a change of day.
+    // Keep the status visible without re-rendering the user's input.
+    const conflict=()=>location.protocol!=='file:'&&document.documentElement.dataset.iprEdition==='mismatch'
+    function notice(){
+     const title=dialog.querySelector('#caption58')
+     if(!title)return
+     let target=title.querySelector('[data-reference-notice]')
+     if(!target){
+      target=document.createElement('span')
+      target.dataset.referenceNotice=today()
+      target.setAttribute('aria-live','polite')
+      target.setAttribute('aria-atomic','true')
+      title.append(target)
+     }
+     const day=target.dataset.referenceNotice
+     const offline=location.protocol!=='file:'&&document.documentElement.dataset.iprEdition==='offline'
+     const text=conflict()?'Версии файлов различаются. Сохраните данные и откройте сайт заново.':
+      day!==today()?(day<today()?'В Москве новый день. Сверьте дату и откройте проверку заново.':'Проверьте дату устройства.'):
+      offline?'Связь с сайтом не подтверждена. Сверьте дату копии.':''
+     if(target.textContent!==text)target.textContent=text
+     target.style.cssText=text?'display:block;margin-top:5px;color:#7e4000;background:#fff3dd;padding:5px 7px;border-radius:5px;font-weight:600;font-size:14px;line-height:1.35;overflow-wrap:anywhere':'display:none'
+    }
+    const redraw=()=>{if(dialog.open&&dialog.querySelector('[data-reference-notice]'))notice()}
+    for(const event of ['ipro:edition','ipro:roll-day'])document.addEventListener(event,redraw)
     function open(k,b){
      let rows=[],chosen=null
      if(k!=='marksSearch23'){
@@ -345,13 +420,14 @@
      }
      modal58('Товарные знаки · ТРОИС','<section class="ipPanel23" aria-busy="true">'+
       '<p role="status">Сверяем файл ФТС…</p></section>')
+     notice()
      const scope=dialog.querySelector('.ipPanel23')
      Promise.resolve().then(async()=>{
       const info=source(),db=await obtain(info)
       if(!scope.isConnected||!dialog.open)return
       scope.innerHTML=banner(info)+'<div class="ipSet23"></div><div class="ipControl23">'+
        '<select id="marksMode23" aria-label="Искать по"><option value="name">Марка</option><option value="number">Номер ТРОИС</option></select>'+
-       '<input id="markSearch58" type="search" maxlength="120" placeholder="Марка на упаковке" aria-label="Название марки" autocomplete="off" spellcheck="false">'+
+       '<input id="markSearch58" type="search" maxlength="120" placeholder="Текст марки" aria-label="Название марки" autocomplete="off" spellcheck="false">'+
        '<button class="ipFind23" type="button">Найти</button></div>'+
        '<div id="markOrigin23"></div><p class="ipCount23" aria-live="polite" role="status"></p>'+advice+
        '<div class="ipResults23"></div><button type="button" class="ipMore23" hidden>Показать ещё</button>'+
@@ -367,5 +443,5 @@
       scope.querySelector('.ipTry23').addEventListener('click',()=>open(k,b))
      })
     }
-    return {open,action,bytesFor,bounded,linkOut,validDay,nfmt}
+    return {open,action,bytesFor,bounded,linkOut,validDay,nfmt,notice,conflict}
    })()

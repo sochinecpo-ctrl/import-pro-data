@@ -117,6 +117,51 @@ class FtsRegistry(unittest.TestCase):
             self.block(f.compare,k,prev,dict(obj,rows=obj['rows'][:-12]))
             self.block(f.compare,k,prev,dict(obj,rows=obj['rows']+obj['rows'][:75]))
             self.assertTrue(f.compare(k,prev,dict(obj,rows=obj['rows'][:-1])))
+    def retirement(self,date='2026-12-29',limit='2026-12-28'):
+        previous=self.seeds['port']
+        gone=[r for r in previous['rows'] if r[4]==limit]
+        self.assertGreater(len(gone)*100,len(previous['rows']))
+        newer=[r[:]for r in previous['rows']if r[4]!=limit]
+        return previous,dict(previous,date=date,rows=newer),gone
+    def test_three_expired_permissions_may_disappear_next_day(self):
+        prev,obj,gone=self.retirement()
+        self.assertEqual(3,len(gone))
+        self.assertEqual(228,len(obj['rows']))
+        self.assertTrue(f.compare('port',prev,obj))
+        self.assertTrue(f.compare('port',prev,dict(obj,rows=obj['rows'][::-1])))
+    def test_year_end_expiry_uses_prior_end_date_not_receipt_time(self):
+        prev,obj,gone=self.retirement('2027-01-01','2026-12-31')
+        self.assertEqual(27,len(gone))
+        self.assertTrue(f.compare('port',prev,obj))
+        self.block(f.compare,'port',prev,dict(obj,date='2026-12-31'))
+        self.block(f.compare,'port',prev,dict(obj,date='2026-12-30'))
+    def test_one_current_permission_cannot_ride_an_expiry_batch(self):
+        prev,obj,gone=self.retirement()
+        for end in ('2026-12-29','2026-12-30','2026-12-27'):
+            edited=copy.deepcopy(prev)
+            next(r for r in edited['rows']if r==gone[0])[4]=end
+            self.block(f.compare,'port',edited,obj)
+    def test_dropped_repeated_permission_cannot_hide_behind_expiry(self):
+        prev,obj,gone=self.retirement()
+        extra=gone[0][:]
+        extra[4]='2027-03-10'
+        double=dict(prev,rows=prev['rows']+[extra])
+        self.block(f.compare,'port',double,obj)
+        self.block(f.compare,'port',double,dict(obj,rows=obj['rows']+[extra]))
+    def test_batch_expiry_still_enforces_new_number_limit(self):
+        prev,obj,gone=self.retirement()
+        self.block(f.compare,'port',prev,dict(obj,rows=obj['rows']+obj['rows'][:24]))
+    def test_valid_annual_retirement_keeps_only_unexpired_rows(self):
+        prev,obj,gone=self.retirement()
+        def obtain(k,d,deadline):
+            return obj if k=='port' else self.seeds[k]
+        out=f.stage(self.state,self.site,[],'update',10**13,obtain=obtain,clock=lambda:STAMP)
+        self.assertEqual('read',out['parts']['port']['status'])
+        packet,_=f.unpack((self.site/f.FILE).read_bytes())
+        self.assertEqual(obj,packet['port'])
+        kept={r[0]for r in packet['port']['rows']}
+        self.assertFalse(any(r[0]in kept for r in gone))
+        f.validate_site(self.site,self.state,dict(action='update',at=STAMP,guide=out),STAMP,[])
     def test_separate_failures_do_not_replace_or_suppress_other_parts(self):
         def get(k,d,deadline):
             if k=='svh':raise TimeoutError()

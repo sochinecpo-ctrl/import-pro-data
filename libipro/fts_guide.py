@@ -16,7 +16,7 @@ import zlib
 from pathlib import Path as P
 
 from .core import MSK, Refuse, compressed, day, decode, now, put, raw, require, sha
-from .trois import API, ATTACHMENT, HASH, UUID, NoRedirect, utc, uuid
+from .trois import API, ATTACHMENT, HASH, UUID, NoRedirect, PendingPublication, utc, uuid
 
 SET={
     'svh':('7730176610-revlsvrhr','23fd8580-5a41-4ea7-bc83-f0b84e415aad',
@@ -78,7 +78,7 @@ def passport(k,body,stamp):
     key,uid,name,spec,_=SET[k]
     require(type(r)is dict and r['id']==uid and r['datasetId']==key and r['name']==name and
             r['organization']['name']=='Федеральная таможенная служба' and
-            r['format']['name']=='CSV' and r['publicationStatus']['name']=='Опубликован' and
+            r['format']['name']=='CSV' and r['publicationStatus']['name']in ('Опубликован','На модерации') and
             type(r['data'])is list and 0<len(r['data'])<=10000 and
             type(r['structure'])is list and 0<len(r['structure'])<=100,BAD)
     last=uuid(r['lastDatasetFile'])
@@ -90,6 +90,7 @@ def passport(k,body,stamp):
     fid=uuid(row['structureFileId'])
     it,=[x for x in r['structure'] if x['fileId']==fid]
     require(fid!=last and it['created']==schema_day(k)and it['source']==folder(k)+'structure-'+spec+'.csv',BAD)
+    if r['publicationStatus']['name']=='На модерации':raise PendingPublication(date)
     return date,fid,last
 
 def project(k,b,date):
@@ -156,9 +157,17 @@ def compare(k,older,candidate):
     if b['date']==a['date']:require(raw(b)==raw(a),BAD)
     def counts(x):
         return collections.Counter((v[0],v[1],v[3]) if k=='doc'else v[0]for v in x['rows'])
-    gone=sum((counts(a)-counts(b)).values())
-    added=sum((counts(b)-counts(a)).values())
-    require(b['date']>=a['date']and gone*100<=len(a['rows'])and added*10<=len(a['rows']),BAD)
+    left,right=counts(a),counts(b)
+    removed=left-right
+    gone=sum(removed.values())
+    added=sum((right-left).values())
+    require(b['date']>=a['date']and added*10<=len(a['rows']),BAD)
+    if gone*100>len(a['rows']):
+        # Mass expiry is visible in the *previous* public snapshot. A truncated
+        # download, a partially missing repeated permit or a still-valid permit
+        # cannot use this exception. Never infer expiry from the machine clock.
+        require(k=='port'and b['date']>a['date']and all(not right[i] for i in removed),BAD)
+        require(all(a['date']<=r[4]<b['date'] for r in a['rows'] if r[0]in removed),BAD)
     return True
 
 def summary(k,obj):
@@ -204,11 +213,14 @@ def evidence(x):
     hashed(x['sha256'])
     keys(x['parts'],SET)
     for k,b in x['parts'].items():
-        keys(b,('date','source','bytes','rows','unique','hidden','status','checked','tried'))
+        is_pending=type(b)is dict and b.get('status')=='moderation'
+        fields=('date','source','bytes','rows','unique','hidden','status','checked','tried')
+        keys(b,fields+('pending',)if is_pending else fields)
         hashed(b['source'])
         checked=utc(b['checked'])
         tried=utc(b['tried'])
-        require(checked<=tried<=at and b['status']in ('read','retained','unavailable','review')and
+        if is_pending:require(day(b['date'])<=day(b['pending'])<=tried.astimezone(MSK).date().isoformat(),BAD)
+        require(checked<=tried<=at and b['status']in ('read','retained','unavailable','review','moderation')and
                 (b['status']!='read'or checked==tried)and
                 day(b['date'])<=checked.astimezone(MSK).date().isoformat()and
                 number(b['bytes'],1,CAP)and number(b['rows'],LOW[k],5000)and
@@ -261,6 +273,7 @@ def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
     deadline=min(until,time.monotonic()+185)
     for k in SET:
         status='retained'
+        pending=None
         if operation=='update':
             try:
                 stamp=utc(clock()).astimezone(MSK).date().isoformat()
@@ -273,6 +286,11 @@ def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
                 compare(k,base[k],rec)
                 base[k]=rec
                 status='read'
+            except PendingPublication as err:
+                if base[k]['date']<=err.stamp<=stamp:
+                    status,pending='moderation',err.stamp
+                else:
+                    status='review'
             except (OSError,http.client.HTTPException):
                 status='unavailable'
             except (Refuse,ValueError,TypeError,AttributeError,KeyError,IndexError,UnicodeError,
@@ -281,6 +299,7 @@ def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
         tried=checked_at if status=='read'else clock()
         parts[k]=dict(**summary(k,base[k]),status=status,tried=tried,
                       checked=tried if status=='read'else dates[k])
+        if pending:parts[k]['pending']=pending
     packed,size=archive(base)
     result=evidence(dict(format=FMT,at=clock(),sha256=sha(packed),bytes=len(packed),rawBytes=size,parts=parts))
     bind(result,packed)

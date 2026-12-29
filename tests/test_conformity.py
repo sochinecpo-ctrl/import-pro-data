@@ -53,6 +53,43 @@ class Docs(unittest.TestCase):
             with self.assertRaises(Refuse):C.identifier(item)
         for name in ['-','НЕТ ДАННЫХ','0000','нет',None]:self.assertFalse(A.fingerprint(name))
 
+    def test_accreditation_number_and_registration_date_are_disjoint_from_period(self):
+        r=record()
+        r['conformityAuthorityV2Details'].update(docId='АМ-777',docCreationDate=stamp('2020-05-04'),
+                         accreditationCertificateId='АМ-888',unifiedCountryCode={'value':'AM'})
+        a=C.convert(make(rows=[r]),DAY)
+        row=a['rows'][0]
+        self.assertEqual(a['format'],'ipro-eac-day/2')
+        self.assertEqual(row[12],['AM',sorted(map(A.fingerprint,['АМ-777','АМ-888'])),'2020-05-04'])
+        self.assertNotIn('АМ-',raw(a).decode())
+        e=entity(0)
+        e['accreditationCertificateDetails']['docCreationDate']=stamp('2020-05-04')
+        self.assertEqual(A.project(e)[8:],[DAY,'','2020-05-04'])
+        self.assertEqual(C.unpack(C.pack(a)),a)
+        self.assertEqual(C.project(record())[12],['',[],''])
+        for no in ['0000','-',None,'НЕТ','']:
+            r['conformityAuthorityV2Details'].update(docId=no,accreditationCertificateId=no)
+            self.assertEqual(C.project(r)[12][1],[])
+
+    def test_accreditation_old_slots_and_bad_extra_fields(self):
+        x=C.convert(make(),DAY)
+        old=dict(x,format='ipro-eac/1',rows=[x['rows'][0][:12]])
+        self.assertEqual(C.unpack(C.pack(old)),old)
+        for z in [['EU',[],DAY],['',[],'2026-02-31'],['',[]],['',['НЕТ'],''],['',[A.fingerprint('a')]*2,''],
+                   ['',sorted(map(A.fingerprint,['a','b','c'])),''],['',None,''],['',[],DAY,1],None]:
+            with self.subTest(v=z),self.assertRaises(Refuse):
+                C.valid(dict(x,rows=[old['rows'][0]+[z]]))
+        for z in [dict(x,rows=old['rows']),dict(old,rows=x['rows']),dict(old,format='ipro-eac/2')]:
+            with self.assertRaises(Refuse):C.valid(z)
+        o=A.convert(org(),DAY)
+        self.assertEqual(o['format'],'ipro-issuers/2')
+        oldorg=dict(o,format='ipro-issuers/1',rows=[q[:10]for q in o['rows']])
+        self.assertEqual(A.unpack(A.pack(oldorg)),oldorg)
+        for z in [dict(o,rows=oldorg['rows']),dict(oldorg,rows=o['rows']),dict(oldorg,format='ipro-issuers/3')]:
+            with self.assertRaises(Refuse):A.valid(z)
+        o['rows'][0][-1]='2026-02-31'
+        with self.assertRaises(Refuse):A.valid(o)
+
     def test_public_projection(self):
         r=record()
         a=C.convert(make(),DAY)
@@ -132,6 +169,49 @@ class Ring(unittest.TestCase):
         C.validate_site(folder,self.state,row,moment(day))
         self.hist.append(row)
         return C.local(folder)
+
+    def legacy(self,change=False):
+        original=C.convert
+        orig_body=A.convert
+        def legacy_doc(data,d):
+            s=original(data,d)
+            rows=[z[:12]for z in s['rows']]
+            if change:rows[0][3]='02'
+            return dict(s,format='ipro-eac/1',rows=rows)
+        def legacy_org(data,d):
+            t=orig_body(data,d)
+            rows=[z[:10]for z in t['rows']]
+            if change:rows[0][4]='01'
+            return dict(t,format='ipro-issuers/1',rows=rows)
+        with patch.object(C,'convert',legacy_doc),patch.object(A,'convert',legacy_org):
+            return self.run_day(DAY)
+
+    def test_two_windows_upgraded_only_on_byte_identical_archives(self):
+        a=self.legacy()
+        get=lambda s:C.unpack((self.state/C.path(s)).read_bytes())['format']
+        bodies=lambda:A.unpack((self.state/A.FILE).read_bytes())['format']
+        self.assertEqual((get(DAY),bodies()),('ipro-eac/1','ipro-issuers/1'))
+        self.run_day(DAY,op='redeploy')
+        self.assertEqual((get(DAY),bodies()),('ipro-eac/1','ipro-issuers/1'))
+        self.assertFalse(self.calls)
+        result=self.run_day(DAY)
+        self.assertEqual(self.calls,[DAY,shift(DAY,-1),'org'])
+        self.assertEqual((get(DAY),get(shift(DAY,-2)),bodies()),('ipro-eac-day/2','ipro-eac/1','ipro-issuers/2'))
+        self.assertEqual(a['org']['archive'],result['org']['archive'])
+        self.assertNotEqual(a['org']['sha256'],result['org']['sha256'])
+        again=self.run_day(DAY)
+        self.assertEqual(result['org']['sha256'],again['org']['sha256'])
+        self.assertEqual(result['days'][0]['sha256'],again['days'][0]['sha256'])
+        self.assertEqual(C.local(self.root/'edition-0'),a)
+        for i in range(1,7):self.run_day(shift(DAY,i))
+        self.assertEqual({get(shift(DAY,i))for i in range(7)},{'ipro-eac-day/2'})
+
+    def test_migration_never_rewrites_a_previous_status(self):
+        a=self.legacy(change=True)
+        b=self.run_day(DAY)
+        self.assertEqual(b['orgStatus'],'review')
+        self.assertEqual(b['tried'][DAY],'review')
+        self.assertEqual((a['org'],a['days']),(b['org'],b['days']))
 
     def test_cold_warm_no_network_and_backfill(self):
         a=self.run_day(DAY)

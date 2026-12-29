@@ -144,7 +144,7 @@ def finish(root,env,started,at):
         fts_guide.validate_site(site,root/'state',entry,started['start'],history[:-1])
         printed.validate_site(site,root/'state',entry,started['start'],report,history[:-1])
         conformity.validate_site(site,root/'state',entry,started['start'])
-        trois.validate_site(site,root/'state',entry,started['start'])
+        trois.validate_site(site,root/'state',entry,started['start'],history[:-1])
         require(('reserve.json'in inventory)==('reserve'in entry),'Потеряна связь с резервными сведениями')
         if 'reserve'in entry:
             require(read(site/'reserve.json')==entry['reserve'],'Публикуется другое наблюдение РФ')
@@ -312,8 +312,14 @@ def main(cmd):
         put(ROOT/RECENT,start(ROOT,env,now()),private=True)
     elif cmd=='record':
         history=finish(ROOT,env,read(ROOT/RECENT),now())
+        row=history[-1]
+        if row['cloud']['site']:
+            from .site_scripts import verify
+            message=verify(ROOT,row['cloud']['site'],row['action']=='update')
+            print(message,flush=True)
+            write_summary(message+'\n\n')
         put(ROOT/'state/joblog.json',history)
-        row=history[-1];log=dailylog.last_report(ROOT/'state')
+        log=dailylog.last_report(ROOT/'state')
         write_summary(print_receipt(row,log)+(standby.summary(row['reserve'],log)if 'reserve'in row else ''))
         with open(env['GITHUB_OUTPUT'],'a',encoding='utf-8')as f:
             f.write('site_sha='+(row['cloud']['site']or'')+'\n')

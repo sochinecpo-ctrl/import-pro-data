@@ -104,6 +104,20 @@ class Card(Work):
         self.data=raw(self.m)
     def page(self,who=WHO):
         return p.render(who,self.data,None)
+    def test_status_icon_is_the_application_icon_and_never_needs_an_external_origin(self):
+        from html import unescape
+        page=self.page()
+        icons=re.findall(b'<link rel="icon"[^>]*>',page)
+        self.assertEqual(len(icons),1)
+        self.assertEqual(sha(icons[0]),'5671ce9ab27377522bf8f37d151ef5f5b5a12eb72067506fa633cd18168727ac')
+        policy=unescape(page.decode().split('Content-Security-Policy" content="')[1].split('"')[0])
+        rules=dict(x.strip().split(' ',1) for x in policy.split(';'))
+        self.assertEqual(rules['img-src'],'data:')
+        self.assertEqual(rules['default-src'],"'none'")
+        self.assertNotIn('unsafe-',policy)
+        for key in ('style-src','script-src'):
+            self.assertRegex(rules[key],"^'sha256-[A-Za-z0-9+/]{43}='$")
+
     def test_sections(self):
         a=self.page()
         self.assertEqual(self.page(),a)
@@ -229,6 +243,43 @@ class CalendarEvidence(TestCase):
                 self.assertEqual(z['passed26'],0)
                 self.assertEqual(z['days26'],1)
                 self.assertEqual(z['week']['automatic'],0)
+
+    def test_waiting_yesterday_cannot_hide_today(self):
+        for state in p.PENDING+('in_progress',):
+            x=dict(sample(25,416),status=state,conclusion=None)
+            before=NOW.replace(hour=4,minute=59,second=59)
+            z=self.status(x,when=before)
+            self.assertEqual(z['alert'],'running' if state=='in_progress' else 'waiting')
+            z=self.status(x,when=before+timedelta(seconds=1))
+            self.assertEqual(z['alert'],'missing')
+            self.assertEqual((z['finished26'],z['assessedDays']),(0,1))
+            self.assertEqual(z['status'],state)
+
+    def test_open_day_not_scored_as_failure(self):
+        past=dict(sample(25,120),conclusion='success')
+        for state in p.PENDING+('in_progress',):
+            current=dict(sample(),status=state,conclusion=None)
+            z=self.status(past,current)
+            self.assertEqual(z['week']['expected'],2)
+            self.assertEqual((z['assessedDays'],z['finished26'],z['passed26']),(1,1,1))
+
+    def test_event_superseded_on_its_day(self):
+        first=dict(sample(2,65),conclusion='success')
+        for last in ('cancelled','timed_out','success'):
+            z=self.status(first,dict(sample(),conclusion=last))
+            self.assertEqual((z['assessedDays'],z['finished26'],z['passed26']),(2,1,int(last=='success')))
+        z=self.status(first,dict(sample(),status='queued',conclusion=None))
+        self.assertEqual((z['days26'],z['finished26'],z['passed26']),(1,0,0))
+
+    def test_unresolved_days_have_no_denominator(self):
+        events=[dict(sample(1+n/60,300+n),conclusion='success')for n in range(10)]
+        z=self.status(*events,total=77,meta=dict(W,created_at='2026-12-10T08:30:00Z'))
+        self.assertEqual((z['assessedDays'],z['week']['expected'],z['finished26']),(1,7,1))
+
+    def test_noise_before_morning_not_counted_as_completion(self):
+        e=dict(sample(3),conclusion='success')
+        self.assertEqual(self.status(e)['finished26'],0)
+        self.assertEqual(self.status(e)['passed26'],0)
 
     def test_no_old_green_at_eight(self):
         successful=dict(sample(21),conclusion='success')

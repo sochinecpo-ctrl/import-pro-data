@@ -15,6 +15,7 @@ REG='https://tech.eaeunion.org/tech/registers/35-1'
 CARD=REG+'/ru/registry-card'
 META='eac.json'
 V='ipro-eac/1'
+DATA_V='ipro-eac-day/2'
 WINDOW=7
 ZIP_MAX=55_000_000
 RAW_MAX=260_000_000
@@ -127,7 +128,32 @@ def project(r):
         else:keys=fingerprints(key,label,strings)
         if len(keys)>32 or any(s and len(s)>2000 for s in strings):flags|=16
         checks.append(keys[:32])
-    return [key,country,kind,status,start,end,since,until,rules,codes,flags,checks]
+    from .issuers import references
+    # This is the registration date of the accreditation document. It is
+    # neither the issue date of the product document nor the period start.
+    agency_cc=org.get('unifiedCountryCode',{}).get('value','')
+    require(agency_cc==''or agency_cc in NATIONS,BAD)
+    extra=[agency_cc,references(org),field_date(org.get('docCreationDate'))]
+    return [key,country,kind,status,start,end,since,until,rules,codes,flags,checks,extra]
+
+def upgrade(saved,data,stamp,*,bodies=False):
+    """Extend a retained projection only on the same authenticated archive.
+
+    Version 1 remains readable. No additional requests for quiet slots.
+    A difference in any previously retained field holds the entire slot.
+    """
+    from . import issuers
+    unpacker,packer,make,latest=(issuers.unpack,issuers.pack,issuers.convert,issuers.V) if bodies else (unpack,pack,convert,DATA_V)
+    baseline=unpacker(saved)
+    require(len(data)==baseline['size'] and sha(data)==baseline['archive'],BAD)
+    if baseline['format']==latest:return saved
+    refreshed=make(data,stamp)
+    require(refreshed['format']==latest and all(baseline[k]==refreshed[k]for k in ('stamp','size','archive'))
+       and len(baseline['rows'])==len(refreshed['rows'])
+       and all(a==b[:-1]for a,b in zip(baseline['rows'],refreshed['rows'],strict=True)),BAD)
+    packet=packer(refreshed)
+    require(unpacker(packet)==refreshed,BAD)
+    return packet
 
 def period(stamp):
     return dict(from_date=shift(stamp,-1)+'T00:00:00+03:00',to_date=stamp+'T00:00:00+03:00')
@@ -156,15 +182,22 @@ def convert(data,stamp):
             rows.extend(project(v)for v in content)
             del content
         require(len(rows)==m['records_count'],BAD)
-    return valid(dict(format=V,stamp=stamp,archive=sha(data),size=len(data),rows=rows))
+    return valid(dict(format=DATA_V,stamp=stamp,archive=sha(data),size=len(data),rows=rows))
 
 def valid(a):
     require(type(a)is dict and set(a)=={'format','stamp','archive','size','rows'} and
-        a['format']==V and day(a['stamp']) and HEX.fullmatch(a['archive']) and type(a['size'])is int and
+        a['format']in (V,DATA_V) and day(a['stamp']) and HEX.fullmatch(a['archive']) and type(a['size'])is int and
         0<a['size']<=ZIP_MAX and type(a['rows'])is list and 0<len(a['rows'])<=RECORD_MAX,BAD)
     for v in a['rows']:
-        require(type(v)is list and len(v)==12,BAD)
-        key,country,kind,status,start,end,since,until,rules,codes,flags,checks=v
+        require(type(v)is list and len(v)==(13 if a['format']==DATA_V else 12),BAD)
+        if len(v)==13:
+            extra=v[12]
+            require(type(extra)is list and len(extra)==3,BAD)
+            agency_cc,numbers,registered=extra
+            require((agency_cc==''or agency_cc in NATIONS) and type(numbers)is list and len(numbers)<=2
+              and all(type(x)is str and KEY.fullmatch(x)for x in numbers) and numbers==sorted(set(numbers))
+              and (registered==''or day(registered)),BAD)
+        key,country,kind,status,start,end,since,until,rules,codes,flags,checks=v[:12]
         require(KEY.fullmatch(key) and country in NATIONS and kind in KINDS and status in STATUSES and
           all(t==''or day(t)for t in (start,end,since,until)) and
           type(flags)is int and 0<=flags<32 and type(checks)is list and len(checks)==6,BAD)
@@ -359,8 +392,8 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
                     if old and old['stamp']==d:
                         # Reissue with a different hash requires review.
                         require(len(data)==old['size']and sha(data)==old['archive'],BAD)
-                        slot=dict(old,at=clock(),ms=elapsed)
-                        compressed_data=packets[k]
+                        compressed_data=upgrade(packets[k],data,d)
+                        slot=dict(old,at=clock(),ms=elapsed,bytes=len(compressed_data),sha256=sha(compressed_data))
                     else:
                         parsed=convert(data,d)
                         compressed_data=pack(parsed)
@@ -388,7 +421,9 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
                 elapsed=round(1000*(time.monotonic()-begin))
                 if org and sha(body)==org['archive']:
                     require(len(body)==org['size'],BAD)
-                    org=dict(org,at=clock(),ms=elapsed)
+                    saved=upgrade(packets[issuers.FILE],body,target,bodies=True)
+                    org=dict(org,at=clock(),ms=elapsed,bytes=len(saved),sha256=sha(saved))
+                    packets[issuers.FILE]=saved
                 else:
                     item=issuers.convert(body,target)
                     require(not org or item['stamp']>org['stamp']and

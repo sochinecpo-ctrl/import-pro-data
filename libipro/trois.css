@@ -12,6 +12,7 @@
  box-sizing:border-box;min-width:0;max-width:100%;min-height:46px;font:inherit;font-size:16px;
  border:1px solid #7f9ba8;border-radius:11px;background:white;color:#173c4b;padding:9px 10px
 }
+.ipPanel23 input::placeholder{color:#465c6a;opacity:1}
 .ipPanel23 button{font-weight:650;color:#075a64}
 .ipPanel23 button:hover{background:#eef8f8}
 .ipPanel23 :is(a,button,summary,select,input):focus-visible{outline:3px solid #0c7979;outline-offset:1px}
@@ -28,6 +29,9 @@
 .ipPanel23 .ipHit23{border:1px solid #bfd5db;margin:0 0 10px;border-radius:13px;overflow-wrap:anywhere}
 .ipPanel23 .ipHit23 summary{display:block;padding:12px 15px;font-weight:500;position:relative}
 .ipPanel23 .ipHit23 summary::-webkit-details-marker{display:none}
+/* Keep a click on the disclosure itself. A child text node can intercept
+   WebKit's starting point for Tab and Shift+Tab. Links in the body stay active. */
+.ipPanel23 details.ipHit23>summary>:is(strong,span){pointer-events:none}
 .ipPanel23 .ipHit23 summary:after{content:'+';position:absolute;inset:7px 13px auto auto;font-size:21px}
 .ipPanel23 .ipHit23[open] summary:first-child:after{content:'−'}
 .ipPanel23 .ipHit23 summary strong,.ipPanel23 .ipHit23 summary span{display:block}
@@ -44,6 +48,16 @@
 .ipPanel23 .ipLinks23 a{display:inline-flex;align-items:center;text-decoration:underline;color:#075e66;font-weight:600}
 .ipPanel23 code{display:block;font-size:13px;word-break:break-all}
 .ipPanel23 .ipMore23{width:100%;margin:2px 0 10px}
+.ipPanel23 #ipFilter23{width:100%;margin:0 0 5px}
+.ipPanel23 .ipGroups23 .ipSkip23:focus{display:block;width:100%;text-align:center;min-height:44px;margin:0 0 6px}
+.ipPanel23 .ipGroups23 .ipSkip23:not(:focus){position:absolute;clip-path:inset(50%);width:1px;height:1px;min-height:0;overflow:hidden;padding:0;border:0}
+.ipPanel23 .ipGroups23 button[data-hit23=exact]{border-color:#6085a2;background:#f0f7fc}
+.ipPanel23 .ipGroups23 button[data-hit23=related]{border-color:#7897a4;background:#f6f9fa}
+@media(max-width:530px){
+ .ipPanel23 .ipByNumber23 input{grid-column:1 / -1}
+ .ipPanel23 .ipByNumber23 .ipFind23{grid-column:1 / -1}
+ .ipPanel23 .ipByNumber23 input{padding-inline:7px;letter-spacing:-.3px}
+}
 .ipPanel23 [hidden]{display:none!important}
 @media(max-width:680px){
  .ipPanel23 .ipControl23{grid-template-columns:minmax(0,1fr) auto}
