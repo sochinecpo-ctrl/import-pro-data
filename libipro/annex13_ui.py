@@ -1,5 +1,5 @@
 """Exact, reversible insertions in the two verified scripts. No rate edits."""
-from . import annex13 as law
+from . import annex13 as law, fee_scope as fee
 from .core import raw
 
 # Feed27 uses the as-received value for evidence verification only. All
@@ -7,7 +7,18 @@ from .core import raw
 CONTENT = raw(dict(keys=sorted(law.REMOVED), day=law.EFFECTIVE, key=law.CELLULOSE,
                    message=law.WARNING, review=law.REVIEW, ink=law.INK,
                    inkDate=law.INK_DATE, change=law.CHANGE)).decode()
+CABLE = raw(dict(old=fee.OLD, new=list(fee.NEW), since=fee.SINCE, oldText=fee.RETIRED,
+                 early=fee.EARLY, pending=fee.PENDING, decision=fee.ettcheck.CARD,
+                 source=fee.LIST_PAGE)).decode()
 JS = """
+const scope39=Object.freeze("""+CABLE+""")
+Object.freeze(scope39.new)
+function feeHold39(c,d){
+ if(c!==scope39.old&&!scope39.new.includes(c))return ''
+ const before=typeof d==='string'&&date18(d)&&d<scope39.since
+ if(c===scope39.old)return before?'':scope39.oldText
+ return before?scope39.early:scope39.pending
+}
 const proof13=Object.freeze({
  brief:'Пошлина требует сверки',
  details:'С 08.03.2026 решение ЕЭК № 13 исключило ссылку на примечание 108С. В таблице по-прежнему указаны 5% со ссылкой на это примечание. Итог закрыт.',
@@ -33,7 +44,7 @@ const annexIssue13=(()=>{
 })()
 function tariffHold13(c,dt){
  if(typeof c!=='string'||c.length!==10)c=cleanTN40(c)
- return annexIssue13(c,dt,record(c)?.[2])
+ return feeHold39(c,dt)||annexIssue13(c,dt,record(c)?.[2])
 }
 """
 CORE = (
@@ -49,7 +60,7 @@ CORE = (
  function observedEntry13(db,c,d){"""),
  (" function problemByCode(d,c,origin){",
   """ function problemByCode(d,c,origin){
-  const hold13=annexIssue13(c,d.asOf,d.items[c]?.notes)
+  const hold13=feeHold39(c,d.asOf)||annexIssue13(c,d.asOf,d.items[c]?.notes)
   if(hold13)return hold13"""),
  ("function sourceIssue8(p,s){", """function sourceIssue8(p,s){
  const hold13=tariffHold13(p?.code,s?.date)
@@ -91,7 +102,7 @@ DISPLAY = (
   """ const need=msg=>({ready:false,msg}),amt=v=>decimal(v,2,true)
  if(!exp&&tariffHold13(c,stamp))return need(tariffHold13(c,stamp))"""),
  ("    const r=Feed27.findRate(d,c,dt),high=candidates6(p),same=matchingHigh8(p)",
-  """    const disputed13=annexIssue13(c,dt,found.notes)
+  """    const disputed13=feeHold39(c,dt)||annexIssue13(c,dt,found.notes)
     if(disputed13)return fail58(disputed13,'dayCode27')
     const r=Feed27.findRate(d,c,dt),high=candidates6(p),same=matchingHigh8(p)""")
 )
@@ -104,9 +115,9 @@ CORE += (
 DISPLAY += (
  ("const qname58=k=>({code:", "const qname58=k=>({annex13:'Итог закрыт до сверки тарифа',code:"),
  ("const qreason58=k=>({code:", "const qreason58=k=>({annex13:'Ручной ввод ставки не снимет блокировку.',code:"),
- ("const place=g?(e.k==='basis'?", """const place=e.k==='annex13'?(p.code==='3215110000'?'Решение ЕЭК № 43 и описание краски.':'Решение ЕЭК № 13, приложение № 4 и таблицу группы '+p.code.slice(0,2)+'.'):g?(e.k==='basis'?"""),
+ ("const place=g?(e.k==='basis'?", """const place=e.k==='annex13'?(feeHold39(p.code,own.q.date)?'Решение ЕЭК № 150 и перечень к постановлению № 1637.':p.code==='3215110000'?'Решение ЕЭК № 43 и описание краски.':'Решение ЕЭК № 13, приложение № 4 и таблицу группы '+p.code.slice(0,2)+'.'):g?(e.k==='basis'?"""),
  ("const fallback=note58('Нужны дополнительные условия.",
-  """const fallback=e.k==='annex13'?(p.code==='3215110000'?link('https://docs.eaeunion.org/documents/463/10608/','Решение № 43'):link(proof13.law,proof13.number)+(p.code==='3912398500'?link(proof13.app,proof13.caption)+link(proof13.tariff,proof13.group):'')):note58('Нужны дополнительные условия."""),
+  """const fallback=e.k==='annex13'?(feeHold39(p.code,own.q.date)?link(scope39.decision,'Решение № 150')+link(scope39.source,'Сбор за декларацию'):p.code==='3215110000'?link('https://docs.eaeunion.org/documents/463/10608/','Решение № 43'):link(proof13.law,proof13.number)+(p.code==='3912398500'?link(proof13.app,proof13.caption)+link(proof13.tariff,proof13.group):'')):note58('Нужны дополнительные условия."""),
  ("     if(shell)shell.outerHTML=",
   """     const blocked13=a.lines.filter(g=>tariffHold13(g.p.code,own.q.date))
      if(shell&&blocked13.length){

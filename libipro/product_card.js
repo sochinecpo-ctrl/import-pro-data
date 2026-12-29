@@ -41,7 +41,7 @@
     const russian=checked&&choice.priority>0&&entry.notes.includes(choice.note)?{
      text:rate,note:choice.note,from:choice.start,through:choice.end,asOf:date,condition:choice.condition
     }:null
-    const held13=annexIssue13(c,date,entry.notes)
+    const feeIssue=feeHold39(c,date),held13=feeIssue||annexIssue13(c,date,entry.notes)
     const notes=(held13?[]:entry.notes).map(n=>{
      const a=d.notes[n],doc=d.documents.ett
      const good=a&&doc?.verification==='file'&&Feed27.link(doc.url)&&Number.isInteger(a.page)&&a.page>0
@@ -53,14 +53,14 @@
     const decisions=actsFor(c,true).map(({a})=>decision23(a))
     return {
      format:'import-pro-code/1',code:c,name:shortName8(c),asOf:date,edition:Feed27.active(),
-     ...(held13?{status:'hold',declarationRate:null,total:null,advisory:{reason:held13,decision:proof13.law,annex:4,automatic:false}}:{}),
+     ...(held13?{status:'hold',declarationRate:null,total:null,advisory:{reason:held13,automatic:false,...(feeIssue?{decision:scope39.decision,feeReference:scope39.source}:{decision:proof13.law,annex:4})}}:{}),
      scope:held13?'Итог закрыт. Данные таблицы ЕЭК приведены только для сверки.':'Справка по выбранной базе. Условия ввоза, происхождение и документы требуют проверки.',
      duty:equal?{text:showRate58(reference.value),page:entry.page,url:group.url,sha256:group.sha256,notes:held13?[]:entry.notes,...(held13?{asPrinted:entry.notes}:{} )}:null,
      rateGuide:{country:'RU',asOf:date,noteRate:russian,notes,corroborated:!!checked,final:false},
      classification:{examples,decisions,scope:'Похожие описания и коды. Сверьте характеристики товара и применимость.'},
      vat:present?{general:r.value,checkConditions:conditions,source:national.url}:null,
      excise:{possibleCategories:exc,source:excFNS23},
-     fee:knownFee?{perDeclaration:true,fixed:fixed?fee.value:null,documents:fee.docs.map(id=>d.documents[id].url)}:null,
+     fee:knownFee&&!feeIssue?{perDeclaration:true,fixed:fixed?fee.value:null,documents:fee.docs.map(id=>d.documents[id].url)}:null,
      explanations:tariffNote23(c),directory:psnIndex23
     }
    }
@@ -82,7 +82,7 @@
     const x=exc?.length?'Сверьте категорию и единицу расчёта. '+exc.join(', ')+'.':
      'Уточните вид и характеристики товара. Одного кода недостаточно, чтобы исключить акциз.'
     const fee=info.fee?.fixed
-    const f=!info.fee?'Проверьте условия сбора.':fee?'В перечне радиоэлектроники. По правилам этой базы один сбор за декларацию — '+rub(fee)+'. Проверьте исключения.':
+    const f=info.advisory?.feeReference?info.advisory.reason:!info.fee?'Проверьте условия сбора.':fee?'В перечне радиоэлектроники. По правилам этой базы один сбор за декларацию — '+rub(fee)+'. Проверьте исключения.':
      'Один сбор за декларацию. Размер зависит от общей стоимости и состава партии.'
     return '<details class="roll58 refs23"><summary>НДС, акциз и сбор</summary>'+
      '<p><b>НДС</b> · '+ent(v)+'</p>'+link(vatFNS23,'НДС · ФНС')+
