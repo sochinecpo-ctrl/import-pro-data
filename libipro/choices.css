@@ -23,3 +23,65 @@
  content:"";position:absolute;right:12px;top:calc(50% - 6px);width:8px;height:8px;border:solid currentColor;
  border-width:0 2px 2px 0;transform:rotate(45deg);box-sizing:border-box
 }
+#window58 #atlas272 .a-field.choice29>.whole29{font-size:1rem!important;text-wrap:pretty;width:auto!important;letter-spacing:normal!important}
+#window58 #atlas272 .a-field.choice29>label{grid-column:1!important;grid-row:1!important}
+#window58 #atlas272 .a-acts-form:has(+ .a-choices.filtered-act) + .a-choices .a-active-act{display:none!important}
+#window58 #atlas272 .a-acts-form .a-field.choice29:last-child{min-width:0}
+@media(max-width:540px){
+ #window58 #atlas272 .a-acts-form:has(+ .a-choices.filtered-act){grid-template-columns:minmax(0,1fr)}
+ #window58 #atlas272 .a-acts-form:has(+ .a-choices.filtered-act) .a-field:last-child:not(.choice29){display:flex;flex-direction:row!important;gap:8px;align-items:center;justify-content:space-between}
+ #window58 #atlas272 .a-acts-form:has(+ .a-choices.filtered-act) .a-field:last-child:not(.choice29) select{max-width:154px}
+}
+
+@media screen{
+ #hub58 #flow53.bill58 .policy27{
+  position:relative;cursor:pointer;align-items:center;column-gap:8px;row-gap:0
+ }
+ #hub58 #flow53.bill58 .policy27>span:first-child{min-width:0;flex:1 1 0%;overflow-wrap:anywhere}
+ #hub58 #flow53.bill58 .policy27 [data-w58=editBasis27].bt58{
+  position:static;min-width:76px;width:auto;min-height:44px;display:inline-flex;
+  align-items:center;justify-content:center;gap:6px;flex:0 0 auto;padding:0 4px
+ }
+ #hub58 #flow53.bill58 .policy27 [data-w58=editBasis27]::after{content:"";position:absolute;inset:0;border-radius:10px}
+ #hub58 #flow53.bill58 .policy27:has(button:focus-visible){outline:3px solid #006450;outline-offset:2px}
+ #hub58 #flow53.bill58 .policy27 .change31{text-decoration:underline;text-underline-offset:3px}
+}
+@media screen and (max-width:620px){
+ #hub58 #flow53.bill58 .policy27>span:first-child{line-height:1.36;text-wrap:pretty}
+ #hub58 #flow53.bill58 .policy27 .vat31{display:block}
+ #hub58 #flow53.bill58 .policy27 .divider31,#hub58 #flow53.bill58 .policy27 [data-w58=editBasis27] svg{display:none}
+ #hub58 #flow53.bill58 .policy27 [data-w58=editBasis27].bt58{font-size:14px}
+}
+@media screen and (max-width:354px){
+ #hub58 #flow53.bill58 .policy27{padding-inline:8px;column-gap:4px}
+}
+@media screen and (max-width:300px){
+ #hub58 #flow53.bill58 .policy27>span:first-child{flex-basis:100%}
+}
+@media screen{
+ #hub58 #directory58 :is(.subcard58,.roll58) a[href],
+ #carD22 .carSources22 a[href]{
+  display:inline-flex;align-items:center;vertical-align:middle;min-height:44px;
+  max-width:100%;box-sizing:border-box;line-height:1.4;overflow-wrap:anywhere
+ }
+ #carD22 .carSources22 a[href]{font-size:max(.875rem,14px)}
+ :is(#hub58,#window58) .field58 select:not([multiple]),
+ #window58 :is(#vatInput264,#v271page,.editionID272 summary,.v271tabs button,.v271base button,.v271toggles button,.v271card1 summary),
+ #hub58 #flow53 .xplain58 button,
+ #carD22 :is(.diffHint27 summary,.carChoose22 button,button.textAction22,#carDemo22,#carReset22){
+  min-height:44px!important
+ }
+ #hub58 .right58 [data-w58=commands]{min-width:44px!important}
+}
+@media screen{
+ :is(#hub58,#window58) .field58:not(.choice29) select:not([multiple]){height:46px!important;min-height:46px!important;box-sizing:border-box}
+ #window58 #editionID272 summary,#window58 #v271body #v271paperButton,#window58 #v271body details summary,
+ #hub58 #flow53 button.skip27:focus-visible,
+ #guide8 :is(#steps8 button,button.plink,.actions8 button,.lotID43 summary,button.out8),
+ #start19 :is(.tools19 button,.bottom19 button,.staleDay19 button,#next19,#b31launch,.caption19 button,.word29,#invoice19,#clear19),
+ #modal8 button.out8,#carD22 label.carBox22{
+  box-sizing:border-box;min-height:44px!important
+ }
+ #carD22 label.carBox22{align-items:center;padding-block:5px}
+ #start19 :is(.caption19 button,.term29 .word29),#modal8 .term29 .word29{min-width:44px!important;vertical-align:middle}
+}

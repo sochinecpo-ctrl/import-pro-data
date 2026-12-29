@@ -70,3 +70,19 @@
  #window58 .docPanel24 .docDate25:not(:focus-within)>input {color:transparent}
 }
 #window58 .docPanel24 .docDate25 input[aria-invalid=true] {border-color:#ad4a13}
+#window58 .docPanel24 .localFile29 input[type="file"][hidden]{display:none!important}
+#window58 .docPanel24 .docLocal29{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid #cad8df}
+#window58 .docPanel24 .docLocal29 h4{margin:5px 0;font-size:17px}
+#window58 .docPanel24 .localFile29 p[role="status"]:focus-visible{outline:3px solid #116d92;outline-offset:2px}
+#window58 .docPanel24 .docList24[hidden]{display:none!important}
+#window58 .docPanel24 .docChecked29 article{border-top:1px solid #d8e3e7;padding:4px 0 7px}
+#window58 .docPanel24 .docBatch29 details>p[role="status"]:empty{display:none}
+#window58 .docPanel24 .docChecked29 p.docNote24{margin-block:4px 0}
+#window58 .docPanel24 .docChecked29 article p{margin-top:0}
+/* Keep WebKit from choosing a new scroll anchor above the product tools as the source bar repaints. */
+html:has(#hub58 .surface58 .lookup58){overflow-anchor:none}
+#window58 .docPanel24 ul.docAlerts29{padding-left:27px}
+#window58 .docPanel24 [data-doc-stale]{scroll-margin-block:14px}
+#window58 .docPanel24 :is(.docPrior29,.docPastResult29):empty{display:none}
+#window58 .docPanel24 .docPrior29{margin-block:5px}
+#window58 .docPanel24 :is(.docPastResult29,[data-doc-stale]):focus-visible{outline:2px solid #126489;outline-offset:2px}

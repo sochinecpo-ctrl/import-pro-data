@@ -54,6 +54,14 @@ def cards(doc):
         url=link.get('href')
         if 'federalnyy-zakon-' not in url and not re.match(r'№ *[0-9]+-ФЗ\b',name):continue
         el=link.getparent().getparent()
+        # A full citation sometimes repeats the signing line after the displayed number.
+        # Both printed numbers, the date in the card and the ordinary URL rules must agree.
+        if re.match(r'№ *[0-9]+(?:-ФЗ)? Федеральный закон\b',name):
+            repeated=re.fullmatch(r'№ *([1-9][0-9]{0,4})(?:-ФЗ)? Федеральный закон от ([0-9]{2}\.[0-9]{2}\.20[0-9]{2}) № *\1-ФЗ ((?:«.{5,1998}»|".{5,1998}"))',name)
+            shown=el.xpath('./p[@class="data"]')
+            require(repeated and len(shown)==1 and label(shown[0])==repeated[2],
+                    'Не совпали повторные реквизиты закона')
+            name='№ '+repeated[1]+'-ФЗ '+repeated[3]
         title=re.fullmatch(r'№ *([1-9][0-9]{0,4})(?:-ФЗ|(?= (?:«|"|Об? ))) (.{6,2000})',name)
         slug=re.fullmatch(re.escape(BASE)+r'(20[0-9]{2})/([0-9]{2})/([0-9]{2})/federalnyy-zakon--?([0-9]{1,5})(?:-fz)?(?:-([0-9]+))?\.html',url)
         dates=el.xpath('./p[@class="data"]')
@@ -79,7 +87,39 @@ def title_rows(doc):
     require(len(rows)>=10,'Неполная подборка федеральных законов')
     return rows
 
-def scan(first,lower,upper,download):
+
+def ranges(rows):
+    series={}
+    for v in rows:series.setdefault(v[0][:4],set()).add(int(v[1]))
+    return [[yr,min(nums),max(nums),sorted(set(range(min(nums),max(nums)+1))-nums)]
+            for yr,nums in sorted(series.items())]
+
+def check_ranges(idx):
+    """A partial series can explain a receipt. It cannot stand for the full index."""
+    bad='Не подтверждены пропуски в подборке федеральных законов'
+    series=idx['series']
+    require(type(series)is list and 1<=len(series)<=2,bad)
+    years={};count=0;gaps=0
+    for row in series:
+        require(type(row)is list and len(row)==4,bad)
+        year,lo,hi,lost=row
+        require(type(year)is str and re.fullmatch('[0-9]{4}',year) and
+                idx['oldest'][:4]<=year<=idx['newest'][:4] and year not in years and
+                type(lo)is type(hi)is int and 1<=lo<=hi<100000 and
+                type(lost)is list and len(lost)<=8 and all(type(k)is int and lo<k<hi for k in lost)and
+                lost==sorted(set(lost)),bad)
+        gaps+=len(lost)
+        count+=hi-lo+1-len(lost)
+        years[year]=(lo,hi,lost)
+    require(1<=gaps<=8 and count==idx['total']and list(years)==sorted(years)
+            and idx['oldest'][:4]in years and idx['newest'][:4]in years,bad)
+    for when,num,h,n in idx['tax']:
+        require(when[:4]in years,bad)
+        low,high,missing=years[when[:4]]
+        require(low<=int(num)<=high and int(num)not in missing,bad)
+    require(idx['seal']==digest({'type':'partial/1','rows':{k:v for k,v in idx.items() if k!='seal'}}),bad)
+
+def scan(first,lower,upper,download,*,diagnostic=False):
     """Read through the lower boundary, then recheck page one to detect a moving list."""
     from .sources import dom
     require(day(lower)<=day(upper),'Обратный интервал подборки')
@@ -105,17 +145,26 @@ def scan(first,lower,upper,download):
     else:raise Refuse('Нет начала периода в подборке')
     require(digest(cards(dom(download(BASE,12,3_000_000))))==front,'Подборка обновилась во время чтения')
     # Series must be continuous within each year, including the page across the boundary.
-    series={}
-    for v in rows.values():series.setdefault(v[0][:4],set()).add(int(v[1]))
-    for nums in series.values():
-        require(len(nums)==max(nums)-min(nums)+1,'Пропуск номера федерального закона')
     actual=[v for v in rows.values() if lower<=v[0]<=upper]
+    checked=ranges(rows.values())
+    holes=[(year,n)for year,lo,hi,lost in checked for n in lost]
+    if holes:
+        # A hole *inside* a stable interval may still leave individually verifiable files.
+        # A boundary gap, unbounded omission or moving first page is never used.
+        require(diagnostic and len(holes)<=8,'Пропуск номера федерального закона')
+        series=ranges(actual)
+        require(holes==[(yr,n)for yr,lo,hi,lost in series for n in lost],'Пропуск на границе подборки')
     require(actual,'Нет карточек в периоде, полнота не подтверждена')
     selected=sorted([when,num,sha(shape(title).encode()),file_id] for when,num,title,file_id,note in actual
                     if 'налогового кодекса' in title.lower())
     require(len(selected)<=70,'Неожиданно много карточек законов')
-    return dict(start=lower,oldest=actual[-1][0],newest=actual[0][0],total=len(actual),pages=pages,
+    idx=dict(start=lower,oldest=actual[-1][0],newest=actual[0][0],total=len(actual),pages=pages,
                 tax=selected,source=proof[0],proof=digest(proof),differentLinks=sum(v[-1]for v in actual))
+    if holes:
+        idx['series']=series
+        idx['seal']=digest({'type':'partial/1','rows':idx})
+        check_ranges(idx)
+    return idx
 
 def concordance(idx):
     """A match covers a dated card only, never currency or entitlement to a rate."""
@@ -150,9 +199,10 @@ def read(at,steps,first,fetch,pause,diagnose,budget=240,clock=time.monotonic):
     if steps['tax']['state']!='ok':
         try:
             require(first is not None,'Нет первой страницы законов')
-            idx=scan(first,national_window(at)[1],at,request)
-            result['index']=idx
+            idx=scan(first,national_window(at)[1],at,request,diagnostic=True)
             queue=concordance(idx)[0]
+            if 'series'in idx:result.update(subset=idx,fault='format')
+            else:result['index']=idx
         except Exception as err:
             result['fault']=diagnose(err) if first is not None else 'other'
     if steps['documents']['state']!='ok':
@@ -195,8 +245,13 @@ def read(at,steps,first,fetch,pause,diagnose,budget=240,clock=time.monotonic):
 def check(info,log,first_hash,faults):
     """Standard-library validator also used after Pages deployment."""
     require(digest(ANCHORS)==PIN,'Изменена опорная выборка законов')
-    require(type(info)is dict and set(info)-{'prints'}=={'index','files','fault'},'Неверная опись налоговых актов')
+    require(type(info)is dict and set(info)-{'prints','subset'}=={'index','files','fault'},'Неверная опись налоговых актов')
     idx=info['index'];err=info['fault']
+    partial='subset'in info
+    if partial:
+        require(idx is None and err=='format' and type(info['subset'])is dict
+                and log['steps']['tax']['state']!='ok','Неполная подборка не может заменить основной раздел')
+        idx=info['subset']
     require(err is None or err in faults,'Неизвестный отказ подборки')
     def valid_hash(s):return type(s)is str and bool(HEX.fullmatch(s))
     wanted=set()
@@ -204,8 +259,9 @@ def check(info,log,first_hash,faults):
         require(idx is None and err is None,'Повторная выдача основного раздела как резервного')
     elif idx is None:require(err is not None,'Нет причины пропуска подборки')
     else:
-        require(err is None and type(idx)is dict and
-                set(idx)==set('start oldest newest total pages tax source proof differentLinks'.split())and
+        extra_keys={'series','seal'}if partial else set()
+        require((partial or err is None)and type(idx)is dict and
+                set(idx)==set('start oldest newest total pages tax source proof differentLinks'.split())|extra_keys and
                 day(idx['start'])<=day(idx['oldest'])<=day(idx['newest'])<=log['day'] and
                 idx['start']==national_window(log['day'])[1] and valid_hash(idx['source']) and
                 idx['source']==first_hash and valid_hash(idx['proof']) and
@@ -223,6 +279,7 @@ def check(info,log,first_hash,faults):
                     and valid_hash(h) and type(n)is int and 1<=n<100000000 and n not in ids and key not in marks,
                     'Неполное или повторное описание закона')
             marks.add(key);ids.add(n)
+        if partial:check_ranges(idx)
         wanted=set(concordance(idx)[0])
     if log['steps']['documents']['state']!='ok':wanted.add(LAW_425)
     require(type(info['files'])is dict and set(info['files'])==wanted,'Не хватает подтверждений PDF')
@@ -238,14 +295,17 @@ def check(info,log,first_hash,faults):
     return info
 
 def counts(info):
-    idx=info['index']
+    idx=info['index'] or info.get('subset')
     rows=info['files']
     match,ref=concordance(idx) if idx else ({},set())
     same={k for k,v in rows.items()if v['sha256']==ANCHORS[k][4]}
-    return dict(same=len(same),different=sum(1 for k,v in rows.items()if v['sha256'] and k not in same),
+    summary=dict(same=len(same),different=sum(1 for k,v in rows.items()if v['sha256'] and k not in same),
         pdf=len(rows),noData=sum(v['fault']is not None for v in rows.values()),
         pages=sum(ANCHORS[k][5]for k in same),titles=len(match),known=len(ref),
         other=len(idx['tax'])-len(match)if idx else None)
+    if 'subset'in info:
+        summary['gaps']=[f'№ {n}-ФЗ за {yr} год' for yr,lo,hi,holes in idx['series'] for n in holes]
+    return summary
 
 def summary(info):
     idx=info['index']
@@ -259,6 +319,9 @@ def summary(info):
         if idx['differentLinks']:
             text.append(f"Даты или номера в адресах расходятся с карточками в {idx['differentLinks']} случаях. "
                         "За основу взяты поля карточек.")
+    elif 'gaps'in stats:
+        text.append('Список законов неполный. В нём нет '+', '.join(stats['gaps'])+
+                    '. Удалось сверить только отдельные документы. Это не доказывает отсутствие закона.')
     elif info['fault']:text.append('Границы подборки по датам подтвердить не удалось.')
     if stats['pdf']:
         text.append(f"Копии «Парламентской газеты» · совпали {stats['same']} из {stats['pdf']} PDF "

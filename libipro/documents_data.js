@@ -41,6 +41,18 @@
      }
      return q
     }
+    // Historical publication slots contain public, reduced rows only. The search key never enters a URL.
+    async function pastBytes(s,ix,cancel){
+     need(hash(s.sha256)&&int(s.bytes,2600000)&&Number.isSafeInteger(ix)&&ix>=0&&ix<60)
+     const check=async b=>b instanceof Uint8Array&&b.length===s.bytes&&
+      Array.from(await digest(b),n=>n.toString(16).padStart(2,'0')).join('')===s.sha256
+     const saved=await slotCache(ix+100)
+     if(await check(saved?.bytes))return saved.bytes
+     const buf=await bytesFor(s,'eac-log-'+String(ix).padStart(2,'0')+'.bin','eacPast29_'+ix,cancel)
+     need(await check(buf))
+     void slotCache(ix+100,{bytes:buf})
+     return buf
+    }
     // This cache contains public, digest-checked archives only. A missing or
     // older cache entry cannot satisfy a new receipt.
     async function slotCache(ix,write=null){
@@ -229,11 +241,19 @@
      }
      return [...rules.values()].sort((a,b)=>b.count-a.count||a.tr.localeCompare(b.tr))
     }
+    // Use the same technical range as the optional reference (days 1..65534).
+    // Preserve each published value in evidence. This is not a legal validity limit.
+    const outside=d=>!!d&&(!validDay(d)||d<'1900-01-01'||d>'2079-06-04')
+    function checkPeriod(start,end,since,to,at=today()){
+     return [start,end,since,to].some(outside)||!since||!!(start&&end&&start>end||since&&to&&since>to||
+        start&&start>at||end&&end<at||since&&since>at||to&&to<at)
+    }
     function caution(entry,at=today()){
      if(!entry)return []
      const {r,ambiguous}=entry,issues=[]
      if(ambiguous)issues.push('В выпуске несколько записей с этим номером. Статус требует сверки.')
      if(['02','03','09'].includes(r[3]))issues.push('В реестре есть ограничение или истёк срок. Проверьте последующие изменения.')
+     if(r.slice(4,8).some(outside))issues.push('Дата за пределами диапазона программы. Сверьте срок по оригиналу.')
      if(r[10]&4)issues.push('Даты в записи противоречат друг другу.')
      if(r[4]>at)issues.push('Срок действия ещё не начался.')
      if(!r[5])issues.push('Срок не указан. Уточните его по документу.')
@@ -258,6 +278,7 @@
       else if(id==='from'||id==='to'){
        label=id==='from'?'Начало действия':'Окончание действия'
        options=[r[id==='from'?4:5]].filter(Boolean)
+       if(outside(input)||options.some(outside)){res.push({id,label,state:'different'});continue}
       }else{
        need(ownKey(checkNames,id))
        options=r[11][areas.indexOf(id)]
@@ -267,5 +288,5 @@
      }
      return res
     }
-    return {issuer,issuerURL,accreditation,bodyState,number,norm,tag,info,span,shifted,registry,passport,urlDay,states,statuses,types,checkNames,ownKey,load,lookup,hint,caution,compare}
+    return {pastBytes,outside,checkPeriod,issuer,issuerURL,accreditation,bodyState,number,norm,tag,info,span,shifted,registry,passport,urlDay,states,statuses,types,checkNames,ownKey,load,lookup,hint,caution,compare}
    })()

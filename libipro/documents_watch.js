@@ -118,18 +118,28 @@
      s.rows.unshift(d)
      return d
     })
+    function rfCaution(d){
+     if(!d)return ''
+     if(d.rfDay>today()||!!d.rfDay===(d.rf==='unknown'))return 'Уточните дату и результат вашей проверки в России.'
+     return ['paused','ended','expired','limited','missing'].includes(d.rf)?
+      'РФ · ваша отметка от '+dateLabel(d.rfDay)+' — '+russian[d.rf].toLocaleLowerCase('ru')+'.':''
+    }
     function due(d){
      const previous=latest(d),manual=d.until,official=previous?.end||''
-     const date=[manual,official].filter(Boolean).sort()[0]||''
+     const outside=[manual,official,d.issued,previous?.since,previous?.to].some(Eac24.outside)
+     const date=[manual,official].filter(v=>v&&!Eac24.outside(v)).sort()[0]||''
      const days=date?span(date):null
      const caution=!!(manual&&official&&manual!==official)
-     const title=!date?'Срок не указан':days<0?'Срок прошёл':days===0?'Срок истекает сегодня':days===1?'Срок истекает завтра':
+     const title=!date?(outside?'Сверьте срок по оригиналу':'Срок не указан'):days<0?'Срок прошёл':days===0?'Срок истекает сегодня':days===1?'Срок истекает завтра':
          days<=30?'До окончания '+days+' дн.':'Срок до '+dateLabel(date)
      const alert=[]
-     if(['paused','ended','expired','limited','missing'].includes(d.rf))
-      alert.push('РФ · ваша отметка'+(d.rfDay?' от '+dateLabel(d.rfDay):'')+' — '+russian[d.rf].toLocaleLowerCase('ru')+'.')
+     const warning=rfCaution(d)
+     if(warning)alert.push(warning)
+     if(outside)alert.push('Дата за пределами диапазона программы.')
      if(previous&&['02','03','09'].includes(previous.state))
       alert.push('ЕАЭС · в изменениях за '+dateLabel(Eac24.shifted(previous.day,-1))+' — '+statuses[previous.state].toLocaleLowerCase('ru')+'.')
+     if(!outside&&previous&&['01','04','05'].includes(previous.state)&&Eac24.checkPeriod('',previous.end,previous.since,previous.to))
+      alert.push('Сверьте даты с записью ЕАЭС.')
      if(!previous&&d.log.some(t=>t.via==='eu'))alert.push('Сверьте страну и вид документа с историей ЕАЭС.')
      if(caution)alert.push('Сроки различаются.')
      if(!d.informed&&!alert.length)alert.push('Есть изменения в реестре.')
@@ -168,5 +178,5 @@
     function notices(){
      try{return read().rows.filter(d=>due(d).notice).length}catch{return 0}
     }
-    return {read,persist,index,remove,restore,refresh,due,latest,signature,notices,russian,key,max}
+    return {read,persist,index,remove,restore,refresh,due,latest,signature,notices,russian,key,max,rfCaution}
    })()

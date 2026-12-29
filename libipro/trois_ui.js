@@ -50,8 +50,8 @@
      for(const chunk of chunks){all.set(chunk,off);off+=chunk.byteLength}
      return all
     }
-    async function bytesFor(a,file='trois.json.gz',id='troisLocal23'){
-     need(file==='trois.json.gz'||/^eac-[0-7]\.json\.gz$/.test(file))
+    async function bytesFor(a,file='trois.json.gz',id='troisLocal23',cancel=null){
+     need(file==='trois.json.gz'||/^eac-[0-7]\.json\.gz$/.test(file)||/^eac-log-[0-5][0-9]\.bin$/.test(file))
      if(location.protocol==='file:'){
       const s=document.getElementById(id)?.textContent||''
       need(s.length===4*Math.ceil(a.bytes/3))
@@ -62,12 +62,15 @@
      need(u.origin===location.origin)
      u.searchParams.set('v',a.sha256)
      const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),30000)
+     const stop=()=>ctrl.abort()
      try{
+      if(cancel?.aborted)need(false)
+      cancel?.addEventListener('abort',stop,{once:true})
       const response=await fetch(u.href,{credentials:'omit',mode:'same-origin',cache:'no-store',
        redirect:'error',referrerPolicy:'no-referrer',signal:ctrl.signal})
       need(response.status===200&&!response.redirected)
       return await bounded(response.body,a.bytes)
-     }finally{clearTimeout(timer)}
+     }finally{cancel?.removeEventListener('abort',stop);clearTimeout(timer)}
     }
     const dayTime=x=>new Date(x).toLocaleString('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})+' МСК'
     function build(data,a){

@@ -251,10 +251,28 @@ def retrieve(u,cap,deadline):
         if n and int(n)!=buf.tell():raise Offline()
         return buf.getvalue()
 
+def interrupted(exc):
+    cause=exc.reason if isinstance(exc,urllib.error.URLError)else exc
+    return not isinstance(exc,urllib.error.HTTPError)and isinstance(cause,(
+        TimeoutError,Offline,ConnectionAbortedError,ConnectionResetError,
+        http.client.IncompleteRead,http.client.RemoteDisconnected))
+
+def control_file(get,u,limit,until,label):
+    """Retry an interrupted small control file once, under its initial deadline.
+    A warm response from the second publisher is still checked independently."""
+    try:
+        return get(u,limit,until)
+    except (OSError,http.client.HTTPException)as exc:
+        if not interrupted(exc)or until-time.monotonic()<12:raise
+    print('ТРОИС · '+label+' · оборвалась передача · один повтор',flush=True)
+    time.sleep(3)
+    if until-time.monotonic()<6:raise Offline()
+    return get(u,limit,until)
+
 def discover(get,when,until):
     sources={}
     for tag,u,parse in [('portal',PASSPORT,index),('fts',CATALOG,customs_index)]:
-        try:body=get(u,4000000,until)
+        try:body=control_file(get,u,4000000,until,'паспорт · '+tag)
         except (OSError,http.client.HTTPException):continue
         try:sources[tag]=parse(body,when)
         except (Refuse,KeyError,TypeError,ValueError,AttributeError):
@@ -271,11 +289,8 @@ def registry_csv(get,u,until):
     try:
         return get(u,CAP,min(until,time.monotonic()+410))
     except (OSError,http.client.HTTPException) as exc:
-        cause=exc.reason if isinstance(exc,urllib.error.URLError) else exc
-        if (isinstance(exc,urllib.error.HTTPError) or until-time.monotonic()<90 or
-            not isinstance(cause,(TimeoutError,Offline,ConnectionResetError,
-                                  http.client.IncompleteRead,http.client.RemoteDisconnected))):
-            raise
+        if not interrupted(exc) or until-time.monotonic()<90:raise
+    print('ТРОИС · таблица · оборвалась передача · один повтор',flush=True)
     time.sleep(3)
     return get(u,CAP,until)
 
@@ -288,7 +303,7 @@ def receive(found,get,until,prior):
         entry=found[tag]
         pair=(ATTACHMENT+entry['schema'],ATTACHMENT+entry['file']) if tag=='portal'else (STRUCT,url(entry['edition']))
         try:
-            check_schema(get(pair[0],16000,until))
+            check_schema(control_file(get,pair[0],16000,until,'структура · '+tag))
             data=registry_csv(get,pair[1],until)
         except (OSError,http.client.HTTPException):continue
         valid[tag]=sha(data)

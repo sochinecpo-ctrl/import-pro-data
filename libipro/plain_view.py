@@ -388,7 +388,7 @@ LABELS+=(
 
 LABELS+=(
  ("   function catalog58(){",utility('trois_ui.js')+utility('documents_data.js')+
-        utility('documents_watch.js')+utility('documents_view.js')+utility('documents_ui.js')+utility('exchange.js')+"   function catalog58(){"),
+        utility('documents_watch.js')+utility('documents_view.js')+utility('documents_history.js')+utility('documents_local.js')+utility('documents_ui.js')+utility('exchange.js')+"   function catalog58(){"),
  ("   function doCmd(k,b){","   function doCmd(k,b){\n    if(['marksSearch23','marksBatch23','marksRow23'].includes(k))return Marks23.open(k,b)\n    if(['docHub24','docList24','docRow24','docCode24'].includes(k))return Docs24.open(k,b)\n    if(k==='xml25'||k==='csv25')return Exchange25.save(k)\n    if(k==='seeTech26'){\n     const wrap=$('rulesGroup26'),tech=$('tech56')\n     if(wrap&&tech){wrap.open=true;tech.open=true;focus58(tech.querySelector('summary'),'center')}\n     return true\n    }"),
  ("b58('tree',ic('folder',17)+' Все группы','text58')+['Смартфон'",
   "b58('tree',ic('folder',17)+' Все группы','text58')+Docs24.action()+['Смартфон'"),
@@ -641,3 +641,268 @@ LABELS+=(
  ('id="find53" maxlength="160" placeholder="Например, № 37, код или артикул"',
   'id="find53" maxlength="160" placeholder="№ или код" aria-label="Найти товар по номеру строки, коду или артикулу"'),
 )
+
+# Reuse the verified, in-browser EAEU collection. The direct product shortcut
+# selects the most recent local *collection*, never an invoice or tariff date.
+# Ordinary invoice and historical audit openings keep their own date selection.
+PRACTICE_VIEW=(
+ ("""link(official.nt19.index,'Единый перечень ЕЭК')+'</details>'+
+     '<details class="roll58"><summary>Примеры """,
+  """link(official.nt19.index,'Единый перечень ЕЭК')+'</details>'+
+     (!saved&&d.items[c]?b58('v271practice29','Решения таможни ЕАЭС','secondary58','data-code="'+ent(c)+'" data-n="'+ent(c)+'"'):'')+
+     '<details class="roll58"><summary>Примеры """),
+ ("""     if(['v271all','v271code','v271invoice','v271line','v271docs','v271review'].includes(k))return start(k,b)""",
+  """     if(k==='v271practice29'&&b.dataset.n===b.dataset.code&&valid(b.dataset.code))return start('v271code',b)
+     if(['v271all','v271code','v271invoice','v271line','v271docs','v271review'].includes(k))return start(k,b)"""),
+ ("""     clear();view=s;render(s,s.open?'card':innerWidth>=800?'search':'')""",
+  """     clear();view=s;render(s,s.open?'card':innerWidth>=800?'search':'')
+     if(k==='v271code'&&b.dataset.w58==='v271practice29'&&code&&current(s)&&guard(s)){
+      if(rowAt(s,code)?.k!==code)return notice(s,'Не удалось открыть примеры. Сверьте код в справочнике ЕАЭС.')
+      return Atlas272.act(s,'v271rulings',b)
+     }"""),
+ ("""      if(!d)return
+      clearTimeout(d.timer)
+      const pane=root();if(pane)pane.remove()""",
+  """      if(!d)return
+      if(returning&&d.card29)return close58()
+      clearTimeout(d.timer)
+      const pane=root();if(pane)pane.remove()"""),
+ ("""action('resume',draw('back')+' К сверке','text58','id="a272Back"')""",
+  """action('resume',draw('back')+(d.card29?' К товару':' К сверке'),'text58','id="a272Back"')"""),
+ ("""      s.desk272=d
+      const host=id('body')""",
+  """      d.card29=mode==='cases'&&!s.invoice&&trigger?.dataset.w58==='v271practice29'&&r?.k===trigger.dataset.code
+      s.desk272=d
+      const host=id('body')"""),
+ ("""       d.cases.date=d.edition;d.actsView.date=d.edition""",
+  """       d.cases.date=d.card29?bank.days.at(-1):d.edition;d.actsView.date=d.edition"""),
+ ("""action('resume','К сверке','text58','id="a272Back"')""","""action('resume',d.card29?'К товару':'К сверке','text58','id="a272Back"')"""),
+ ("""action('resume','Вернуться к сверке','primary58','id="a272Back"')""","""action('resume',d.card29?'Вернуться к товару':'Вернуться к сверке','primary58','id="a272Back"')"""),
+ ("""       s=['Фильтры',dateLabel(m.date),m.who?alt[m.who]:''""",
+  """       s=['Выборка',dateLabel(m.date),m.who?alt[m.who]:''"""),
+ ("""      let header=statusBar(d,title,filtered.length)""",
+  """      const own29=d.card29&&d.row?.k===k&&bycode
+      const again29=root().querySelector('#a272Form .a-choices')
+      if(again29&&d.row){
+       const idle31=m.filter==='all'&&!m.who
+       again29.style.display=own29&&idle31?'none':''
+       const all31=again29.querySelector('[data-w58="v271areset"]')
+       if(all31)all31.style.display=idle31&&!m.q.trim()?'none':''
+      }
+      let header=filtered.length||!own29?statusBar(d,title,filtered.length):''
+      if(k===former29)header+=cableHint29()"""),
+ ("""      if(!held&&bycode&&k.length===10&&filtered.length&&d.s.db.items[k])header+=candidateInfo(d,k)""",
+  """      if(!held&&!own29&&bycode&&k!==former29&&k.length===10&&filtered.length&&d.s.db.items[k])header+=candidateInfo(d,k)"""),
+ ("""        (bycode&&k.length===10&&d.s.db.items[k]?targetButton(d,k):'')""",
+  """        (!own29&&bycode&&k!==former29&&k.length===10&&d.s.db.items[k]?targetButton(d,k):'')"""),
+ ("""     function caseResults(d){""",
+  """     const former29='8544700000'
+     const cableNote29='Прежний код 8544 70 000 0. Для ввоза с 27.12.2026 проверьте конструкцию кабеля и новый код.'
+     const cableAct29='https://docs.eaeunion.org/documents/463/11033/'
+     const cableHint29=()=>'<p class="a-flag a-warn" data-cable29>'+ent(cableNote29)+' '+anchor(cableAct29,'Решение ЕЭК № 150')+'</p>'
+     function caseResults(d){"""),
+ ("""       const warning=conflict.length?'<p class="a-flag a-warn">То же описание""",
+  """       const caution29=code===former29&&k!==former29?cableHint29():''
+       const warning=conflict.length?'<p class="a-flag a-warn">То же описание"""),
+ ("""        '<details class="a-more"><summary><span>'+highlight(name,terms,true)+'</span><span class="a-indicate"><span>Подробнее</span>'+draw('down')+'</span></summary>'+""",
+  """        caution29+'<details class="a-more a-case31"><summary><span class="a-short31">'+highlight(name,terms,true)+'</span><span class="a-indicate"><span class="a-short31">Подробнее</span><span class="a-less31">Свернуть описание</span>'+draw('down')+'</span></summary>'+"""),
+ ("""        dataLinks('1999',raw,m.date,ref)+(k===code?'':targetButton(d,code))""",
+  """        dataLinks('1999',raw,m.date,ref)+(k===code||code===former29?'':targetButton(d,code))"""),
+ ("""       book.push([held?'Отложенные коды':'Решения ЕАЭС',rows,held?[24,27,34,46,16,50]:[19,23,84,54,30,44,17,23,21,21,47]])""",
+  """       const cols29=held?[24,27,34,46,16,50]:[19,23,84,54,30,44,17,23,21,21,47]
+       if(!held&&rows.some(row=>row[0]===former29)){
+        guide.push(['Проверить код',cableNote29],['Решение ЕЭК № 150',cableAct29])
+        rows[0].push('Что проверить')
+        for(let i=1;i<rows.length;i++)rows[i].push(rows[i][0]===former29?cableNote29+' Решение ЕЭК № 150.':'')
+        cols29.push(56)
+       }
+       book.push([held?'Отложенные коды':'Решения ЕАЭС',rows,cols29])
+       if(short)book.push(['Полные описания',all31,[46,20,13,108,17]])"""),
+ ("""select('At','Дата сборника',time,m.date)""","""select('At','Выборка на дату',time,m.date)"""),
+ ("""<div class="a-hint">Здесь собраны предварительные решения таможни. Страна в сборнике и происхождение товара могут различаться.</div>""",
+  """<div class="a-hint" id="collection29">'+collectionHint29(d,m.date)+'</div>"""),
+ ("""     function caseForm(d){""",
+  """     // A date requested in the API can differ from both the registry update and a legal act.
+     function practiceStamp29(d,at){
+      const src=feedState27.cloud,log=src.log
+      if(!log||src.reading||d.db!==src.aux.practice?.data||log.day!==at||
+         src.aux.practice?.meta?.asOf!==at||log.steps.practice?.state!=='ok'||
+         src.trace?.meta?.sha256!==log.trace?.sha256||log.head!==d.s.at||
+         src.failures.includes('practice')||at>today())return ''
+      try{
+       const meta=JSON.parse(document.getElementById('iproSourceReceipt').textContent)
+       const updated=meta?.reserve?.nsiTime?.updated
+       const route=feedState27.web?'ipro-display/1':'ipro-frozen/1'
+       if(meta.format!==route||meta.day!==at||meta.edition!==log.head||meta.at!==log.at||
+          meta.outcome!==log.status||document.documentElement.dataset.iprEdition!=='valid'||
+          typeof updated!=='string'||!/^\\d{4}-\\d\\d-\\d\\d$/.test(updated)||updated>at)return ''
+       return new Date(updated+'T00:00:00Z').toISOString().slice(0,10)===updated?updated:''
+      }catch{return ''}
+     }
+     function collectionHint29(d,at){
+      const updated=practiceStamp29(d,at)
+      return (updated?'Общий сборник ЕАЭС обновлён '+dateLabel(updated)+'. ':'')+'Страна в сборнике и происхождение товара могут различаться.'
+     }
+     function caseForm(d){"""),
+ ("""      const valid=source.records,trash=source.quarantine,k=compact(m.q)""",
+  """      root().querySelector('#collection29').textContent=collectionHint29(d,m.date)
+      const valid=source.records,trash=source.quarantine,k=compact(m.q)"""),
+ ("""       const source=d.db.editions[at]
+       guide.push(['Сборник ЕАЭС',portal('1999')]""",
+  """       const source=d.db.editions[at]
+       const stamp29=practiceStamp29(d,at)
+       if(stamp29)guide.push(['Обновление сборника',dateLabel(stamp29)])
+       guide.push(['Сборник ЕАЭС',portal('1999')]"""),
+)
+LABELS+=PRACTICE_VIEW
+
+def practice_text():
+    f=Path(__file__).with_name("practice_excel.js")
+    require(not f.is_symlink() and f.is_file() and 1000<f.stat().st_size<23000,'Не удалось открыть модуль выгрузки')
+    s=f.read_text('utf-8')
+    require('</script' not in s.lower() and '\x00' not in s,'Повреждён модуль выгрузки')
+    return s
+PRACTICE_FULL=(
+ ("""     function workbook(d){
+      if(!d.flat.length||!live(d)||!guard(d.s))return""",
+  practice_text()+"""     function workbook(d){
+      if(!d.flat.length||!live(d)||!guard(d.s))return
+      if(d.saving31?.btn===find('Xls')){d.saving31.cancel();return}"""),
+ ("""      const bytes=office31().workbook(book,'xlsx')
+      if(live(d)&&guard(s)){""",
+  """      if(mode==='cases'&&book.some(x=>x[0]==='Полные описания')){
+       const btn=find('Xls'),stamp=Feed27.live.cloud.log?.at,issued=today()
+       if(!btn||!btn.isConnected)return
+       const label=btn.innerHTML,caption=btn.title,q31=find('Find')?.value
+       const chosen=()=>live(d)&&d.mode===mode&&d.flat===list&&d.cases.date===at&&btn.isConnected&&btn===find('Xls')
+       const active=()=>chosen()&&q31===find('Find')?.value&&d.saving31===control&&inScope(s)&&stamp===Feed27.live.cloud.log?.at&&issued===today()
+       function stop(){
+        if(btn.isConnected){
+         btn.innerHTML=label;btn.title=caption;btn.removeAttribute('aria-label')
+        }
+        if(d.saving31===control)d.saving31=null
+       }
+       let stage=0
+       const control={btn,stop,cancel:()=>{stop();tell('Сохранение отменено.')}}
+       d.saving31=control
+       btn.textContent='Отменить';btn.title='Отменить создание Excel'
+       btn.setAttribute('aria-label',btn.title)
+       tell('Готовим Excel с полными описаниями…')
+       return caseWorkbook31(book,active,v=>{
+         if(active()&&v>=stage+25&&v<100){stage=25*Math.floor(v/25);tell('Готовим Excel с полными описаниями · '+stage+' %')}
+        })
+        .then(file=>{
+         if(!active())throw Error('Выборка изменилась')
+         dl(nm+' · '+list.length+' · '+at+'.xlsx',file,excelMime)
+         tell('Excel · '+count(list.length)+'. Текст целиком на листе «Полные описания».')
+        }).catch(()=>{
+         if(d.saving31===control&&chosen())tell(active()?'Не удалось сохранить книгу. Уточните выборку и попробуйте ещё раз.':'Данные изменились. Проверьте выборку и повторите.')
+        }).finally(()=>{if(d.saving31===control)stop()})
+      }
+      const bytes=office31().workbook(book,'xlsx')
+      if(live(d)&&guard(s)){"""),
+ ("""       if(short)guide.push(['Описание','Для большой выборки даны первые 250 знаков. Уточните отбор до 1 200 записей для полного описания в Excel.'])""",
+  """       const all31=[['ID записи','Код ТН ВЭД','Часть','Описание товара','Формат']]
+       if(short)guide.push(['Описание','Первые 250 знаков показаны в списке. На листе «Полные описания» найдите тот же ID записи и прочтите части по порядку. Их можно соединить без разделителя. Текст с пометкой JSON записан в двойных кавычках.'])"""),
+ ("""        const name=short&&pair[0].length>250?Array.from(pair[0]).slice(0,250).join('')+'…':pair[0]""",
+  """        let name=pair[0]
+        if(short&&name.length>250){
+          let idx=0
+          for(let k=0;k<250&&idx<name.length;k++)idx+=name.codePointAt(idx)>65535?2:1
+          if(idx<name.length)name=name.slice(0,idx)+'…'
+        }
+        if(short){
+          const plain=pair[0],safe=office31().safeCell
+          let start=0,part=0
+          do{
+            let end=Math.min(start+900,plain.length)
+            if(end<plain.length){
+              const pos=plain.lastIndexOf(' ',end)
+              if(pos>start+650)end=pos
+              if(plain.charCodeAt(end)>=0xdc00&&plain.charCodeAt(end)<=0xdfff)end--
+            }
+            const word=plain.slice(start,end),asJSON=safe(word)!==word.trim()
+            const text=asJSON?JSON.stringify(word):word
+            if(safe(text)!==text.trim()||text.length>2900||end<=start)throw Error('Не удалось сохранить полный текст. Уточните отбор.')
+            all31.push([ref,code,++part,text,asJSON?'JSON':''])
+            start=end
+          }while(start<plain.length)
+        }"""),
+)
+PRACTICE_VIEW+=PRACTICE_FULL
+LABELS+=PRACTICE_FULL
+
+PRACTICE_NUDGE=(
+ ("""     function renderDesk(d,where=''){
+      if(!live(d))return
+      clearTimeout(d.timer)""",
+  """     function renderDesk(d,where=''){
+      if(!live(d))return
+      if(d.saving31)d.saving31.stop()
+      clearTimeout(d.timer)"""),
+ ("""       '<div class="a-choices">'+(d.row?cmd('again',ent(fmt58(d.row.k))):chips('Попробуйте',['Смартфон','Пылесос','Подшипник']))+cmd('reset','Сбросить')+'</div>'""",
+  """       '<div class="a-choices">'+(d.row?cmd('again','Вернуть код товара','title="Найти '+ent(fmt58(d.row.k))+'"'):chips('Попробуйте',['Смартфон','Пылесос','Подшипник']))+cmd('reset','Все записи')+'</div>'"""),
+ ("""search(m.q,'Код или товар в решениях таможни','Пылесос, 8508 или 8508 11 000 0')""",
+  """search(m.q,'Код или товар в решениях таможни','8508 или пылесос')"""),
+ ("""search(m.q,'Код или название','2010, 06014, НДС или FCA')""",
+  """search(m.q,'Код или название','2010, НДС или FCA')"""),
+ ("""search(m.q,'Код, товар, номер решения или дата','Бикс, 7326 или № 130')""",
+  """search(m.q,'Код, товар, номер решения или дата','7326 или № 130')"""),
+ ("""search(d.map.q,'Для какого товара сравнить страны?','Например, смартфон или 8517 13 000 0')""",
+  """search(d.map.q,'Для какого товара сравнить страны?','8517 или смартфон')"""),
+ ("""search(m.q,'Страна происхождения','Например, Китай или CN')""",
+  """search(m.q,'Страна происхождения','Китай или CN')"""),
+ ("""'<div class="a-filters a-changes-form">'+
+         search(m.q,'Код, товар или артикул','Например, 8508 или пылесос')""",
+  """'<div class="a-filters a-changes-form">'+
+         search(m.q,'Код, товар или артикул','8508 или пылесос')"""),
+ ("""'<div class="a-filters a-survey-form">'+
+        search(m.q,'Код, товар или артикул','Например, 8508 или пылесос')""",
+  """'<div class="a-filters a-survey-form">'+
+        search(m.q,'Код, товар или артикул','8508 или пылесос')"""),
+
+ ("""select('Filter','Отбор по перечню',topics.map(([k,label])=>[k,label+' · '+num(items.filter(o=>o.tags[k]).length)]),m.filter)+select('At','Проверить даты на',""",
+  """select('Filter','Показать',topics.map(([k,label])=>[k,(k==='all'?'Все':label)+' · '+num(items.filter(o=>o.tags[k]).length)]),m.filter)+select('At','На дату',"""),
+ ("""(d.row?cmd('again',ent(fmt58(d.row.k))):chips('Попробуйте',['Бикс','Мясорубки','№ 159']))+cmd('reset','Сбросить')""",
+  """(d.row?cmd('again','Вернуть код товара','title="Найти '+ent(fmt58(d.row.k))+'"'):chips('Попробуйте',['Бикс','Мясорубки','№ 159']))+cmd('reset','Все решения')"""),
+
+ ("""       case 'clearfilters':d.expanded[d.mode]=false
+       case 'reset':""",
+  """       case 'clearfilters':
+        d.expanded[d.mode]=false
+        if(d.mode==='cases'||d.mode==='defs'||d.mode==='map'){
+         const keep=model.q
+         if(d.mode==='cases')d.cases={...initialCases(s,null),q:keep,date:model.date}
+         else if(d.mode==='defs')d.defs={...initialDefs(),q:keep}
+         else d.map={...initialMap(),q:keep}
+         return show(d,'Find')
+        }
+       case 'reset':"""),
+ ("""      const el=find('Options')?.querySelector('span')
+      if(!el)return""",
+  """      const el=find('Options')?.querySelector('span')
+      if(!el)return
+      const clear31=root().querySelector('#a272User .a-clear-filters')
+      if(clear31){
+       const x=d[d.mode]
+       const used=d.mode==='defs'?x.source||x.scope!=='ru':d.mode==='cases'?x.who||x.filter!=='all':x.filter!=='all'
+       clear31.style.display=used?'':'none'
+      }"""),
+ ("""       const v=d.actsView,query=parseQuery(v.q)""",
+  """       const v=d.actsView,query=parseQuery(v.q)
+       const again31=root().querySelector('.a-acts-home [data-w58="v271aagain"]')
+       if(again31)again31.style.display=v.filter==='all'&&compact(v.q)===d.row?.k?'none':''
+       const clear31=root().querySelector('.a-acts-home [data-w58="v271areset"]')
+       if(clear31)clear31.style.display=v.filter==='all'&&!v.q.trim()?'none':''"""),
+)
+PRACTICE_VIEW+=PRACTICE_NUDGE
+LABELS+=PRACTICE_NUDGE
+
+# Keep the payment policy label together in a narrow result card.
+BASIS_LABEL31=(("return '<div class=\"policy27\"><span><b>Расходы '+ent(who||'требуют проверки')+'</b> · '+\n      (q.deduct==='Полностью'?'НДС к вычету':'НДС в себестоимости')+'</span>'+\n      b58('editBasis27',ic('edit',16)+'<span class=\"v271hidemob\">Распределение и НДС</span>','text58','aria-label=\"Распределение и НДС. Изменить способ распределения расходов и вычет НДС\"')+'</div>'",
+"return '<div class=\"policy27\"><span><b>Расходы '+ent(who||'требуют проверки')+'</b><span class=\"divider31\"> · </span><span class=\"vat31\">'+\n      (q.deduct==='Полностью'?'НДС к вычету':'НДС в себестоимости')+'</span></span>'+\n      b58('editBasis27',ic('edit',16)+'<span class=\"change31\">Изменить</span>','text58','aria-label=\"Изменить распределение расходов и вычет НДС\"')+'</div>'"),
+("row[2]=(h?h+'. ':'')+fxDay61(own.q.date)+'. Ставки по дате ДТ. Одна декларация.'",
+"const day31=today()\n    const valid31=official.date===day31&&own.q.date===day31&&Desk58.verifiedDay22()\n    const label31=official.date>day31?'Проверьте дату устройства.':\n      valid31?'Источники сверены на дату ДТ.':'На '+dateLabel(day31)+' не подтверждена.'\n    row[2]='База '+dateLabel(official.date)+'. '+label31+' '+(h?h+'. ':'')+fxDay61(own.q.date)+'. Ставки по дате ДТ. Одна декларация.'"),
+("paintDone,entry,steps,bill:bill58,holdDisplay272,holdCard272,",
+ "paintDone,entry,steps,bill:bill58,verifiedDay22,holdDisplay272,holdCard272,"),)
+LABELS+=BASIS_LABEL31

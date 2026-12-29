@@ -134,3 +134,57 @@ class Identification(unittest.TestCase):
             self.assertEqual((root/'state'/T.FILE).read_bytes(),(root/'b'/T.FILE).read_bytes())
             (root/'state'/T.FILE).write_bytes(b'wrong')
             with self.assertRaises(Refuse):T.previous(root/'state',[row])
+
+class PublisherInterruption(unittest.TestCase):
+    def test_passport_timeout_then_newer_passport_wins(self):
+        calls=[]
+        def get(u,cap,until):
+            calls.append((u,cap,until))
+            if len(calls)==1:raise T.urllib.error.URLError(TimeoutError())
+            return raw(portal())if u==T.PASSPORT else fts('2026-12-26')
+        with patch.object(T.time,'monotonic',return_value=50),patch.object(T.time,'sleep')as wait:
+            self.assertEqual(T.discover(get,DAY,66),{'portal':REF})
+            self.assertEqual(calls,[(T.PASSPORT,4000000,66)]*2+[(T.CATALOG,4000000,66)])
+            wait.assert_called_once_with(3)
+
+    def test_one_time_retry_on_broken_stream_only(self):
+        import ssl
+        from unittest.mock import Mock
+        with patch.object(T.time,'monotonic',return_value=0),patch.object(T.time,'sleep')as wait:
+            for exc in [TimeoutError(),T.Offline(),ConnectionAbortedError(),ConnectionResetError(),
+                        T.http.client.IncompleteRead(b''),T.http.client.RemoteDisconnected()]:
+                fn=Mock(side_effect=[exc,b'valid'])
+                self.assertEqual(T.control_file(fn,T.STRUCT,16000,65,'структура'),b'valid')
+                self.assertEqual(fn.call_count,2)
+                self.assertEqual(fn.call_args_list[0],fn.call_args_list[1])
+                fn=Mock(side_effect=[exc,TimeoutError(),b'unreachable'])
+                with self.assertRaises(TimeoutError):T.control_file(fn,T.STRUCT,16000,65,'структура')
+                self.assertEqual(fn.call_count,2)
+            self.assertEqual(wait.call_count,12)
+            for exc in [ssl.SSLCertVerificationError(),T.urllib.error.URLError(ssl.SSLError()),
+                        Refuse(T.FAIL),ValueError(),OSError(),
+                        *(T.urllib.error.HTTPError(T.PASSPORT,n,'',None,None)for n in (301,403,404,429,503))]:
+                fn=Mock(side_effect=exc)
+                with self.assertRaises(type(exc)):T.control_file(fn,T.PASSPORT,4000000,65,'паспорт')
+                self.assertEqual(fn.call_count,1)
+                self.assertFalse(T.interrupted(exc))
+            self.assertEqual(wait.call_count,12)
+
+    def test_deadline_never_reset(self):
+        from unittest.mock import Mock
+        fn=Mock(side_effect=TimeoutError())
+        with patch.object(T.time,'monotonic',side_effect=[99,80,96]),patch.object(T.time,'sleep')as wait:
+            with self.assertRaises(TimeoutError):T.control_file(fn,T.STRUCT,16000,100,'структура')
+            wait.assert_not_called()
+            with self.assertRaises(T.Offline):T.control_file(fn,T.STRUCT,16000,100,'структура')
+            wait.assert_called_once_with(3)
+            self.assertEqual(fn.call_count,2)
+
+    def test_malformed_second_passport_stops_check_and_is_not_retried(self):
+        from unittest.mock import Mock
+        for bad,why in [(b'{}',Refuse),(raw(dict(portal(),publicationStatus={'name':'На модерации'})),T.PendingPublication)]:
+            get=Mock(side_effect=[ConnectionResetError(),bad,fts()])
+            with patch.object(T.time,'monotonic',return_value=0),patch.object(T.time,'sleep')as wait:
+                with self.assertRaises(why):T.discover(get,DAY,90)
+                wait.assert_called_once_with(3)
+                self.assertEqual(get.call_count,2)

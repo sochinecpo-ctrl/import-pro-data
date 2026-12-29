@@ -88,12 +88,12 @@ def compare(observation, section, titles=None):
 
 def gazette(key, info):
     target=locked()[key]
-    index=info['index']
+    index=info['index'] or info.get('subset')
     if not index or not index['start']<=SIGNED<=index['newest']:
         return 'waiting'
     found=[v for v in index['tax'] if v[0][:4]==SIGNED[:4] and v[1]==target[3]]
     if not found:
-        return 'missing'
+        return 'waiting' if 'subset'in info else 'missing'
     if len(found)!=1 or found[0][:3]!=[SIGNED,target[3],target[4]]:
         return 'different'
     return 'same'
@@ -104,7 +104,7 @@ def print_queue(info):
     targets={}
     for k,pin in sorted(locked().items()):
         if gazette(k,info)=='same':
-            ref=next(row[3] for row in info['index']['tax'] if row[:3]==[SIGNED,pin[3],pin[4]])
+            ref=next(row[3] for row in (info['index'] or info['subset'])['tax'] if row[:3]==[SIGNED,pin[3],pin[4]])
             require(type(ref)is int and 1<=ref<=99999999,BAD)
             targets[k]=ref
     return targets

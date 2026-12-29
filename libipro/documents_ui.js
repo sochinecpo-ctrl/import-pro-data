@@ -5,6 +5,10 @@
     // Route all three native exit gestures through the same guard as in-panel actions.
     // The panel is replaced on each view. A WeakMap keeps no closed document alive.
     const mayExit=new WeakMap()
+    const watchCard=new WeakMap()
+    addEventListener('storage',e=>{
+     if(e.key===Watch24.key||e.key===null)watchCard.get(dialog.querySelector('.docPanel24'))?.()
+    })
     function guardExit(e){
      const panel=dialog.querySelector('.docPanel24'),leave=panel&&mayExit.get(panel)
      if(!leave||!dialog.open||e.defaultPrevented)return
@@ -83,11 +87,14 @@
         (mem?'':warn('Не удалось прочитать личный список. Проверьте настройки хранения данных.'))+
         detail('Техрегламенты по коду ТН ВЭД',wrap(input('hint','Код из 10 цифр',ctx.code,'text','inputmode="numeric" maxlength="14"')+
           b('tips','Посмотреть','secondary58'),'docHint24')+part('docRules24',''),!!ctx.code&&ctx.hint)+
-        detail('Официальные реестры',links()+timeline()+part('docCover24',arrow('cover','Какие выпуски загружены')))+
+        LocalDocs29.tools()+detail('Официальные реестры',links()+timeline()+part('docCover24',arrow('cover','Какие выпуски загружены')))+
         note('Совпадение номера не подтверждает, что документ подходит для вашего товара.'),'docNumber')
      const field=el.querySelector('#docNumber58'),code=el.querySelector('[data-dv="hint"]')
+     LocalDocs29.bind(el,focus)
      let revision=0
      const find=async()=>{
+      if(el.querySelector('[data-doc24="find"]').getAttribute('aria-busy')==='true')
+       return alertIn(el,'Подождите, файл ЕАЭС ещё подключается.',field)
       const raw=field.value,id=revision,active=()=>el.isConnected&&dialog.open&&field.value===raw&&revision===id
       if(norm(raw).length<6||norm(raw).length>180)
        return alertIn(el,'Введите номер целиком, от 6 до 180 символов.',field)
@@ -156,12 +163,12 @@
     }
     async function card(ctx,no){
      const el=show('Проверка документа',arrow('home','Изменить номер')+
-      '<h3 class="docNo24">'+ent(norm(no))+'</h3>'+part('docContent24','<p role="status">Сверяем изменения в реестре…</p>')+notice())
+      '<h3 class="docNo24">'+ent(norm(no))+'</h3>'+part('docContent24','<p role="status">Сверяем сведения в реестре…</p>')+notice())
      const section=el.querySelector('.docContent24')
      const exists=()=>el.isConnected&&dialog.open
      const vals=()=>Object.fromEntries(Array.from(el.querySelectorAll('[data-dv]'),n=>[n.dataset.dv,n.type==='checkbox'?n.checked:n.value]))
      const snapshot=()=>JSON.stringify(vals())
-     let hits=[],db=null,d=null,scope='',initial='',token=0
+     let hits=[],db=null,d=null,local=null,documentKey='',scope='',initial='',token=0
      const dirty=()=>!!initial&&(snapshot()!==initial||Array.from(section.querySelectorAll('input[type="date"]')).some(n=>n.validity.badInput))
      const leave=()=>!dirty()||confirm('Закрыть без сохранения введённых полей?')
      mayExit.set(el,leave)
@@ -206,10 +213,30 @@
       if(!exists())return
       const all=rows()
       d=all?saved(no):null
-      section.innerHTML=part('docFold24',result(db,hits))+
+      const caution=Watch24.rfCaution(d),hazard=LocalDocs29.risk(d,local,hits[0],true)
+      section.innerHTML='<div data-doc-stale role="alert" hidden tabindex="-1"></div>'+
+         (caution?'<p class="docWarn24" data-rf-caution>'+ent(caution)+' Сверьте российский реестр.</p>':'')+
+         (hazard?'<p class="docWarn24" data-archive-risk>'+ent(hazard)+'</p>':'')+
+         part('docFold24',LocalDocs29.render(local,hits,result(db,hits,local),!!db?.received?.length))+
+         part('docPrior29','')+
          compareArea(ctx,d,hits[0]&&!hits[0].ambiguous)+orgArea(d)+
          (d?memory(d):'')+(all?saveArea(d,scope):warn('Личный список недоступен. Проверьте настройки хранения.'))+
          '<p class="docFeedback24" role="status" hidden tabindex="-1"></p>'+top(ctx,all,'card')
+      const prior=section.querySelector('.docPrior29')
+      // Keep the warning next to the file date. Do not crowd out a newer restricted status.
+      const anchor=section.querySelector('.docLocal29')
+      if(anchor&&local?.h?.date<today())anchor.querySelector('h3 + p')?.after(prior)
+      DocHistory29.mount(prior,db,local,documentKey,hits[0],focus)
+      watchCard.set(el,()=>{
+       if(!exists())return
+       try{if(JSON.stringify(saved(no))===JSON.stringify(d))return}catch{}
+       const box=section.querySelector('[data-doc-stale]')
+       if(!box||!box.hidden)return
+       section.querySelectorAll('[data-rf-caution],[data-archive-risk]').forEach(p=>p.hidden=true)
+       box.hidden=false
+       box.innerHTML=warn('Запись в другой вкладке изменилась. Уточните отметку по России. Введённые поля пока сохранены на экране.')+
+         arrow('retry','Обновить карточку')
+      })
       for(const input of section.querySelectorAll('[data-dv]')){
        input.addEventListener('input',()=>{
         if(input.type==='date'&&input.parentElement.classList.contains('docDate25')){
@@ -234,9 +261,10 @@
      }
      const go=async()=>{
       const id=await number(no)
-      const q=await Promise.all([load().catch(()=>null),signature().catch(()=>'')])
+      const q=await Promise.all([load().catch(()=>null),signature().catch(()=>''),LocalDocs29.query(id)])
       if(!exists())return
-      ;[db,scope]=q
+      ;[db,scope,local]=q
+      documentKey=id
       hits=db?lookup(db,id):[]
       if(db)await refresh(db).catch(()=>{})
       await present()
@@ -281,7 +309,12 @@
          const box=el.querySelector('.docFeedback24')
          box.hidden=false
          box.textContent='Поля изменились. Проверьте их и нажмите «Сохранить» ещё раз.'
-        }else state(message(e))
+        }else{
+         watchCard.get(el)?.()
+         const changed=section.querySelector('[data-doc-stale]:not([hidden])')
+         if(changed)focus(changed)
+         else state(message(e))
+        }
        }
       },
       remove:()=>{if(confirm('Удалить этот документ и его историю из списка?'))
@@ -296,7 +329,7 @@
      const el=show('Мои документы',top(ctx,rows(),'list')+notice()+
       (msg?wrap(text(msg)+(undo?arrow('undo','Отменить удаление'):'')):'')+
       note('Личный список в этом браузере. Сроки и результаты ручной проверки вводите по документам.')+
-      part('docList24','<p role="status">Открываем список…</p>')+part('docBottom24',''))
+      part('docBatch29','')+part('docList24','<p role="status">Открываем список…</p>')+part('docBottom24',''))
      let data=[],filterOnly=false,term='',page=0,scope='',attention=false
      const box=el.querySelector('.docList24')
      function draw(){
@@ -355,6 +388,7 @@
       if(n){draw();badge()}
       bottom.innerHTML=coverage(db)+note('Документ мог измениться вне доступного периода. Перед подачей ДТ проверьте полный реестр и ограничения в России.')
      }catch{bottom.innerHTML=warn('Журнал не обновлён. Проверьте сохранение в браузере.')}
+     if(el.isConnected&&data?.length)LocalDocs29.review(el.querySelector('.docBatch29'),no=>card(ctx,no),focus,db)
     }
     function badge(){
      const n=notices()

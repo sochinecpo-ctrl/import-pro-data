@@ -50,6 +50,7 @@ def levels(row,log):
             if not law425 or law425['fault']:return 'archive'
             return 'partial' if law425['sha256']==federal.ANCHORS[federal.LAW_425][4]else'review'
         if k=='tax':
+            if 'subset'in row['taxBackup']:return 'review'
             if not row['taxBackup']['index']:return 'archive'
             counts=federal.counts(row['taxBackup'])
             changed=any(v['sha256'] and v['sha256']!=federal.ANCHORS[j][4] for j,v in items.items()if j!=federal.LAW_425)

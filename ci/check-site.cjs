@@ -21,6 +21,8 @@ async function test(){
         !key.split('/').some(s=>s===''||s==='.'||s==='..')&&!files.has(key))
   files.set(key,sum)
  }
+ const pack='import-pro.zip',file=process.argv[3],has=files.has(pack)
+ check(has===!!file)
  const required=['index.html','status.html','data/manifest.json']
  check(required.every(k=>files.has(k)))
  stage='browser'
@@ -32,7 +34,7 @@ async function test(){
   for(const width of widths){
    stage='load'
    const ctx=await browser.newContext({viewport:{width,height:width===375?812:920},locale:'ru-RU',timezoneId:'Europe/Moscow',
-    serviceWorkers:'block',acceptDownloads:false})
+    serviceWorkers:'block',acceptDownloads:has})
    const seen=new Set()
    const issued=demo.date.split('-').reverse().join('.')
    const warning='Это оценка на '+issued+'. Для другой даты проверьте актуальные ставки и курс. Продолжить на указанную дату?'
@@ -50,7 +52,9 @@ async function test(){
    await ctx.routeWebSocket('**/*',async ws=>{bad++;await ws.close()})
    await ctx.route('**/*',async route=>{
     try{
-     const req=route.request(),url=req.url(),key=url.slice(origin.length)||'index.html'
+     const req=route.request(),url=req.url()
+     const key=has&&url===origin+pack+'?v='+files.get(pack)?pack:url.slice(origin.length)||'index.html'
+     check(key!==pack||stage==='download')
      check(url.startsWith(origin)&&files.has(key)&&req.method()==='GET'&&!req.postData()&&!req.headers().authorization&&!req.headers().cookie)
      const file=path.resolve(dir,key)
      check(fs.realpathSync(file)===file&&file.startsWith(dir+path.sep))
@@ -92,9 +96,52 @@ async function test(){
    await page.goto(origin+'status.html',{waitUntil:'domcontentloaded',timeout:30000})
    await page.waitForFunction(()=>document.getElementById('verified')?.textContent.startsWith('Файлы совпали с сайтом.'))
    check(await fits()&&required.every(k=>seen.has(k))&&await page.locator('#probe').isVisible())
+   check((await page.locator('#save-offline').count())===Number(has)&&!seen.has(pack))
+   if(has&&width===1280){
+    stage='download'
+    const [result]=await Promise.all([page.waitForEvent('download'),page.locator('#save-offline').click()])
+    const parts=await result.createReadStream(),digest=crypto.createHash('sha256')
+    let count=0
+    for await(const chunk of parts){count+=chunk.length;check(count<48000000);digest.update(chunk)}
+    check(seen.has(pack)&&count>0&&digest.digest('hex')===files.get(pack))
+    await result.delete()
+    check(await fits())
+   }
    await ctx.close()
    check(!bad)
    complete++
+  }
+  if(has){
+   stage='offline'
+   check(fs.realpathSync(file)===file&&path.basename(file)==='Import-PRO.html')
+   const ctx=await browser.newContext({viewport:{width:375,height:812},locale:'ru-RU',timezoneId:'Europe/Moscow',
+      serviceWorkers:'block',acceptDownloads:false,offline:true})
+   const trusted=require('node:url').pathToFileURL(file).href
+   ctx.on('request',r=>{if(r.url()!==trusted&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))bad++})
+   await ctx.route(/^https?:/,r=>r.abort())
+   await ctx.routeWebSocket('**/*',async ws=>{bad++;await ws.close()})
+   const page=await ctx.newPage()
+   page.setDefaultTimeout(20000)
+   page.on('pageerror',()=>bad++)
+   const issue=demo.date.split('-').reverse().join('.')
+   page.on('dialog',async d=>{
+    if(d.type()==='confirm'&&d.message()==='Это оценка на '+issue+'. Для другой даты проверьте актуальные ставки и курс. Продолжить на указанную дату?')await d.accept()
+    else{bad++;await d.dismiss()}
+   })
+   await page.goto(trusted,{waitUntil:'domcontentloaded',timeout:35000})
+   await page.waitForFunction(()=>document.documentElement.dataset.startup58==='ok'&&!Feed27.live.loading&&!Feed27.live.cloud.reading)
+   const frozen=await page.evaluate(()=>{
+    const s=Feed27.live,h=s.cloud,r=JSON.parse(document.getElementById('iproSourceReceipt').textContent)
+    return !s.web&&!s.fault&&!s.blocked&&h.offline&&h.failures.length===0&&!!h.trace&&h.log?.day===r.day&&
+       r.format==='ipro-frozen/1'&&r.edition===Feed27.active()&&r.date===official.date&&document.documentElement.dataset.iprLocalJournal==='matched'
+   })
+   check(frozen&&!bad)
+   for(const action of ['demo','costs','calculate'])await page.locator('[data-f53="'+action+'"]:visible').first().click()
+   await page.locator('#tax53').waitFor()
+   const offline=(await page.evaluate(()=>['tax53','cash53','net53'].map(id=>document.getElementById(id).innerText))).map(amount)
+   check(offline.every((v,i)=>v===totals[i])&&offline.length===3&&!bad)
+   await ctx.close()
+   check(!bad)
   }
   process.stdout.write(JSON.stringify({pin,widths,goods:demo.goods,totals,complete,bad}))
  }finally{await browser.close()}

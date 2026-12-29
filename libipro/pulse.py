@@ -271,12 +271,23 @@ def conform_html(eac):
     labels={'review':'нужна сверка архива','limited':'не хватило времени','unavailable':'нет ответа'}
     labels.update(unavailable='выпуск не получен')
     missing=' '.join('За '+ru_date(shift(d,-1))+' — '+labels.get(eac['tried'].get(d),'нет проверенного выпуска')+'.' for d in wanted if d not in covered)
+    from . import doc_archive
+    extra=[o for o in doc_archive.listing(eac).values() if doc_archive.active(o,eac['target'])]
+    earlier=''
+    if extra:
+        count=sum(row['count'] for row in extra)
+        days=len(extra)
+        unit='дней'if 11<=days%100<=14 else 'день'if days%10==1 else 'дня'if 2<=days%10<=4 else 'дней'
+        items=''.join(f'<li>За {ru_date(shift(r["stamp"],-1))} · записей {number(r["count"])}</li>' for r in extra)
+        earlier=(f'<details><summary>Ранние выпуски · {days} {unit}</summary><p>Сохранены изменения за отдельные дни до этой недели. '
+                 f'Записей — {number(count)}. В программе откройте нужный номер и нажмите «Проверить ранние выпуски». '
+                 f'Исходные архивы за ранние даты могут быть уже недоступны на сайте ЕЭК.</p><ul>{items}</ul></details>')
     return f"""<section class="block foot" aria-labelledby="ec"><h2 id="ec">Сертификаты и декларации</h2>
 <p>Изменения ЕАЭС за {ru_date(shift(wanted[-1],-1))} — {ru_date(shift(wanted[0],-1))}. Сверено {len(covered)} из {WINDOW} выпусков. {missing}</p>
 <p>Проверка источника — {reading_time(eac['attempted'])} МСК. Записей в сохранённых выпусках — {number(s['rows'])}.</p>
 <p>Это только изменения. Документы без недавних изменений ищите в полном реестре. Период отсчитывается до начала указанной даты.</p>
 <div class="bar"><a href="{REG}" rel="noreferrer noopener">Полный реестр</a><a href="{CARD}" rel="noreferrer noopener">Карточка ЕЭК</a><a href="./eac.json">Сведения о файлах</a></div>
-<details><summary>Доступность источников и даты</summary>{issuer_label}{census}<ul>{months}</ul></details></section>"""
+<details><summary>Доступность источников и даты</summary>{issuer_label}{census}<ul>{months}</ul></details>{earlier}</section>"""
 
 def last_contact(sync,reserve):
     if not sync:
@@ -286,7 +297,25 @@ def last_contact(sync,reserve):
         return (rounds['at'],f"Повтор · попытка {rounds['last']} из 4. Общий обход № {rounds['full']} завершён {reading_time(rounds['finished'])}.")
     return sync['at'],'Общий обход · попытка '+str(sync['attempt'])+' из 4'
 
-def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
+def offline_box(pin,date,stamp):
+    from .portable import MAX_ZIP
+    require(type(pin)is dict and set(pin)=={'bytes','sha256'}and type(pin['bytes'])is int and
+            0<pin['bytes']<MAX_ZIP and type(pin['sha256'])is str and re.fullmatch('[a-f0-9]{64}',pin['sha256']),FAIL)
+    size=f"{pin['bytes']/1_000_000:.1f}".replace('.',',')
+    src=P(__file__).with_name('portable.js')
+    require(not src.is_symlink()and src.is_file()and 0<src.stat().st_size<10000,FAIL)
+    section=f"""<section id="offline" class="block run" aria-labelledby="offline-title">
+<h2 id="offline-title">Копия для работы без интернета</h2>
+<p>База от {date}. Источники проверяли {ru_date(stamp)}. Копия не обновляется сама.</p>
+<div class="bar"><button class="primary" id="save-offline" type="button" hidden>Скачать ZIP · {size} МБ</button>
+<button id="stop-offline" type="button" hidden>Отменить</button>
+<a id="save-again" hidden>Сохранить ещё раз</a></div>
+<p id="offline-state" role="status" class="muted">Откройте эту страницу на сайте в браузере с включённым JavaScript.</p>
+<p class="muted">В архиве один файл Import-PRO.html. Распакуйте его и откройте в браузере. Ваших инвойсов и расчётов в копии нет.</p>
+</section>"""
+    return section,'\n'+src.read_text('utf8')
+
+def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=None):
     from .status_view import STYLE,LOGO
     a=sb.payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     run=a['source']
@@ -324,7 +353,14 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     pins=dict(manifest=a['manifest'],backup=a['backup'],day=a['day'],edition=a['date'],at=a['at'],origin=run)
     for k in ('troisMeta','eacMeta','printedMeta','guideMeta'):
         if k in a:pins[k]=a[k]
-    js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+'\n})();'
+    section=extra_js=offline_link=''
+    if offline is not None:
+        require(a['day'],FAIL)
+        section,extra_js=offline_box(offline,date,a['day'])
+        STYLE+='\n#offline-state:is(.alarm,.hold){padding:10px 12px;border-radius:10px}#offline [hidden]{display:none}#validation>a{display:inline-flex;align-items:center;padding:7px 4px;min-height:44px;font-size:15px}'
+        pins['portable']=offline
+        offline_link='<a href="#offline">Копия без сети</a>'
+    js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+extra_js+'\n})();'
     require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
     csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
     return f"""<!doctype html>
@@ -341,7 +377,7 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
 <div class="metric"><span class="meta">Проверка источников</span><strong>{reading_time(contact)}</strong><p class="muted">{attempt_text}</p></div>
 <div class="metric"><span class="meta">Сверено разделов</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
 <div id="validation"><p id="verified" class="hold" role="status">Снимок страницы. Текущий выпуск ещё не подтверждён.</p>
-<button type="button" id="reread" hidden>Сверить с сайтом</button></div></div>
+<button type="button" id="reread" hidden>Сверить с сайтом</button>{offline_link}</div></div>
 <section class="block run" aria-labelledby="clock"><div class="line"><h2 id="clock">Об этом отчёте</h2><span class="tag info">{caption}</span></div>
 <p>{op.capitalize()} · начало {reading_time(run['start'])}.</p>
 <div class="bar"><a href="{ACTIONS}/runs/{run['run']}" rel="noreferrer noopener" target="_blank">Запуск № {run['run']} ↗</a>
@@ -356,7 +392,7 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
 <noscript>Для повторной сверки в браузере включите JavaScript или откройте журнал GitHub.</noscript></section>
 <section aria-labelledby="sources"><h2 id="sources" tabindex="-1">Источники по разделам</h2><p class="lead">Откройте строку, чтобы увидеть последнюю успешную сверку и контрольную сумму. Резерв помогает заметить изменения. Для расчёта его недостаточно.</p>
 {view}</section>{printed_html(table)}{register_html(ip)}{conform_html(eac)}{guide_html(guide)}
-<section class="block foot" aria-labelledby="verify"><h2 id="verify">Как проверить выпуск</h2>
+{section}<section class="block foot" aria-labelledby="verify"><h2 id="verify">Как проверить выпуск</h2>
 <p>Основные файлы загружаются по HTTPS. Данные резервного канала HTTP требуют сверки с первоисточником. Если основной источник недоступен, новая сумма на основании резерва не появляется.</p>
 <div>Идентификатор расчётной базы<code>{a['edition']}</code></div>
 <div>Тип события в GitHub<code>{run['event']}</code></div>
@@ -365,31 +401,32 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
 <p class="muted">Результат калькулятора предварительный. Проверка файлов не подтверждает применимость ставок, льгот или мер по вашей декларации.</p></section>
 </main><script>{js}</script></body></html>""".encode('utf8')
 
-def check(data,who,manifest,backup,ip=None,eac=None,table=None,guide=None):
-    require(type(data)is bytes and 0<len(data)<88000 and data==render(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide),FAIL)
+def check(data,who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=None):
+    require(type(data)is bytes and 0<len(data)<88000 and data==render(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide,offline=offline),FAIL)
     return True
 
-def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None,table=None,guide=None):
+def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None,table=None,guide=None,offline=None):
     """Validate the home page and the separate status file as a pair."""
     if sb.OPEN not in doc:
-        require(view is None and expected is None and ip is None and eac is None and table is None and guide is None,FAIL)
+        require(offline is None and view is None and expected is None and ip is None and eac is None and table is None and guide is None,FAIL)
         return doc
     bare=sb.strip(doc,manifest,backup,expected,ip=ip,eac=eac,table=table,guide=guide)
     who=decode(doc.split(sb.OPEN,1)[1].split(sb.LOAD,1)[0])['source']
-    check(view,who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
+    check(view,who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide,offline=offline)
     return bare
 
 def local(folder,doc,expected=None):
     p=P(folder)/'status.html'
     require(not p.is_symlink()and(not p.exists() or p.is_file()and p.stat().st_size<88000),FAIL)
-    from . import trois, conformity, printed, fts_guide
+    from . import trois, conformity, printed, fts_guide, portable
+    offline=portable.local(folder)
     guide=fts_guide.local(folder)
     table=printed.local(folder)
     eac=conformity.local(folder)
     ip=trois.check_pair(*trois.local_files(folder))
     if sb.OPEN not in doc:
-        require(not p.exists()and expected is None and ip is None and eac is None and table is None and guide is None,FAIL)
+        require(offline is None and not p.exists()and expected is None and ip is None and eac is None and table is None and guide is None,FAIL)
         return doc
-    return confirm(doc,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac,table=table,guide=guide)
+    return confirm(doc,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac,table=table,guide=guide,offline=offline)
 
 if __name__=='__main__':raise SystemExit(cli())

@@ -9,6 +9,7 @@ import base64, datetime as dt, gzip, http.client, io, re, time, unicodedata
 import urllib.request, zipfile, zlib
 from .core import MSK, P, Refuse, compressed, day, decode, now, put, raw, require, sha, shift
 from .trois import utc, NoRedirect
+from . import doc_archive as daily_history
 
 ROOT='https://opendata.eaeunion.org/registry-archives/OP35.1_v1.0.1_delta_'
 REG='https://tech.eaeunion.org/tech/registers/35-1'
@@ -281,7 +282,7 @@ def proof(a,b,clock,elapsed):
 
 def verify(m):
     from . import issuers
-    require(type(m)is dict and set(m)=={'format','attempted','target','days','tried','observed','org','orgStatus'} and
+    require(type(m)is dict and set(m)-{'past'}=={'format','attempted','target','days','tried','observed','org','orgStatus'} and
         m['format']==V and type(m['days'])is list and len(m['days'])<=WINDOW,BAD)
     at=utc(m['attempted'])
     require(day(m['target'])==at.astimezone(MSK).date().isoformat(),BAD)
@@ -311,6 +312,7 @@ def verify(m):
         require(type(view)is dict and set(view)=={'eaeu','rf'}and check_ui(view['eaeu']) and
          type(view['rf'])is dict and set(view['rf'])==set(FSA) and
          all(x in ('unknown','unavailable','page')for x in view['rf'].values()),BAD)
+    daily_history.listing(m)
     return m
 
 def summary(m):
@@ -326,12 +328,15 @@ def check_files(meta,files):
     if meta is None:
         require(not files,BAD)
         return None
-    require(type(meta)is bytes and 0<len(meta)<=7600,BAD)
+    require(type(meta)is bytes and 0<len(meta)<=daily_history.META_MAX,BAD)
     m=verify(decode(meta))
     org=m['org']
     names={path(s['stamp'])for s in m['days']}
+    history=daily_history.listing(m)
+    names.update(history)
     if org is not None:names.add(issuers.FILE)
-    require(raw(m)==meta and set(files)==names,BAD)
+    require(raw(m)==meta and set(files)==names and ('past'in m or len(meta)<=7600),BAD)
+    for k,d in history.items():daily_history.validate(d,files[k])
     for slot in m['days']+([org]if org is not None else []):
         x=files[issuers.FILE if slot is org else path(slot['stamp'])]
         require(len(x)==slot['bytes'] and sha(x)==slot['sha256'],BAD)
@@ -340,16 +345,17 @@ def check_files(meta,files):
     return m
 
 def group(k):
-    return bool(re.fullmatch(r'eac-[0-7]\.json\.gz',k))
+    return bool(re.fullmatch(r'eac-[0-7]\.json\.gz',k)or daily_history.NAME.fullmatch(k))
 
 def local(home):
     root=P(home)
     p=root/META
     require(not p.is_symlink(),BAD)
-    if p.exists():require(p.is_file()and p.stat().st_size<=7600,BAD)
+    if p.exists():require(p.is_file()and p.stat().st_size<=daily_history.META_MAX,BAD)
     files={}
-    for item in root.glob('eac-*.json.gz'):
-        require(group(item.name)and item.is_file()and not item.is_symlink()and 0<item.stat().st_size<=PACK_MAX,BAD)
+    for item in root.glob('eac-*'):
+        cap=daily_history.MAX_BYTES if daily_history.NAME.fullmatch(item.name) else PACK_MAX
+        require(group(item.name)and item.is_file()and not item.is_symlink()and 0<item.stat().st_size<=cap,BAD)
         files[item.name]=item.read_bytes()
     return check_files(p.read_bytes()if p.exists()else None,files)
 
@@ -451,6 +457,7 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
     report=verify(dict(format=V,target=utc(attempted).astimezone(MSK).date().isoformat(),attempted=attempted,
                        days=sorted(ready.values(),key=lambda o:o['stamp'],reverse=True),tried=tried,observed=observed,
                        org=org,orgStatus=orgstatus))
+    packets.update(daily_history.retain(state,prev,report,operation,path,unpack))
     check_files(raw(report),packets)
     for k,b in packets.items():
         put(dest/k,b,immutable=True)
@@ -465,6 +472,7 @@ def validate_site(folder,state,entry,started):
     if m is None:return
     require(utc(started)<=utc(m['attempted'])<=utc(entry['at']),BAD)
     require((P(state)/META).read_bytes()==raw(m),BAD)
+    require(len(daily_history.previous(state,m))==len(m.get('past',[])),BAD)
     from . import issuers
     org=m['org']
     for o in m['days']+([org] if org is not None else []):

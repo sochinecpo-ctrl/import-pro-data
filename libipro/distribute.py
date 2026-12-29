@@ -11,7 +11,7 @@ H=r'[a-f0-9]{64}'
 OBJ=r'(?:snapshots|deltas|diff)/\d{4}-\d\d-\d\d-'+H+r'\.json\.gz'
 FOLDER=H+r'-[a-f0-9]{12}'
 NAMES=re.compile(r'state/(?:'
-    r'SHA256SUMS\.txt|trois\.json\.gz|fts-guide\.json\.gz|ett-table\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|(?:joblog|daily-index|health)\.json'
+    r'SHA256SUMS\.txt|trois\.json\.gz|fts-guide\.json\.gz|ett-table\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|eac-log-[0-5][0-9]\.bin|(?:joblog|daily-index|health)\.json'
     r'|history/(?:releases|entries|pending|declined)/'+H+r'\.json'
     r'|public/(?:changelog\.md|manifest\.json)'
     r'|(?:history|public)/'+OBJ+
@@ -39,6 +39,9 @@ def restore_web(folder,pin):
     published=pulse.local(root,published)
     b=TAG.sub(inject,published)
     require(tuple(found)==PARTS and sha(b)==pin,'Сайт не соответствует целой автономной копии')
+    if (root/'import-pro.zip').exists():
+        from . import portable
+        portable.verify(root,b,homepage.read_bytes())
     return b
 def webify(folder,pin):
     """Preserve the calculator byte for byte. Hosted status is verified separately."""
@@ -73,7 +76,13 @@ def webify(folder,pin):
         ip=trois.check_pair(*trois.local_files(root))
         docs=conformity.local(root)
         b=sitebadge.insert(b,event,*site_inputs,ip=ip,eac=docs,table=table,guide=guide)
-        put(root/'status.html',pulse.render(event,*site_inputs,ip=ip,eac=docs,table=table,guide=guide),immutable=True)
+        from . import portable
+        archive=portable.prepare(root,homepage.read_bytes(),event,*site_inputs,ip=ip,eac=docs,table=table,guide=guide)
+        dest=root/portable.FILE
+        require(not dest.is_symlink()and not dest.exists(),portable.FAIL)
+        if archive is not None:put(dest,archive,immutable=True)
+        put(root/'status.html',pulse.render(event,*site_inputs,ip=ip,eac=docs,table=table,
+            guide=guide,offline=portable.info(archive)),immutable=True)
     put(homepage,b)
     seal_files(root)
     restore_web(root,pin)
@@ -107,7 +116,7 @@ def program(where):
             'Изменена программа')
     return target,meta['sha256']
 
-PUBLIC=re.compile(r'(?:index\.html|status\.html|reserve\.json|fts-guide\.json(?:\.gz)?|ett-table\.json(?:\.gz)?|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
+PUBLIC=re.compile(r'(?:import-pro\.zip|index\.html|status\.html|reserve\.json|fts-guide\.json(?:\.gz)?|ett-table\.json(?:\.gz)?|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|eac-log-[0-5][0-9]\.bin|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
                   r'|supplements/(?:exchange|practice|quotas|acts|sugar|checks)-'+H+r'\.json\.gz))')
 CHECK='SHA256SUMS.txt'
 def seal_files(folder,*,state=False,verify=False):

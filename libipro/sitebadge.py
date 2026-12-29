@@ -195,7 +195,7 @@ STYLE_BLOCKS=(
     (b'css',b'[',b"].join('\\n')",(b'.iprBox.iprBox',b'.iprBody ',b'.iprPortal',b'.iprRead',b'padding:',b'display:',b'line-height:',b'summary',
         b'font-size:',b'overflow-wrap:anywhere',b'text-align:left',b'min-height:44px',b'align-items:center',
         b'font-weight:',b'border-radius:',b'background:',b'margin:',b'color:',b'border:1px',b'14px',b'px ')),
-    (b'handStyle',b'`',b'`',(b'#flow53.embedded58',b'!important',b'font-size:',b'line-height:',b'.f-body:has(#thumb264)',b'.f-titleline',b'.bill58',b'.landing58',b'.money58')),
+    (b'handStyle', b'`', b'`', (b' #flow53.embedded58', b'!important', b'.f-body:has(#thumb264) .f-fact', b'font-size:', b'line-height:1', b'media screen and (max-width:640px)', b'.bill58 .money58', b'.f-titleline', b'{display:', b'padding', b'margin:0', b'.landing58 ', b'height:', b'grid-template-columns:minmax(0,', b'grid-column:', b'max-width:100%', b';overflow-wrap:anywhere', b'.iprOneLabel', b'#thumb264:not([open]) ', b'[data-f53=edit]>span', b';grid-row:')),
     (b'shortcutStyle',b'[',b"].join('\\n')",(b'#window58 #cloudPanel272 ',b'.iprShortcuts')),
     (b'compactVersion',b'[',b"].join('')",(b'#window58 #cloudPanel272 ',b'.iprVersion')),
 )
@@ -211,7 +211,9 @@ def pack_css(js):
         code=css
         suffix=b''
         markers=(b'~',b'|',b'^',b'?',b'&',b'Q',b'X',b'Z',b'J',b'D',b'E',b'G',b'H',b'K',b'M',b'O',b'S',b'U',b'V',b'W',b'Y')
-        require(len(words)<=len(markers),BAD)
+        if name==b'handStyle':
+            markers=tuple(bytes([t])for t in b'~|^?&QXZJDEGAKBCSUVFY')
+        require(len(words)<=len(markers)==len(set(markers)),BAD)
         for token,word in zip(markers,words):
             require(token not in css and word in css,BAD)
             code=code.replace(word,token)
@@ -248,9 +250,16 @@ def display_source(*,with_table=False,with_guide=False):
     require(b'</script' not in joined.lower() and END not in joined and b'\r'not in joined,BAD)
     return compact_source(without_notes(pack_css(joined)))
 
+def receipt_limit(eac):
+    # Preserve the original cap for the entire page badge apart from the
+    # optional verified list of daily receipts. All data is still rebuilt
+    # and compared byte for byte during readback.
+    rows=eac.get('past') if type(eac)is dict else None
+    return 16000+(min(len(raw(rows)),36000) if type(rows)is list and len(rows)<=60 else 0)
+
 def marker(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     info=raw(payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide))
-    require(b'<' not in info and b'>' not in info and len(info)<16000,BAD)
+    require(b'<' not in info and b'>' not in info and len(info)<receipt_limit(eac),BAD)
     return OPEN+info+LOAD+display_source(with_table=table is not None,with_guide=guide is not None)+CLOSE
 
 PIN=re.compile(rb'const expected=(\[\[[0-9]+,"[0-9a-f]{64}"\](?:,\[[0-9]+,"[0-9a-f]{64}"\]){5,7}\])\n')
@@ -274,7 +283,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1313070,'e77db6bee62f8da6922a4861cd053e28cadfbb05bf59d682bf03e39cb81bf987']
+DISPLAY_NEW=[1376757,'823db3855172e65a861b5a190e226a96f5979cdf69ecb7ce3d8d3eb9ec1073f5']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -444,7 +453,7 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     require(html.count(OPEN)==html.count(LOAD)==html.count(CLOSE)==1,BAD)
     prefix,_,tail=html.partition(OPEN)
     info,_,after=tail.partition(LOAD)
-    require(len(info)<16000 and LOAD in html and after.endswith((CLOSE+END,CLOSE+END+b'\n',CLOSE+END+b'\r\n')),BAD)
+    require(len(info)<receipt_limit(eac) and LOAD in html and after.endswith((CLOSE+END,CLOSE+END+b'\n',CLOSE+END+b'\r\n')),BAD)
     r=decode(info)
     require(type(r)is dict and 'source'in r,BAD)
     original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)

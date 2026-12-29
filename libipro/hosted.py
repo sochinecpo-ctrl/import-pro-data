@@ -150,6 +150,9 @@ def finish(root,env,started,at):
             require(read(site/'reserve.json')==entry['reserve'],'Публикуется другое наблюдение РФ')
         if (root/RECENT).is_file():
             pulse.local(site,(site/'index.html').read_bytes(),started)
+            if 'import-pro.zip'in inventory:
+                from .distribute import restore_web
+                restore_web(site,read(root/'dist/app.json')['sha256'])
         else:require('status.html'not in inventory,pulse.FAIL)
         data=verify_data_files(current,inventory)
         require(all((site/k).stat().st_size==n for k,n in data.items()),'Размер данных отличается от манифеста')
@@ -267,11 +270,14 @@ def web_read(expected,reader,tag):
     # Check the ordinary path too. A new cache-busted feed alone is insufficient.
     table=reader(CHECK,1_000_000,tag)
     files=remote_map(table,expected)
-    size=0; desc=None; lengths={}; badge_files={}
+    size=0; desc=None; lengths={}; badge_files={}; offline=None
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
         if k in ('index.html','data/manifest.json','reserve.json','status.html','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz')or k.startswith('eac-'):badge_files[k]=b
+        if k=='import-pro.zip':
+            from . import portable
+            offline=portable.info(b)
         if k in lengths:require(len(b)==lengths[k],'Размер опубликованных данных не совпал')
         size+=len(b);require(size<TOTAL,'Сайт превысил контрольный размер')
         if k=='reserve.json':
@@ -289,8 +295,8 @@ def web_read(expected,reader,tag):
     guide=fts_guide.check_pair(badge_files.get(fts_guide.META),badge_files.get(fts_guide.FILE))
     table_meta=printed.check_pair(badge_files.get(printed.META),badge_files.get(printed.FILE))
     pulse.confirm(html,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),
-                  ip=ip,eac=eac,table=table_meta,guide=guide)
-    for key in ('data/manifest.json','index.html','reserve.json','status.html','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz',*sorted(packets)):
+                  ip=ip,eac=eac,table=table_meta,guide=guide,offline=offline)
+    for key in ('data/manifest.json','index.html','reserve.json','status.html','import-pro.zip','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz',*sorted(packets)):
         if key not in files:continue
         require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')

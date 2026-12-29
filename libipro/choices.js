@@ -2,7 +2,7 @@
    // select in the tab order and leave option labels, codes and values intact.
    ;(()=>{
     if(!window.CSS?.supports?.('display','grid')||!CSS.supports('selector(:has(*))'))return
-    const ids='select:is(#term53,#view56,#v271filter,#placeOf58,#pairOriginA58,#pairOriginB58,#v22_diff,#q18_origin,[id^="w8-goods-"][id$="-origin"])'
+    const ids='select:is(#a272Filter,#a272At,#a272Source,#a272Scope,#a272Who,#term53,#view56,#v271filter,#placeOf58,#pairOriginA58,#pairOriginB58,#v22_diff,#q18_origin,[id^="w8-goods-"][id$="-origin"])'
     const canvas=document.createElement('canvas').getContext('2d')
     if(!canvas)return
     let pending=false
@@ -30,7 +30,7 @@
      for(const el of document.querySelectorAll(ids)){
       if(!active.has(el)){sizes?.observe(el);active.add(el)}
       const host=el.parentElement
-      if(!host?.matches('label,.which19')||!el.getClientRects().length||el.multiple)continue
+      if(!host?.matches('label,.which19,.a-field')||!el.getClientRects().length||el.multiple)continue
       const style=getComputedStyle(el),txt=el.selectedOptions[0]?.label.trim().replace(/\s+/gu,' ')||''
       const width=el.clientWidth-parseFloat(style.paddingLeft)-Math.max(24,parseFloat(style.paddingRight))
       canvas.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily

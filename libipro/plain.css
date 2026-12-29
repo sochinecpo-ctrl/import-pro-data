@@ -235,3 +235,4 @@
  #hub58:has(#stage58:not([hidden]) #flow53.embedded58[open].bill58 #basis26:not([hidden])) #status58 .status58:has(.aboutData29)>:not(.aboutData29){display:none!important}
  #hub58:has(#stage58:not([hidden]) #flow53.embedded58[open].bill58 #basis26:not([hidden])) #status58 button.status58 .aboutData29{display:inline-flex;align-items:center;min-height:44px}
 }
+#atlas272 .a-case31:not([open]) .a-less31,#atlas272 .a-case31[open] .a-short31{display:none}

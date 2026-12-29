@@ -70,6 +70,28 @@ def page(html,kind):
     require(kind in layout and tuple(parser.ids)==layout[kind] and parser.block is None,FAIL)
     return syntax(parser.sources)
 
+def _local_html(root,folder):
+    # Only the already reconstructed single public member. Do not use extractall.
+    from . import portable as a
+    from .core import P, put
+    from zipfile import ZipFile, BadZipFile, ZIP_DEFLATED
+    file=root/'site'/a.FILE
+    require(not file.is_symlink(),a.FAIL)
+    if not file.exists():return []
+    require(file.is_file()and 0<file.stat().st_size<a.MAX_ZIP,a.FAIL)
+    try:
+        with ZipFile(file)as z:
+            require(z.namelist()==[a.MEMBER]and not z.comment,a.FAIL)
+            m=z.infolist()[0]
+            require(m.compress_type==ZIP_DEFLATED and 0<m.file_size<a.MAX_HTML and
+                    not(m.flag_bits or m.extra or m.comment or m.header_offset),a.FAIL)
+            body=z.read(m)
+            require(len(body)==m.file_size and a.as_zip(body)==file.read_bytes(),a.FAIL)
+    except (OSError,BadZipFile,RuntimeError,NotImplementedError)as e:raise Refuse(a.FAIL)from e
+    target=P(folder).resolve()/a.MEMBER
+    put(target,body,immutable=True,private=True)
+    return [str(target)]
+
 def check_browser(root,pin,timeout=120):
     """Verify the demo and the source report offline, before committing the journal."""
     from .core import read, decode
@@ -80,11 +102,15 @@ def check_browser(root,pin,timeout=120):
             expected['goods']==100 and len(expected['totals'])==3,FAIL)
     env={k:os.environ[k]for k in envkeys if k in os.environ}
     try:
-        p=subprocess.run(['node',str(code),pin],env=env,cwd=root,timeout=timeout,capture_output=True)
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory()as folder:
+            args=_local_html(root,folder)
+            p=subprocess.run(['node',str(code),pin,*args],env=env,cwd=root,timeout=timeout,capture_output=True)
     except (OSError,subprocess.TimeoutExpired):
         raise Refuse('Браузерная проверка выпуска прервана')from None
     steps={b'browser':'запуск Chromium и версия Playwright',b'files':'состав файлов',b'load':'запуск страницы',b'invoice':'пример инвойса',
-           b'expenses':'расходы и предупреждение о дате',b'totals':'итоги примера',b'status':'журнал проверки'}
+           b'expenses':'расходы и предупреждение о дате',b'totals':'итоги примера',b'status':'журнал проверки',
+           b'download':'скачивание автономной копии',b'offline':'открытие программы без интернета'}
     require(p.returncode==0 and 0<len(p.stdout)<400,
             'Браузерная проверка не пройдена · '+steps.get(p.stderr.strip(),'проверьте запуск Chromium'))
     try:
@@ -105,5 +131,7 @@ def verify(root,pin,update):
         q=check_browser(root,pin)
         amounts=' / '.join(v.replace('.',',') for v in q['totals'])
         title+=f" В Chromium на ширинах 375 и 1280 проверены {q['goods']} товаров и журнал. Суммы в рублях в порядке «платежи / бюджет / себестоимость» · {amounts}."
+        if (site/'import-pro.zip').is_file():
+            title+=' Проверены загрузка ZIP, автономный запуск и три итога без сети.'
     require(pin==seal_files(site,verify=True)['sha256'],FAIL)
     return title
