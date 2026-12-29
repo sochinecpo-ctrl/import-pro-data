@@ -163,8 +163,8 @@
   if(!strip||!handheld.matches)return
   const warning=document.querySelector('#status58 [data-w58="data"]')
   const label=warning?.querySelector('.summaryDay26')?.textContent
-  const value=label?[warning.querySelector(':scope > span')?.firstChild?.textContent,label].filter(Boolean).join(' · '):
-    warning?.innerText.split(/\s*·\s*[a-f0-9]{7,64}\s*$/i)[0].replace(/\s+/g,' ').trim()
+  const value=document.getElementById('status58')?.dataset?.day36||(label?[warning.querySelector(':scope > span')?.firstChild?.textContent,label].filter(Boolean).join(' · '):
+    warning?.innerText.split(/\s*·\s*[a-f0-9]{7,64}\s*$/i)[0].replace(/\s+/g,' ').trim())
   let banner=form.querySelector('.iprHintMobile')
   if(!value){banner?.remove()}
   else{
@@ -173,7 +173,7 @@
     banner.className='iprHintMobile'
     strip.after(banner)
    }
-   const hide=form.matches('.bill58')&&form.querySelector('#basis26:not([hidden])')?'false':'true'
+   const hide='false'
    if(banner.getAttribute('aria-hidden')!==hide)banner.setAttribute('aria-hidden',hide)
    if(banner.textContent!==value)banner.textContent=value
    banner.classList.toggle('iprNeutral',!warning.classList.contains('accent58'))
@@ -199,7 +199,7 @@
   if(changes.some(m=>m.target.nodeType===1&&!m.target.closest('.iprHintMobile,.iprOneLabel')&&
       (m.target.closest('#status58,#flow53,#stage58')||m.target.matches('#hub58,#paper58,body'))))later()
  })
- watch.observe(document.body,{subtree:true,childList:true})
+ watch.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-day36']})
  handheld.addEventListener('change',later)
  updateForm()
  document.addEventListener('focusin',e=>{

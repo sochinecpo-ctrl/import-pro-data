@@ -59,6 +59,80 @@ const DayRates34=(()=>{
   return {row:b||a||null,source:b?(Feed27.live.cloud.log.day===d?'daily':'series'):a?'edition':'none'}
  }
  function bank(d){return pick(d).row}
+ // A release can be certified only by this run's dated journal, the 15 sets
+ // of receipts and all five auxiliary files already checked by Feed27. A
+ // stored edition or a current exchange rate is never sufficient on its own.
+ const groups36=['tariff','register','trade','preferences','seasons','monthly','classification',
+   'restrictions','quota','fx','tax','gov','documents','practice','acts']
+ const aux36=['exchange','sugar','quotas','acts','practice']
+ function sameDay36(at,t){
+  const n=Date.parse(at)
+  return Number.isFinite(n)&&new Date(n+10800000).toISOString().slice(0,10)===t
+ }
+ function ready36(m,t){
+  const z=Feed27.live,c=z.cloud,r=m?.sync
+  if(!r||!day(t)||r!==c?.log||m!==z.remote||!z.web||!z.online||z.fault||z.blocked||c.offline||
+     c.reading||c.failures.length||m.date!==t||r.day!==t||!sameDay36(r.started,t)||!sameDay36(r.at,t)||m.head!==r.head||m.event==='rollback'||
+     !['published','unchanged'].includes(r.status)||r.steps?.tariff?.count!==m.codes||
+     !r.trace?.sha256||r.trace.asOf!==t||c.trace?.meta?.sha256!==r.trace.sha256||c.trace?.data?.day!==t)return false
+  const steps=r.steps,events=c.trace.data.sources
+  if(!steps||Object.keys(steps).length!==groups36.length||!events||Object.keys(events).length!==groups36.length)return false
+  if(!groups36.every(k=>{
+   const row=steps[k]
+   return row?.state==='ok'&&row.reason===''&&row.last===row.checked&&sameDay36(row.checked,t)&&
+    row.checked>=r.started&&row.checked<=r.at&&row.count>0&&row.seen>0&&
+    Array.isArray(events[k])&&row.seen===events[k].length
+  }))return false
+  if(!aux36.every(k=>r.layers?.[k]?.asOf===t&&r.layers[k].sha256&&
+       c.aux?.[k]?.meta?.asOf===t&&c.aux[k].meta.sha256===r.layers[k].sha256&&c.aux[k].data))return false
+  return receipts(c.aux.exchange.data,r,events.fx)
+ }
+ // The site badge is validated separately from the data client. Require
+ // the rendered page to refer to the same run as the active edition.
+ let receiptSource36='',stamp36=null
+ function todayReady36(){
+  const z=Feed27.live,m=z.remote,t=today()
+  if(!z.web||z.pending||z.loading||z.busy||t!==official.date||!m||m.head!==Feed27.installed()||
+     m.head!==Feed27.active()||document.documentElement.dataset.iprEdition!=='valid'||!ready36(m,t))return false
+  const raw=document.getElementById('iproSourceReceipt')?.textContent
+  if(!raw)return false
+  if(receiptSource36!==raw){
+   receiptSource36=raw;stamp36=null
+   try{stamp36=JSON.parse(raw)}catch{return false}
+  }
+  const a=stamp36
+  return a?.format==='ipro-display/1'&&a.day===t&&a.date===t&&a.edition===m.head&&
+   a.release===m.release&&a.codes===m.codes&&a.passed===15&&a.at===m.sync.at&&a.outcome===m.sync.status&&
+   same(official.fx8?.[t],z.cloud.aux.exchange.data.row)
+ }
+ function status36(){
+  const z=Feed27.live,c=z.cloud,r=c?.log,stamp=document.documentElement.dataset.iprEdition
+  if(official.date>today())return 'Проверьте дату устройства'
+  if(!z.web)return 'Копия без автообновления'
+  if(stamp==='mismatch')return 'Обновите страницу'
+  if(z.blocked)return 'База не прошла проверку'
+  if(z.loading||z.busy||c?.reading)return 'Проверяем источники…'
+  if(z.fault||z.online===false||c?.offline||stamp==='offline')return 'Нет свежего подтверждения'
+  if(!r||r.day!==today())return 'Нет проверки за '+fmtDate8(today())
+  if(c.failures.length||!c.trace)return 'Сверьте файлы в журнале'
+  if(z.pending)return z.pending.event==='rollback'?'Проверьте отзыв базы':'Есть новая редакция'
+  const missing=k=>r.steps[k]?.state==='error'&&r.steps[k].reason==='network'
+  const portal=['gov','tax','documents'].some(missing)
+  if(missing('classification'))return portal?'ФТС и правовой портал не ответили':'ФТС не ответила'
+  if(portal)return 'Правовой портал не ответил'
+  if(missing('fx'))return 'Нет ответа Банка России'
+  if(Object.values(r.steps).some(k=>k.state==='error'))return 'В журнале есть ошибки'
+  if(r.steps.tariff?.state==='review')return 'Ставки требуют сверки'
+  if(r.status==='review')return 'Изменения требуют сверки'
+  if(r.status==='rollback')return 'Действует откат базы'
+  return 'Нет подтверждения на сегодня'
+ }
+ function stop36(d){
+  if(d!==today()||todayReady36())return ''
+  const live=Feed27.live
+  if(!live.web)return 'Для расчёта на сегодня откройте сайт и проверьте обновление.'
+  return status36().replace(/…$/,'')+'. Итог на '+fmtDate8(d)+' закрыт.'
+ }
  function reason(d){
   if(!day(d))return 'Укажите дату регистрации ДТ.'
   if(d>today())return 'Эта дата ещё не наступила. Итог закрыт.'
@@ -67,7 +141,7 @@ const DayRates34=(()=>{
   if(d!==official.date)return z.row?'Ставки на '+fmtDate8(d)+' не подтверждены. Итог закрыт.':
     'На '+fmtDate8(d)+' нет полного комплекта ставок и курсов. Итог закрыт.'
   if(!z.row||!valid(official.fx8?.[d],d))return 'Нет подтверждённого курса ЦБ в этой редакции. Итог закрыт.'
-  return ''
+  return stop36(d)
  }
  function guard(s){
   const d=s?.date
@@ -156,5 +230,5 @@ const DayRates34=(()=>{
   }
   draw()
  }
- return Object.freeze({guard,valid,check,receipts,value,bank,pick,phrase,reason,linkTo,view,draw,roubles,panel,retry})
+ return Object.freeze({guard,ready36,todayReady36,status36,stop36,valid,check,receipts,value,bank,pick,phrase,reason,linkTo,view,draw,roubles,panel,retry})
 })()

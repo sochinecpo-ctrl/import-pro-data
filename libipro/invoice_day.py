@@ -1,4 +1,4 @@
-"""Keep the date in the invoice header separate from a selected declaration day."""
+"""Separate invoice, declaration and archive dates. Accept only verified daily data."""
 from .plain_view import utility
 
 CORE = (
@@ -8,6 +8,12 @@ CORE = (
   " function awaitingInvoice35(x){\n  return x.type==='import-pro-invoice'&&x.v===1&&x.demo===false&&x.awaitingDate35===true&&!Object.hasOwn(x,'history')&&\n   typeof x.edition27==='string'&&/^[a-f0-9]{64}$/.test(x.edition27)&&date18(x.asOf27)&&date18(x.base)&&\n   x.asOf27<=today()&&x.base<=today()&&x.base!==x.asOf27\n }\n function pinInvoice(x,receipt){"),
  ("return Object.freeze({main,mainId,current,exact,pinInvoice,apply,block,",
   "return Object.freeze({main,mainId,current,exact,pinInvoice,awaitingInvoice35,apply,block,"),
+ ("   if(!m.sync||m.event!=='update'||!['published','unchanged'].includes(m.sync.status)||!conn||live.blocked)return false",
+  "   if(!m.sync||m.event!=='update'||!conn||!DayRates34.ready36(m,dayMSK(Date.now())))return false"),
+ ("   async apply(m){if(trigger&&live.pending===m&&canAuto(m))await trigger(m,()=>!gesture&&!live.blocked&&live.remote===m)},",
+  "   async apply(m){if(trigger&&live.pending===m&&canAuto(m))await trigger(m,()=>!gesture&&DayRates34.ready36(m,dayMSK(Date.now())))},"),
+ ("  const clock=live.cloud.log",
+  "  const clock=live.cloud.log\n  if(s?.date===official.date&&s.date===today()){\n   const hold36=DayRates34.stop36(s.date)\n   if(hold36)return hold36\n  }"),
 )
 
 DISPLAY = (
@@ -44,7 +50,7 @@ DISPLAY = (
  ("     fresh.q=prepared(fresh.c.rows);fresh.a=checked(fresh.q)",
   "     fresh.q=prepared(fresh.c.rows,own.q.date);fresh.a=checked(fresh.q)"),
  ("   function recheckInvoice272(){",
-  "   function updateDay35(roll=false){\n    if(!own||ask||warning||loading||isRestoring58||Feed27.restriction272()||own.q.pin27!==edition17)return\n    const q=own.q,day=q.date,mark=JSON.stringify([day,today(),edition17,DayRates34.pick(day),DayRates34.guard(q),Editions27.block(q)])\n    if(!roll&&own.dayMark35===mark)return\n    const lost=!!(DayRates34.guard(q)||Editions27.block(q))&&(own.a?.r||active?.a?.r)\n    const expired=stage>1&&day!==today()&&own.dateOk264!==today()\n    const original=own.dayMark35\n    own.dayMark35=mark\n    if(!lost&&!expired&&!original&&!roll)return\n    if(lost||expired){\n     if(dialog.open)close58(false)\n     active=null;stage=1;own.agreed=false;own.pageOk263=false;own.dateOk264=''\n     if(day<=today()&&official.date<=today())own.a=checked(q)\n     else own.a=inspect({S:q,result:null,bad8:[[0,'date','Дата расчёта ещё не наступила.']]})\n     if(current==='issues')current='invoice'\n     if(root.open)paint(false)\n    }else if(stage===1&&root.open&&$('dates61')){\n     $('dates61').outerHTML=timing61(own)\n    }\n   }\n   document.addEventListener('ipro:roll-day',()=>updateDay35(true))\n   function recheckInvoice272(){"),
+  "   function updateDay35(roll=false){\n    if(!own||ask||warning||loading||isRestoring58||Feed27.restriction272()||own.q.pin27!==edition17)return\n    if(own.q.date===today()&&(feedState27.busy||feedState27.cloud.reading))return\n    const q=own.q,day=q.date,mark=JSON.stringify([day,today(),edition17,DayRates34.pick(day),DayRates34.guard(q),Editions27.block(q)])\n    if(!roll&&own.dayMark35===mark)return\n    const lost=!!(DayRates34.guard(q)||Editions27.block(q))&&(own.a?.r||active?.a?.r)\n    const expired=stage>1&&day!==today()&&own.dateOk264!==today()\n    const original=own.dayMark35\n    own.dayMark35=mark\n    const hold=DayRates34.guard(q)||Editions27.block(q)\n    // A late receipt may unblock this one date. Keep the original rows, costs\n    // and selected day. Never apply a new edition to an open shipment.\n    if(!lost&&!expired&&stage===1&&root.open&&day===today()&&day===official.date&&\n      own.a.dayHold36!==hold&&!own.a.r&&!dialog.open){\n     own.a=checked(q)\n     if(current==='issues'&&!hold)current='invoice'\n     paint(false)\n     return\n    }\n    if(!lost&&!expired&&!original&&!roll)return\n    if(lost||expired){\n     if(dialog.open)close58(false)\n     active=null;stage=1;own.agreed=false;own.pageOk263=false;own.dateOk264=''\n     if(day<=today()&&official.date<=today())own.a=checked(q)\n     else own.a=inspect({S:q,result:null,bad8:[[0,'date','Дата расчёта ещё не наступила.']]})\n     if(current==='issues')current='invoice'\n     if(root.open)paint(false)\n    }else if(stage===1&&root.open&&$('dates61')){\n     $('dates61').outerHTML=timing61(own)\n    }\n   }\n   document.addEventListener('ipro:roll-day',()=>updateDay35(true))\n   function recheckInvoice272(){"),
  ("    if(!own){heldInvoice272=null;return}",
   "    if(!own){heldInvoice272=null;return}\n    updateDay35()"),
  ("     delete next.history",
@@ -77,4 +83,6 @@ DISPLAY = (
   "+' · дата ДТ '+dateLabel(q.base)+(q.demo?"),
  ("fmt(q.value)+' '+q.currency+' · '+nowLabel(q.at)",
   "fmt(q.value)+' '+q.currency+' · ДТ '+dateLabel(q.base)+' · сохранено '+nowLabel(q.at)"),
+ ("  return {r,common,counts,needs,lines,n,nb:unique(S.goods",
+  "  return {dayHold36:dayIssue35,r,common,counts,needs,lines,n,nb:unique(S.goods"),
 )

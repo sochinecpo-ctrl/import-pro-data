@@ -84,7 +84,9 @@ JS="""
      if(!different&&e.contains(document.activeElement))dialog.querySelector('button')?.focus({preventScroll:true})
      e.hidden=!different
     })
-    if(inDesk())status()
+    if(inDesk())sync27()
+    else DayRates34.draw()
+    redrawQuotes34()
    }
    let releaseRead27=0
    function receiptPoll27(){
@@ -101,15 +103,17 @@ JS="""
     const age=Date.now()-s.cloud.lastRead
     if(age>=1800000||age<0)void Feed27.check()
    }
-   function verifiedDay22(){
-    if(document.documentElement.dataset.iprEdition!=='valid')return false
-    const z=feedState27,s=z.cloud,r=s.log,day=today()
-    if(!z.web||!z.online||z.pending||z.loading||z.busy||z.fault||z.blocked||s.reading||s.offline||
-     s.failures.length||!s.trace||!r||!['published','unchanged'].includes(r.status)||
-     day!==official.date||day!==r.day||r.head!==Feed27.active()||r.head!==Feed27.installed()||
-     r.head!==z.remote?.head||r.trace?.sha256!==s.trace?.meta?.sha256)return false
-    const rows=Object.values(r.steps)
-    return rows.length===15&&rows.every(a=>a.state==='ok'&&a.seen>0&&a.count>0&&a.last===a.checked)
+   function verifiedDay22(){return DayRates34.todayReady36()}
+   function ribbon36(ok){
+    const day=own?.q?.date,db=official.date,now=today()
+    if(pageChanged27())return 'Версии файлов различаются. Обновите страницу.'
+    if(day>now||db>now)return 'Проверьте дату устройства'
+    if(own?.demo||own?.learn58)return 'Учебный пример · '+dateLabel(db)
+    if(day&&day===db&&day<now){
+     return 'Архив '+dateLabel(db)+' · база на сегодня не подтверждена'
+    }
+    if(day&&day!==db)return 'На '+dateLabel(day)+' итог закрыт'
+    return ok?'Ставки и курс на '+dateLabel(db):'На '+dateLabel(now)+' итог закрыт'
    }
    function sourceMeter22(r){
     const steps=Object.values(r.steps),ok=steps.filter(x=>x.state==='ok').length
@@ -187,7 +191,8 @@ LABELS=(
  ("const barEl=$d('status'),shape=JSON.stringify([oldDate,basis,warn,!!n,!!warning,savedOK58()])",
   """const short22=plainHome22(),fold22=joinJournal22()
     const journal22=(fold22?journalButton22():'')+Docs24.mark()
-    const barEl=$d('status'),shape=JSON.stringify([oldDate,basis,warn,!!n,!!warning,savedOK58(),short22,journal22,feedState27.cloud.log?.at])
+    const barEl=$d('status'),shape=JSON.stringify([oldDate,basis,band36,warn,!!n,!!warning,savedOK58(),short22,journal22,feedState27.cloud.log?.at])
+    if(barEl.dataset.day36!==band36)barEl.dataset.day36=band36
     barEl.classList.toggle('home22',short22)
     barEl.classList.toggle('joined22',fold22)"""),
  ("if(keeper&&barEl.dataset.shape===shape){","if((keeper||short22)&&barEl.dataset.shape===shape){"),
@@ -196,7 +201,7 @@ LABELS=(
  ("barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)",
  """if(short22){
      const day='База '+dateLabel(official.date)
-     const help=pageChanged27()?'Сверьте версии файлов':isNew22?'Сверены все 15 разделов':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
+     const help=isNew22?'Сверены все 15 разделов':help22
      barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',18)+'<span>'+ent(day)+'<small>'+ent(help)+'</small></span>',oldDate?'status58 accent58 stale58':'status58')+journal22
     }else barEl.innerHTML=b58('data',ic(oldDate?'warn':'date',16)"""),
  ("node.hidden=!open\n    if(open){",
@@ -303,11 +308,12 @@ LABELS+=(
  ("const oldDate=today()!==official.date\n    const basis=(oldDate?'База '+dateLabel(official.date)+' · сверить дату':'Ставки на '+dateLabel(official.date))+' · '+Feed27.version()",
   """const isNew22=verifiedDay22(),future22=official.date>today()
     const oldDate=!isNew22
-    const help22=pageChanged27()?'Сверьте версии файлов':isNew22?'Сверена на сегодня':future22?'Проверьте дату устройства':'На сегодня не подтверждена'
+    const help22=isNew22?'Сверена на сегодня':DayRates34.status36()
+    const band36=ribbon36(isNew22)
     const basis='База '+dateLabel(official.date)+' — '+help22
     const warning26=document.getElementById('basis26')
     if(warning26){
-     const s=warning26.querySelector('span'),t='База '+dateLabel(official.date)+' · '+help22
+     const s=warning26.querySelector('span'),t=band36
      if(s.textContent!==t)s.textContent=t
      warning26.hidden=isNew22
     }"""),
@@ -449,7 +455,7 @@ LABELS+=(
  ("Вопросы по суммам ДТ закрыты. Технологический сбор проверяется отдельно.",
   "Проверьте применимость технологического сбора отдельно."),
  ("     terms27(q)+", """     terms27(q)+
-     '<div class="baseNote26" id="basis26" role="note"'+(verifiedDay22()?' hidden':'')+'>'+ic('warn',17)+'<span>База '+dateLabel(official.date)+' · '+(official.date>today()?'Проверьте дату устройства':'На сегодня не подтверждена')+'</span></div>'+"""),
+     '<div class="baseNote26" id="basis26" role="note"'+(verifiedDay22()?' hidden':'')+'>'+ic('warn',17)+'<span>'+ent(ribbon36(verifiedDay22()))+'</span></div>'+"""),
  ("     '<div class=\"statusline58\"><div>'+flag('yes','Арифметика сверена')+",
   """     (a.tech.length?'<div class="feeNote26">Технологический сбор не входит в эти три суммы. '+b58('seeTech26','Проверить сбор','text58')+'</div>':'')+
      '<div class="statusline58"><div>'+flag('yes','Суммы по строкам сверены')+"""),
