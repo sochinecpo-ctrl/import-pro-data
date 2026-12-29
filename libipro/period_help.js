@@ -45,7 +45,12 @@
   const line=t=>box.append(el('p',t,'iprt'))
   const title=t=>box.append(el('strong',t,'iprh'))
   const links=el('div',null,'iprLinks')
-  if(code===rod){
+  if(code==='3912398500'){
+   const x=proof13
+   title(x.brief)
+   line(x.details)
+   links.append(timeLink('10520',x.number),outdoor(x.app,x.caption),outdoor(x.tariff,x.group))
+  }else if(code===rod){
    title('Прутки из оптического стекла')
    line('Для применения решения № 93 проверьте дату вступления в силу связанного решения Совета ЕЭК. Одной даты 16.08.2026 недостаточно.')
    line('В распоряжении № 111 приведён проект. В подборке на 28.12.2026 срок не подтверждён. До сверки нельзя полагаться ни на нулевую ставку, ни на базовую.')
@@ -98,8 +103,12 @@
   heading.dataset.iprNode='calendar-january'
   panel.append(heading)
   const p=t=>panel.append(el('p',t,'iprLine'))
-  p('Пять временных ставок по примечаниям к тарифу указаны по 31.12.2026 включительно. Перед расчётом на новую дату сверьте решения ЕЭК.')
+  p(proof13.limits)
   for(const [code,name]of Object.entries(expiresInDecember)){
+   if(code==='3912398500'){
+    panel.append(planRow(timeLink('10520','','end-'+code),showCode(code)+' · № 13',proof13.flag))
+    continue
+   }
    const [, , , , [id]]=periodMap.get(code)
    panel.append(planRow(timeLink(id,'','end-'+code),showCode(code)+' · № '+timeMap.acts[id][1],name))
   }

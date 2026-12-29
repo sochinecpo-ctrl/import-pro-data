@@ -92,6 +92,9 @@
   const record=(data,k)=>{
    const card=el('div',null,'iprPtResult'),[name,rate,page,notes,checks]=data.rows[k]
    card.dataset.code=k
+   if(k==='3912398500'){
+    card.append(el('strong',proof13.brief),el('div',proof13.flag),outdoor(proof13.law,proof13.number))
+   }
    const sub=el('details',null)
    sub.append(el('summary','Полное описание'),el('div',name))
    card.append(el('strong',showCode(k)),el('span',label(name)),el('span','В таблице ЕЭК · '+fixRate(rate),'iprPtRate'),sub)

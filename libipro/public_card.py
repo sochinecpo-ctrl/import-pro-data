@@ -130,7 +130,10 @@ class Catalogue:
         signal = _signal(change, key)
         if signal in ('changed', 'removed', 'added', 'incomplete'):
             status = 'hold'
-        advisory = None
+        from . import annex13
+        advisory = annex13.notice(key, self.data['asOf'], item)
+        if advisory:
+            status, ref = 'hold', None
         if change and change.get('case150') and key in (ettcheck.LEGACY, *ettcheck.NEW):
             info = change['case150']
             advisory = dict(decision=ettcheck.CARD, tariff=ettcheck.PDF, page=123,

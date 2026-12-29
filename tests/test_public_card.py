@@ -33,6 +33,21 @@ class OpenFiles(unittest.TestCase):
         self.assertEqual(len(data.data['items']), 13294)
         for key in self.source['items']:
             r = data.card(key)
+            if key == '3912398500':
+                self.assertEqual('Нужна проверка', ledger.view(self.source, key)[0])
+                self.assertEqual('hold', r['status'])
+                self.assertIsNone(r['rateAtSnapshot'])
+                self.assertIsNone(r['declarationRate'])
+                self.assertIsNone(r['total'])
+                self.assertFalse(r['advisory']['automatic'])
+                self.assertEqual('2026-03-08', r['advisory']['effective'])
+                self.assertEqual('5%', r['baseColumn']['text'])
+                self.assertEqual(16, r['baseColumn']['source']['page'])
+                self.assertEqual(['108'], r['baseColumn']['notes'])
+                self.assertIn('108', r['advisory']['reason'])
+                self.assertEqual('unverified', r['currentComparison'])
+                self.assertEqual(r['code'], key)
+                continue
             self.assertEqual(r['rateAtSnapshot']['text'], ledger.view(self.source, key)[0])
             self.assertEqual(r['baseColumn']['source']['page'],self.source['items'][key]['page'])
             self.assertEqual(r['code'], key)

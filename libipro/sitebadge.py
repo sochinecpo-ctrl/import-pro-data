@@ -283,7 +283,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1377016,'38a38457b024d22fef497ad75acd8b839a23a5afdd0d137dc764de6f75fd333f']
+DISPLAY_NEW=[1379419,'49e4ef392159241236f6b5fdb9105ec14251f8cee5f21780c4794c15b6361744']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -303,7 +303,8 @@ const Book31=(()=>{"""),
 )
 
 from .plain_view import LABELS as VIEW
-LABELS+=VIEW
+from .annex13_ui import DISPLAY as ANNEX_LABELS, CORE as ANNEX_CORE
+LABELS+=VIEW+ANNEX_LABELS
 
 # Only abbreviate repetitive directory names in the original list of PDF
 # attachments. Both the source and inverse are checked byte for byte. No
@@ -372,7 +373,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6516003,'215680a0a9392ddd40e50fe18e38711c99c1b4aa995813aa09f9c9d6613b5b1f']
+DAY_NEW=[6523734,'59a4c7ecdfa8665b21807fb3ef46f909b43f56543168a2c1ab365d1f1f7cb50e']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
@@ -431,6 +432,10 @@ def local_day(html,reverse=False):
         left,right=(new_hint,old_hint) if reverse else (old_hint,new_hint)
         require(b.count(left.encode())==count and right.encode()not in b,BAD)
         b=b.replace(left.encode(),right.encode(),count)
+    for x13,y13 in (reversed(ANNEX_CORE) if reverse else ANNEX_CORE):
+        left,right=(y13,x13) if reverse else (x13,y13)
+        require(b.count(left.encode())==1,BAD)
+        b=b.replace(left.encode(),right.encode(),1)
     for buf,spec in ((a,old),(b,new)):
         require(sha(buf)==spec[1] and len(buf.decode().encode('utf-16-le'))==spec[0]*2,BAD)
     expected[2]=new

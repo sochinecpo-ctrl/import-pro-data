@@ -119,8 +119,11 @@ class Collector:
                         def base(y):return y['rates'][0]['value']if y else None
                         if base(current)!=base(prev)or (current or {}).get('checks')!=(prev or{}).get('checks'):
                             self.alert('tariff-'+k,'Сверить акт и дату изменения','Изменение колонки ЕТТ '+k,['gr'+g])
+        from . import annex13
+        held=annex13.audit(self.db['items'], self.date, self.alert)
         self.stats['tariff']={'groups':len(groups),'reparsed':len(pending),'unchanged':len(groups)-len(pending),
-            'files':digest(manifest),'codes':len(self.db['items']),'changedRows':len(changed)}
+            'files':digest(manifest),'codes':len(self.db['items']),'changedRows':len(changed),
+            'annex13':{'checked':len(annex13.REMOVED),'hold':held}}
     def trade(self):
         c=self.client
         # The department bulletin and act files are distinct from the portal's visible table.

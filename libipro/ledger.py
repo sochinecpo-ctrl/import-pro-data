@@ -2,6 +2,7 @@
 from __future__ import annotations
 from .core import *
 import math, copy, collections, io
+from . import annex13
 from .model import check_period, inspect
 MAPS=('items','documents','notes','measures','classification','sourceIndex')
 LIMIT=60
@@ -52,7 +53,7 @@ def apply(a,p):
     return b
 def view(db,k):
     if k not in db['items']:return None,[]
-    if db['items'][k].get('hold'):return 'Нужна проверка',db['items'][k]['rates'][0]['docs']
+    if annex13.reason(k,db['asOf'],db['items'][k]) or db['items'][k].get('hold'):return 'Нужна проверка',db['items'][k]['rates'][0]['docs']
     opts=[r for r in db['items'][k]['rates']if check_period(r,db['asOf'])and r['scope'] in ('explicit','observation')]
     if not opts:return 'Не проверено',[]
     top=max(r['priority']for r in opts)

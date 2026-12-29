@@ -41,7 +41,8 @@
     const russian=checked&&choice.priority>0&&entry.notes.includes(choice.note)?{
      text:rate,note:choice.note,from:choice.start,through:choice.end,asOf:date,condition:choice.condition
     }:null
-    const notes=entry.notes.map(n=>{
+    const held13=annexIssue13(c,date,entry.notes)
+    const notes=(held13?[]:entry.notes).map(n=>{
      const a=d.notes[n],doc=d.documents.ett
      const good=a&&doc?.verification==='file'&&Feed27.link(doc.url)&&Number.isInteger(a.page)&&a.page>0
      const refs=(a?.docs||[]).filter(k=>k!=='ett').map(k=>d.documents[k])
@@ -52,8 +53,9 @@
     const decisions=actsFor(c,true).map(({a})=>decision23(a))
     return {
      format:'import-pro-code/1',code:c,name:shortName8(c),asOf:date,edition:Feed27.active(),
-     scope:'Справка по выбранной базе. Условия ввоза, происхождение и документы требуют проверки.',
-     duty:equal?{text:showRate58(reference.value),page:entry.page,url:group.url,sha256:group.sha256,notes:entry.notes}:null,
+     ...(held13?{status:'hold',declarationRate:null,total:null,advisory:{reason:held13,decision:proof13.law,annex:4,automatic:false}}:{}),
+     scope:held13?'Итог закрыт. Данные таблицы ЕЭК приведены только для сверки.':'Справка по выбранной базе. Условия ввоза, происхождение и документы требуют проверки.',
+     duty:equal?{text:showRate58(reference.value),page:entry.page,url:group.url,sha256:group.sha256,notes:held13?[]:entry.notes,...(held13?{asPrinted:entry.notes}:{} )}:null,
      rateGuide:{country:'RU',asOf:date,noteRate:russian,notes,corroborated:!!checked,final:false},
      classification:{examples,decisions,scope:'Похожие описания и коды. Сверьте характеристики товара и применимость.'},
      vat:present?{general:r.value,checkConditions:conditions,source:national.url}:null,
@@ -138,7 +140,7 @@
    function dutyBlock23(info){
     if(!info?.duty)return note58('Не удалось сверить ставку по коду. Проверьте источник и редакцию.','caution')
     const d=info.duty,g=info.rateGuide,a=g.noteRate
-    const hint=!g.corroborated?tiny58('Проверьте условия ставки для ввоза в Россию.'):
+    const hint=info.status==='hold'?note58(info.advisory.reason,'caution'):!g.corroborated?tiny58('Проверьте условия ставки для ввоза в Россию.'):
      a?'<div class="rateRU23">По примечанию '+ent(a.note)+' для РФ · <b>'+ent(a.text)+'</b></div>':''
     const notes=g.notes.map(n=>'<details class="tarNote23"><summary>Примечание '+ent(n.id)+'</summary>'+
      '<p>'+ent(n.description||'Сверьте текст с оригиналом.')+'</p>'+
