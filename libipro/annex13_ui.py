@@ -122,9 +122,20 @@ DISPLAY += (
   """     const blocked13=a.lines.filter(g=>tariffHold13(g.p.code,own.q.date))
      if(shell&&blocked13.length){
       const g=blocked13[0],extra13=blocked13.length>1?' · ещё '+(blocked13.length-1):''
-      shell.outerHTML='<div class="callout58" role="status" data-hold13><div><b>Итог закрыт · позиция '+g.pos+extra13+'</b><p>'+ent(tariffHold13(g.p.code,own.q.date))+'</p></div>'+b58('toIssue','Почему расчёт закрыт','secondary58','data-line="'+g.pos+'"')+'</div>'
+      shell.outerHTML='<div class="callout58" role="status" data-hold13><div><b>Итог закрыт · позиция '+g.pos+extra13+'</b><p>'+ent(tariffHold13(g.p.code,own.q.date).replace(/ Итог закрыт[.]$/,''))+'</p></div>'+b58('toIssue','Почему расчёт закрыт','secondary58','data-line="'+g.pos+'"')+'</div>'
       const title=root.querySelector('.f-titleline'),card=root.querySelector('[data-hold13]')
-      if(title&&card)title.after(card)
+      if(title&&card){
+       const clocks=root.querySelector('#dates61'),stop=DayRates34.guard(own.q)
+       if(stop&&clocks){
+        card.dataset.dayHold35='both'
+        const note=document.createElement('p')
+        note.textContent=stop.replace(/ Итог закрыт[.]$/,'')
+        card.firstElementChild.append(note)
+        const edit=clocks.querySelector('button[data-f53="chooseDay35"]')
+        if(edit){edit.className='secondary58';card.append(edit)}
+        title.after(card,clocks)
+       }else title.after(card)
+      }
      }else if(shell)shell.outerHTML="""),
 )
 

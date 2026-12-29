@@ -14,6 +14,8 @@ class InvoiceDays(unittest.TestCase):
             a = html.index(start)
             return html[a:html.index(end, a)+len(end)]+'\n'
 
+        cls.notice = piece("      const title=root.querySelector('.f-titleline'),card=root.querySelector('[data-hold13]')",
+                           "       }else title.after(card)\n      }")
         cls.script = "'use strict'\n"
         cls.script += piece('function date18(v)', '\n')
         cls.script += piece(' function awaitingInvoice35(x)', '  return target\n }')
@@ -89,4 +91,29 @@ assert.throws(()=>mark())
 own.a.r=null
 mark()
 assert(row[2].includes(block)&&row[2].includes('не рассчитаны'))
+""")
+
+    def test_article_and_day_may_block_the_same_invoice(self):
+        self.run_js("""
+for (const denied of [true,false]) for (const editable of [true,false]) {
+ const call=[], notes=[], moved=[], picker={id:'original control'}
+ const card={dataset:{},firstElementChild:{append:x=>notes.push(x.textContent)},append:x=>moved.push(x)}
+ const clocks={querySelector:s=>editable&&s.includes('chooseDay35')?picker:null}
+ const title={after:(...nodes)=>call.push(...nodes)}
+ const root={querySelector:s=>({'.f-titleline':title,'[data-hold13]':card,'#dates61':clocks}[s])}
+ const document={createElement:n=>({tag:n})}
+ stop=denied?'Дата не подтверждена. Итог закрыт.':''
+ const saved=JSON.stringify(own)
+ {
+""" + self.notice + """
+ }
+ assert.equal(call[0],card)
+ assert.equal(call.length,denied?2:1)
+ if(denied)assert.equal(call[1],clocks)
+ assert.equal(card.dataset.dayHold35,denied?'both':undefined)
+ assert.deepEqual(notes,denied?['Дата не подтверждена.']:[])
+ assert.equal(moved.length,denied&&editable?1:0)
+ if(moved.length)assert.equal(moved[0],picker)
+ assert.equal(JSON.stringify(own),saved)
+}
 """)
