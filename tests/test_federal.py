@@ -168,3 +168,182 @@ class Recovery(TestCase):
 
 from libipro.core import read as _read
 def readfile(path):return _read(ROOT/path)
+
+# A single reviewed posting has a typo in its URL. A different adjacent card remains invalid.
+def dec(num,slug=None,pdf=None,title='«Изменение закона о развитии»',when='2026-12-28',post='2026-12-29'):
+    return issued(num,when,post,str(slug or num),pdf,title).replace('-ФЗ</p>'.encode(),b'</p>').replace(b'-fz.html',b'.html')
+
+REVIEWED='«О внесении изменения в статью 18 Федерального закона «О развитии сельского хозяйства»'
+def typo(**kw):
+    return dec(**dict(dict(num=415,slug=815,pdf=6161,title=REVIEWED),**kw))
+
+class December(TestCase):
+    def test_number_without_suffix(self):
+        self.assertEqual(parse(dec(418,post='2026-12-28')),parse(issued(418,'2026-12-28',title='«Изменение закона о развитии»')))
+    def test_opening_without_typographic_quotes(self):
+        for head in ('О внесении изменений в федеральный закон','Об изменении статей','"О введении в действие"'):
+            with self.subTest(text=head):self.assertEqual(parse(dec(420,title=head))['2026-420'][2],head)
+    def test_require_recognised_form(self):
+        for broken in (dec(417,title='Чужая запись'),dec(416,slug=415),dec(414).replace(b'www.pnp.ru',b'untrusted.invalid'),dec(414).replace('№ 414'.encode(),'№ 414-ФКЗ'.encode())):
+            with self.subTest():self.assertRaises(Refuse,parse,broken)
+    def test_exact_posting(self):
+        self.assertEqual(parse(typo()),{'2026-415':('2026-12-28','415',REVIEWED,6161,True)})
+    def test_pin_is_narrow(self):
+        for kw in (dict(pdf=6162),dict(title=REVIEWED+' тест'),dict(slug=816),dict(num=416),
+                   dict(when='2026-12-29'),dict(post='2026-12-28')):
+            with self.subTest(kw=kw):self.assertRaises(Refuse,parse,typo(**kw))
+    def test_crosscheck_required_for_typo(self):
+        for answer in (b'%PDF-1.5\nBAD\n%%EOF',b'',b'{}'):
+            urls=[]
+            def retrieve(u,*args):
+                urls.append(u)
+                return answer if 'download/'in u else dec(414,when='2026-06-01')
+            self.assertRaises(Refuse,f.scan,typo(),FIRST,'2026-12-29',retrieve)
+            self.assertEqual(urls,[f.BASE+'download/6161/'])
+
+class SecondPublisher(TestCase):
+    def setUp(self):
+        from libipro import tax_watch as tw
+        self.tw=tw
+        self.pins=tw.locked()
+        self.keys=sorted(self.pins)
+        self.valid=read()[0]
+        self.idx=self.valid['index']
+        self.idx.update(newest=AT,total=11,tax=[
+            [AT,v[3],v[4],6200+i] for i,v in enumerate(self.pins.values())])
+        self.valid['prints']={k:dict(sha256=v[2],fault=None)for k,v in self.pins.items()}
+        self.log=dict(day=AT,steps=deepcopy(STEPS))
+    def verify(self):
+        f.check(self.valid,self.log,sha(FRONT),standby.FAULTS)
+    def test_all_matches(self):
+        self.verify()
+        self.assertEqual(self.tw.print_states(self.valid),{k:'same'for k in self.keys})
+        obs={k:o[:3]for k,o in self.pins.items()}
+        cmp=self.tw.summary(dict(taxCopies=obs,sections={'tax':{'sample':self.keys}}),self.valid)
+        self.assertEqual(cmp,{k:['same','same','same']for k in self.keys})
+        self.assertEqual(f.counts(self.valid)['same'],0)
+    def test_refuse_removed_set(self):
+        self.valid.pop('prints')
+        self.assertRaises(Refuse,self.verify)
+    def test_refuse_missing_repeated_or_extra_print(self):
+        rows=self.valid['prints']
+        for bad in ({},dict(rows,extra={}),dict(list(rows.items())[1:]),[],None):
+            self.valid['prints']=bad
+            with self.subTest():self.assertRaises(Refuse,self.verify)
+    def test_refuse_unlinked_target(self):
+        for n,value in [(0,'2026-12-16'),(1,'999'),(2,'a'*64)]:
+            pending=deepcopy(self.idx['tax'])
+            self.idx['tax'][0][n]=value
+            with self.subTest(column=n):self.assertRaises(Refuse,self.verify)
+            self.idx['tax']=pending
+    def test_refuse_mixed_or_fake_proof(self):
+        for d in [None,{},dict(sha256='?',fault=None),dict(sha256='a'*64,fault='timeout'),
+                  dict(sha256=None,fault=None),dict(sha256=None,fault='pass'),dict(sha256='b'*64,fault=None,equal=True)]:
+            self.valid['prints'][self.keys[0]]=d
+            with self.subTest():self.assertRaises(Refuse,self.verify)
+    def test_shortage_and_changed_document_never_pass(self):
+        for value,status in [(dict(sha256='f'*64,fault=None),'different'),(dict(sha256=None,fault='timeout'),'unread')]:
+            self.valid['prints'][self.keys[0]]=value
+            self.verify()
+            self.assertEqual(self.tw.print_states(self.valid)[self.keys[0]],status)
+            self.assertIn('3 из 4',f.summary(self.valid))
+    def test_opaque_http_result_stays_separate(self):
+        obs={k:[o[0],0,None]for k,o in self.pins.items()}
+        x=self.tw.summary(dict(taxCopies=obs,sections={'tax':{'sample':self.keys}}),self.valid)
+        self.assertEqual(x,{k:['unread','same','same']for k in self.keys})
+    def test_budget_and_fresh_opaque_downloads(self):
+        from unittest.mock import patch
+        sent=[]
+        def fetch(url,timeout,cap):
+            sent.append(url)
+            if url==f.BASE+'download/6201/':raise TimeoutError
+            return b'%PDF-\nTEST\n%%EOF'
+        step=dict(STEPS,documents=dict(state='ok'))
+        with patch.object(f,'scan',return_value=self.idx):
+            res=f.read(AT,step,FRONT,fetch,lambda n:None,observer.failure)
+            expired=f.read(AT,step,FRONT,fetch,lambda n:None,observer.failure,budget=0)
+        self.assertEqual(list(res['prints']),self.keys)
+        self.assertEqual(sent,[f.BASE+f'download/{6200+i}/' for i in (0,1,2,3,1)])
+        self.assertEqual(self.tw.print_states(res)[self.keys[1]],'unread')
+        self.assertEqual(self.tw.print_states(expired),{k:'unread'for k in self.keys})
+    def observe_attachments(self,supply,stamp=None,rest=None,budget=240):
+        from unittest.mock import patch
+        stamp=[0] if stamp is None else stamp
+        def pause(n):
+            stamp[0]+=n
+            if rest is not None:rest.append(n)
+        calls=[]
+        def fetch(u,t,cap):
+            self.assertEqual(cap,22_000_000)
+            calls.append((u,t))
+            return supply(int(u.rstrip('/').rsplit('/',1)[1]),t)
+        with patch.object(f,'scan',return_value=self.idx):
+            info=f.read(AT,STEPS,FRONT,fetch,pause,observer.failure,budget=budget,clock=lambda:stamp[0])
+        return info,calls
+    def test_current_prints_before_archive_and_long_read_for_bound_volume(self):
+        info,calls=self.observe_attachments(lambda i,t:b'%PDF-X\n%%EOF')
+        self.assertEqual([r[0] for r in calls],[f.BASE+'download/'+str(i)+'/'for i in (6200,6201,6202,6203,5572)])
+        self.assertTrue(all(0<t<=40 for u,t in calls[:-1]))
+        self.assertTrue(70<=calls[-1][1]<=90)
+        self.assertEqual(f.counts(info)['different'],1)
+    def test_one_dropped_transfer_retried_only_after_the_queue(self):
+        import urllib.error,http.client
+        for fault in (TimeoutError(),ConnectionResetError(),http.client.IncompleteRead(b''),
+                      urllib.error.URLError(TimeoutError()),http.client.RemoteDisconnected()):
+            with self.subTest(kind=type(fault).__name__):
+                events=[];rests=[]
+                def read(n,t):
+                    events.append(n)
+                    if n==6201 and events.count(n)==1:raise fault
+                    return b'%PDF-2.0\n%%EOF'
+                info,calls=self.observe_attachments(read,rest=rests)
+                self.assertEqual(events,[6200,6201,6202,6203,5572,6201])
+                self.assertTrue(any(n>=3 for n in rests))
+                self.assertEqual(self.tw.print_states(info)[self.keys[1]],'different')
+                self.assertEqual(info['prints'][self.keys[1]]['sha256'],sha(b'%PDF-2.0\n%%EOF'))
+    def test_no_mass_retries_on_long_outage(self):
+        def lost(n,t):raise TimeoutError()
+        info,calls=self.observe_attachments(lost)
+        self.assertEqual(len(calls),7)
+        self.assertTrue(all(sum(x==u for x,t in calls)<=2 for u,t in calls))
+        self.assertEqual(self.tw.print_states(info),dict.fromkeys(self.keys,'unread'))
+        self.assertEqual(f.counts(info)['noData'],1)
+    def test_never_retry_policy_tls_or_pdf_errors(self):
+        import ssl,urllib.error
+        for fault in (ssl.SSLCertVerificationError(),urllib.error.HTTPError(f.BASE,403,'',{},None),
+                      urllib.error.HTTPError(f.BASE,429,'',{},None),ValueError(),b'<!doctype html>',b'%PDF-X'):
+            with self.subTest(name=type(fault).__name__):
+                def fetch(n,t):
+                    if n!=6200:return b'%PDF-\n%%EOF'
+                    if isinstance(fault,bytes):return fault
+                    raise fault
+                info,calls=self.observe_attachments(fetch)
+                self.assertEqual(1,len([v for v in calls if '/6200/'in v[0]]))
+                self.assertEqual(self.tw.print_states(info)[self.keys[0]],'unread')
+                if getattr(fault,'code',None)in (429,403):self.assertEqual(len(calls),1)
+    def test_time_limit_applies_to_returned_file_and_next_requests(self):
+        at=[0]
+        def drift(n,t):
+            at[0]+=41
+            return b'%PDF-\n%%EOF'
+        info,calls=self.observe_attachments(drift,stamp=at,budget=39)
+        self.assertEqual(len(calls),1)
+        self.assertLess(calls[0][1],39)
+        self.assertEqual(self.tw.print_states(info),dict.fromkeys(self.keys,'unread'))
+        self.assertEqual(info['prints'][self.keys[0]]['fault'],'timeout')
+        self.assertEqual(info['files'][f.LAW_425]['fault'],'budget')
+    def test_no_extra_read_if_pause_consumes_remaining_time(self):
+        def fail(n,t):raise ConnectionResetError
+        info,calls=self.observe_attachments(fail,budget=8)
+        self.assertTrue(len(calls)<=5)
+        self.assertEqual(len(set(u for u,t in calls)),len(calls))
+        self.assertTrue(all(0<t<=8 for u,t in calls))
+        self.assertTrue(all(p['fault'] and p['sha256'] is None for p in info['prints'].values()))
+    def test_no_extra_when_different_title(self):
+        from unittest.mock import patch
+        for row in self.idx['tax']:row[2]='a'*64
+        step=dict(STEPS,documents=dict(state='ok'))
+        with patch.object(f,'scan',return_value=self.idx):
+            info=f.read(AT,step,FRONT,lambda *_:self.fail(),lambda n:None,observer.failure)
+        self.assertNotIn('prints',info)
+        self.assertEqual(self.tw.print_states(info),{})

@@ -179,6 +179,53 @@ class FtsRegistry(unittest.TestCase):
         self.assertTrue(all(x['status']=='retained'for x in next_meta['parts'].values()))
         self.assertEqual((self.site/f.FILE).read_bytes(),(other/f.FILE).read_bytes())
         f.validate_site(other,self.state,{'action':'redeploy','at':STAMP,'guide':next_meta},STAMP,[entry])
+    def foreign_packet(self):
+        import gzip
+        old=f.stage(self.state,self.site,[],'update',0,clock=lambda:STAMP)
+        packed=(self.state/f.FILE).read_bytes()
+        foreign=gzip.compress(gzip.decompress(packed),compresslevel=3,mtime=0)
+        self.assertNotEqual(c.sha(foreign),c.sha(packed))
+        prior=dict(old,sha256=c.sha(foreign),bytes=len(foreign))
+        self.assertEqual(f.bind(prior,foreign),self.seeds)
+        (self.state/f.FILE).write_bytes(foreign)
+        return foreign,dict(action='update',at=STAMP,guide=prior)
+    def test_unchanged_archive_survives_cross_platform_redeployment(self):
+        foreign,entry=self.foreign_packet()
+        def timeout(*args):raise TimeoutError()
+        def same(k,*args):return self.seeds[k]
+        for name,op,fn in [('restore','redeploy',self.fail),('offline','update',timeout),('same','update',same)]:
+            with self.subTest(name=name):
+                (self.state/f.FILE).write_bytes(foreign)
+                site=self.path/name
+                meta=f.stage(self.state,site,[entry],op,10**13,obtain=fn,clock=lambda:STAMP)
+                self.assertEqual(c.sha(foreign),meta['sha256'])
+                self.assertEqual(foreign,(site/f.FILE).read_bytes())
+                self.assertEqual(foreign,(self.state/f.FILE).read_bytes())
+                f.validate_site(site,self.state,dict(action=op,at=STAMP,guide=meta),STAMP,[entry])
+    def test_intact_manifest_cannot_justify_repacking_without_source_change(self):
+        foreign,entry=self.foreign_packet()
+        next_meta=f.stage(self.state,self.path/'other',[entry],'redeploy',0,clock=lambda:STAMP)
+        packed=(self.site/f.FILE).read_bytes()
+        next_meta=dict(next_meta,bytes=len(packed),sha256=c.sha(packed))
+        c.put(self.site/f.META,next_meta)
+        c.put(self.state/f.FILE,packed)
+        record=dict(action='redeploy',at=STAMP,guide=next_meta)
+        self.block(f.validate_site,self.site,self.state,record,STAMP,[entry])
+    def test_change_rebuilds_archive_while_unchanged_entries_are_preserved(self):
+        foreign,entry=self.foreign_packet()
+        prev,obj,gone=self.retirement()
+        def obtain(k,*a):return obj if k=='port'else self.seeds[k]
+        site=self.path/'next'
+        meta=f.stage(self.state,site,[entry],'update',10**13,obtain=obtain,clock=lambda:STAMP)
+        self.assertNotEqual(c.sha(foreign),meta['sha256'])
+        self.assertEqual(dict(self.seeds,port=obj),f.bind(meta,(self.state/f.FILE).read_bytes()))
+        f.validate_site(site,self.state,dict(action='update',at=STAMP,guide=meta),STAMP,[entry])
+    def test_bad_prior_bytes_never_reused(self):
+        foreign,entry=self.foreign_packet()
+        for b in (foreign[:-1],foreign+b'!',(self.site/f.FILE).read_bytes()):
+            (self.state/f.FILE).write_bytes(b)
+            self.block(f.stage,self.state,self.path/'next',[entry],'redeploy',0)
+            self.assertFalse((self.path/'next'/f.FILE).exists())
     def test_damage_truncation_extra_keys_prevent_publication(self):
         meta=f.stage(self.state,self.site,[],'update',0,clock=lambda:STAMP)
         packet=(self.site/f.FILE).read_bytes()
@@ -227,3 +274,137 @@ class FtsRegistry(unittest.TestCase):
         self.assertNotIn(b'fts-guide.json.gz',a)
         self.assertEqual(1,b.count(b'fts-guide.json.gz'))
         self.assertNotIn(b'10311/261212/20038/8',b)
+
+class RegistryTransport(unittest.TestCase):
+    """The catalogue release must survive a brief interruption of any one response."""
+    def walk(self,k,errors,limit=59):
+        import time
+        from unittest.mock import patch
+        order=self.order=[]
+        sleeps=self.sleeps=[]
+        self.tries={0:0,1:0,2:0}
+        stamp='2026-12-29'
+        entry=passport(k,stamp)
+        body=csv_bytes(k)
+        test_spec=b'clean reference'
+        files=[c.raw(entry),test_spec,body]
+        paths=[f.PASSPORT[k],f.ATTACHMENT+entry['structure'][0]['fileId'],f.ATTACHMENT+entry['lastDatasetFile']]
+        spec={k:(*f.SET[k][:-1],c.sha(test_spec))}
+        def get(u,cap,t):
+            self.assertEqual(t,end)
+            which=paths.index(u)
+            count=self.tries[which]
+            self.tries[which]+=1
+            self.assertLessEqual(len(files[which]),cap)
+            order.append(which)
+            err=errors.get((which,count))
+            if isinstance(err,bytes):return err
+            if err:raise err
+            return files[which]
+        end=time.monotonic()+limit
+        with patch.dict(f.SET,spec),patch.object(f.time,'sleep',side_effect=sleeps.append):
+            actual=f.read_one(k,stamp,end,get)
+        self.assertEqual(actual,f.project(k,body,stamp))
+
+    def test_transient_interruptions_retry_only_the_missing_part(self):
+        import http.client,urllib.error
+        for k in f.SET:
+            for i in range(3):
+                for err in (TimeoutError(),ConnectionResetError(),ConnectionAbortedError(),http.client.IncompleteRead(b''),http.client.RemoteDisconnected(),urllib.error.URLError(TimeoutError())):
+                    with self.subTest(k=k,i=i,err=type(err).__name__):
+                        self.walk(k,{(i,0):err})
+                        self.assertEqual(self.order,list(range(i+1))+list(range(i,3)))
+                        self.assertEqual(self.sleeps,[3])
+
+    def test_http_refusals_malformed_records_and_certificate_failures_are_terminal(self):
+        import ssl,urllib.error
+        for exc in (ssl.SSLError(),urllib.error.URLError(ssl.SSLCertVerificationError()),PermissionError(),
+                    *[urllib.error.HTTPError('https://data.gov.ru/',code,'',None,None) for code in (301,401,403,404,429,503)]):
+            with self.subTest(exc=type(exc).__name__):
+                with self.assertRaises(OSError):self.walk('svh',{(0,0):exc})
+                self.assertEqual(self.order,[0])
+                self.assertEqual(self.sleeps,[])
+        for i in range(3):
+            with self.assertRaises((ValueError,c.Refuse,KeyError)):self.walk('port',{(i,0):b'{}'})
+            self.assertEqual(self.order,list(range(i+1)))
+            self.assertEqual(self.sleeps,[])
+
+    def test_deadline_applies_across_retries(self):
+        with self.assertRaises(TimeoutError):self.walk('doc',{(1,0):TimeoutError()},7)
+        self.assertEqual(self.sleeps,[])
+        self.assertEqual(self.order,[0,1])
+
+    def test_only_one_second_try_per_catalogue(self):
+        for i in range(3):
+            for j in range(i,3):
+                with self.assertRaises(TimeoutError):self.walk('svh',{(i,0):TimeoutError(),(j,int(i==j)):TimeoutError()})
+                self.assertEqual(self.sleeps,[3])
+                self.assertEqual(self.order,list(range(i+1))+list(range(i,j+1)))
+
+    def test_mismatched_schema_after_timeout_is_blocked(self):
+        with self.assertRaises(c.Refuse):self.walk('doc',{(1,0):TimeoutError(),(1,1):b'new structure'})
+        self.assertEqual(self.order,[0,1,1])
+        self.assertEqual(self.sleeps,[3])
+
+class CheckedTransfer(unittest.TestCase):
+    """In-memory stand-in for a single public response. No real requests, secrets or retries."""
+    def call(self,headers=(('Content-Length','3'),),data=b'one',deadline=80,seconds=0,status=200,same=True):
+        from email.message import Message
+        from unittest import mock
+        import types
+        url=next(iter(f.PASSPORT.values()))
+        body=io.BytesIO(data)
+        self.reads=[]
+        fields=Message()
+        for name,value in headers:fields[name]=value
+        t=[1000]
+        def receive(n):
+            self.reads.append(n)
+            t[0]+=seconds
+            return body.read(n)
+        with mock.patch.object(f.time,'monotonic',lambda:t[0]),mock.patch.object(f.time,'sleep',lambda dt:t.__setitem__(0,t[0]+dt)),\
+             mock.patch.object(f.urllib.request,'build_opener')as builder:
+            response=types.SimpleNamespace(status=status,headers=fields,geturl=lambda:url if same else url+'/test',read1=receive)
+            builder.return_value.open.return_value.__enter__.return_value=response
+            try:return f.fetch(url,10,t[0]+deadline)
+            finally:
+                self.assertLessEqual(builder.return_value.open.call_count,1)
+                if builder.return_value.open.called:
+                    request=builder.return_value.open.call_args.args[0]
+                    self.assertEqual(request.get_method(),'GET')
+                    self.assertEqual(request.full_url,url)
+
+    def test_clear_lengths_or_one_chunked_transfer_only(self):
+        for h in [(('Content-Length','3'),),(('Transfer-Encoding','chunked'),),
+                  (('Content-Length','3'),('Content-Encoding','identity'))]:
+            self.assertEqual(self.call(h),b'one')
+        for length in ('0','-1','+3',' 3','3 ','3_0','03','3.0','11','2,3','٣'):
+            with self.subTest(length=length):
+                with self.assertRaises(c.Refuse):self.call((('Content-Length',length),))
+                self.assertFalse(self.reads)
+        length=('Content-Length','3')
+        chunk=('Transfer-Encoding','chunked')
+        for h in [(),(length,length),(length,chunk),(chunk,chunk),(length,('Content-Range','bytes 0-2/5')),
+                  (('Transfer-Encoding','identity'),),(length,('Content-Encoding','gzip')),
+                  (length,('Content-Encoding','identity'),('Content-Encoding','identity'))]:
+            with self.subTest(headers=h):
+                with self.assertRaises(c.Refuse):self.call(h)
+                self.assertFalse(self.reads)
+    def test_partial_not_promoted_and_only_a_real_length_shortage_is_retryable(self):
+        import http.client
+        with self.assertRaises(http.client.IncompleteRead)as r:self.call(data=b'xx')
+        self.assertEqual((r.exception.partial,r.exception.expected),(b'',1))
+        with self.assertRaises(c.Refuse):self.call(data=b'four')
+        with self.assertRaises(c.Refuse):self.call((('Transfer-Encoding','chunked'),),data=b'0123456789a')
+        self.assertEqual(self.reads,[11])
+        with self.assertRaises(c.Refuse):self.call((('Transfer-Encoding','chunked'),),data=b'')
+    def test_budget_includes_eof_and_header_identity(self):
+        for status in (204,206,302,403,429):
+            with self.assertRaises(c.Refuse):self.call(status=status)
+            self.assertFalse(self.reads)
+        with self.assertRaises(c.Refuse):self.call(same=False)
+        self.assertFalse(self.reads)
+        with self.assertRaises(TimeoutError):self.call(deadline=4)
+        self.assertFalse(self.reads)
+        with self.assertRaises(TimeoutError):self.call(deadline=7,seconds=3)
+        self.assertEqual(self.call(deadline=8,seconds=3),b'one')

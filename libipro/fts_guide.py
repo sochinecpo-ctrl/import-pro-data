@@ -11,6 +11,7 @@ import http.client
 import io
 import re
 import time
+import urllib.error
 import urllib.request
 import zlib
 from pathlib import Path as P
@@ -186,25 +187,50 @@ def fetch(u,limit,deadline):
     req=urllib.request.Request(u,headers={'User-Agent':'ImportPRO-OpenData/2.7 (public FTS registry)',
               'Accept-Encoding':'identity','Cache-Control':'no-cache'})
     with urllib.request.build_opener(NoRedirect).open(req,timeout=min(20,max(1,deadline-time.monotonic())))as response:
-        require(response.geturl()==u and response.status==200 and
-                response.headers.get('Content-Encoding','identity').lower()=='identity',BAD)
+        # Close-delimited CSV can end on a valid row even if the connection broke.
+        # Accept only an exact byte count or the HTTP client's complete chunk stream.
         lengths=response.headers.get_all('Content-Length')or[]
-        require(not lengths or len(lengths)==1 and 0<int(lengths[0])<=limit,BAD)
+        enc=[v.lower()for v in response.headers.get_all('Content-Encoding')or[]]
+        transfer=[v.lower()for v in response.headers.get_all('Transfer-Encoding')or[]]
+        require(response.geturl()==u and response.status==200 and enc in ([],['identity'])and
+                not response.headers.get_all('Content-Range')and
+                ((not lengths and transfer==['chunked'])or
+                 (not transfer and len(lengths)==1 and re.fullmatch(r'[1-9][0-9]{0,6}',lengths[0])and
+                  int(lengths[0])<=limit)),BAD)
         buf=io.BytesIO()
         while True:
             if time.monotonic()>=deadline:raise TimeoutError()
             chunk=response.read1(min(65536,limit+1-buf.tell()))
+            if time.monotonic()>=deadline:raise TimeoutError()
             if not chunk:break
             buf.write(chunk)
             require(buf.tell()<=limit,BAD)
+        if lengths and buf.tell()<int(lengths[0]):
+            raise http.client.IncompleteRead(b'',int(lengths[0])-buf.tell())
         require(buf.tell()>0 and (not lengths or int(lengths[0])==buf.tell()),BAD)
         return buf.getvalue()
 
 def read_one(k,when,deadline,get=fetch):
-    date,schema,content=passport(k,get(PASSPORT[k],CAP,deadline),when)
-    spec=get(ATTACHMENT+schema,100000,deadline)
+    """One interruption per index. Keep the passport, the verified schema and the original deadline."""
+    retried=False
+    def read_part(label,url,cap):
+        nonlocal retried
+        try:return get(url,cap,deadline)
+        except (OSError,http.client.HTTPException) as exc:
+            cause=exc.reason if isinstance(exc,urllib.error.URLError)else exc
+            if (retried or isinstance(exc,urllib.error.HTTPError)or
+                not isinstance(cause,(TimeoutError,ConnectionAbortedError,ConnectionResetError,
+                                  http.client.IncompleteRead,http.client.RemoteDisconnected))or
+                deadline-time.monotonic()<8):raise
+        retried=True
+        print('Справочник ФТС · '+k+' · оборвалась передача · '+label+' · один повтор',flush=True)
+        time.sleep(3)
+        if deadline-time.monotonic()<5:raise TimeoutError()
+        return get(url,cap,deadline)
+    date,schema,content=passport(k,read_part('паспорт',PASSPORT[k],CAP),when)
+    spec=read_part('структура',ATTACHMENT+schema,100000)
     require(sha(spec)==SET[k][4],BAD)
-    return project(k,get(ATTACHMENT+content,CAP,deadline),date)
+    return project(k,read_part('таблица',ATTACHMENT+content,CAP),date)
 
 def evidence(x):
     keys(x,('format','at','bytes','rawBytes','sha256','parts'))
@@ -263,12 +289,15 @@ def previous(state,history):
     require(not p.is_symlink(),BAD)
     if not prior:
         require(prior is None and not p.exists(),BAD)
-        return seed(),dict(SEEN)
+        return seed(),dict(SEEN),None
     require(p.is_file()and p.stat().st_size<=PACK,BAD)
-    return bind(prior,p.read_bytes()),{k:v['checked']for k,v in prior['parts'].items()}
+    packed=p.read_bytes()
+    values=bind(prior,packed)
+    return values,{k:v['checked']for k,v in prior['parts'].items()},(packed,prior['rawBytes'])
 
 def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
-    base,dates=previous(state,history)
+    base,dates,stored=previous(state,history)
+    original=raw(base) if stored else None
     parts={}
     deadline=min(until,time.monotonic()+185)
     for k in SET:
@@ -300,7 +329,9 @@ def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
         parts[k]=dict(**summary(k,base[k]),status=status,tried=tried,
                       checked=tried if status=='read'else dates[k])
         if pending:parts[k]['pending']=pending
-    packed,size=archive(base)
+    # Equal content must keep the verified bytes. gzip headers and deflate
+    # streams can differ across runners, even with the same mtime.
+    packed,size=stored if stored and raw(base)==original else archive(base)
     result=evidence(dict(format=FMT,at=clock(),sha256=sha(packed),bytes=len(packed),rawBytes=size,parts=parts))
     bind(result,packed)
     put(P(site)/FILE,packed,immutable=True)
@@ -339,6 +370,8 @@ def validate_site(site,state,entry,started,history):
     require(begin<=utc(r['at'])<=end,BAD)
     old=evidence(prior)['parts']if prior is not None else {
         k:dict(**summary(k,v),checked=SEEN[k]) for k,v in seed().items()}
+    if prior and all(item['date']==old[k]['date'] for k,item in r['parts'].items()):
+        require(r['sha256']==prior['sha256'],BAD)
     for k,v in r['parts'].items():
         a=old[k]
         require(begin<=utc(v['tried'])<=end and (v['status']=='retained')==(entry['action']!='update'),BAD)

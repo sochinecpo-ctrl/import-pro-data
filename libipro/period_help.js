@@ -134,17 +134,23 @@
   if(body.querySelector('.iprTaxReading')?.open)group.open=true
   const head=el('summary','Где в законах искать сроки')
   head.dataset.iprNode='tax-pointers'
-  group.append(head,el('p','Страницы указаны по архивным копиям, полученным по HTTP. Номера совпали с указателем. Перед применением сверьте текст. Новая ставка не подставлена.','iprLine'))
+  group.append(head,el('p','Законы от 28.12.2026. Страницы взяты из архива правового портала (HTTP). Второе издание — «Парламентская газета». Проверьте сроки и условия. Новая ставка не подставлена.','iprLine'))
   for(const id of matches){
    const [no,text,article,date]=taxRefs[id]
    const block=el('section',null)
    const pair=receipt.reserve?.taxCopies?.[id]||[]
-   const portalStatus={same:'Указатель и файл совпали с сохранённой копией по HTTP.',title:'Заголовок изменился. Ссылки на страницы временно скрыты.',different:'PDF изменился. Ссылки на страницы временно скрыты.',unread:'Повторно получить PDF не удалось. Страницы указаны по архиву.'}
-   const paperStatus={same:'В «Парламентской газете» совпали дата подписания, номер и заголовок. Текст проверьте отдельно.',different:'Реквизиты в «Парламентской газете» отличаются. Проверьте закон вручную.',missing:'В подборке «Парламентской газеты» нет этой карточки.',waiting:'У «Парламентской газеты» пока нет подтверждённой выборки за эту дату.'}
-   const unreliable=['title','different'].includes(pair[0])||pair[1]==='different'
+   const [first,paper,doc]=pair
+   const problem={title:'Заголовок изменился.',different:'PDF на портале изменился.'}[first]||
+    (paper==='different'?'Реквизиты в «Парламентской газете» отличаются.':doc==='different'?'PDF в «Парламентской газете» отличается от архива портала.':'')
+   const unreliable=!!problem
    block.append(el('strong',(unreliable?'Архив · закон':'Закон')+' № '+no+'-ФЗ','iprDates'))
    if(pair.length){
-    const note=el('p',portalStatus[pair[0]]+' '+paperStatus[pair[1]],'iprLine')
+    const extra={missing:'В подборке издания нет этой карточки.',waiting:'У издания пока нет подборки за эту дату.',
+     same:doc==='unread'?'В издании совпали реквизиты. PDF не получен.':doc==='same'?'PDF издания совпал с архивом.':'В издании совпали дата, номер и название.'}
+    const msg=problem?problem+' Сверьте полный текст.':
+     first==='same'&&doc==='same'?'У портала и «Парламентской газеты» совпали дата, номер, название и PDF.':
+     (first==='same'?'Указатель и файл совпали с архивом портала. ':'Повторно получить PDF с портала не удалось. ')+extra[paper]
+    const note=el('p',msg,'iprLine')
     note.dataset.iprLaw=id
     block.append(note)
    }

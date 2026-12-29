@@ -1,6 +1,7 @@
 """Independent tax-law index, for diagnostics only. Network reads are strictly bounded.
 Only the exact issue date printed on the card is used. The URL may use a later posting date.
-The archive check compares raw file hashes from the *same publisher*, never equates two PDFs.
+Historical anchors are checked against the same publisher. Separately compare four
+new tax-law files to the exact bytes of the portal archive, with no change in authority.
 """
 from __future__ import annotations
 from .core import day,dt,require,re,sha,digest,Refuse
@@ -37,6 +38,13 @@ def national_window(asof):
 def shape(s):
     return ' '.join(unicodedata.normalize('NFC',s).replace('«','"').replace('»','"').replace('–','-').split())
 
+# The hyperlink is labelled 815 but the page and the signed PDF identify law 415.
+# A changed date, title, document, or a different slug must fail closed.
+MISPRINT='2026-415'
+MISPRINT_PAGE=BASE+'2026/12/29/federalnyy-zakon-815.html'
+MISPRINT_TITLE='cf5c9317ad9f9a7ce19ebb9915e0d568dd9db14e5529bff8ab3e54f036779d75'
+MISPRINT_PDF='3c42e6dfeac3921bfa86feb73720972149e3396e74b8efa51097f14f3d59ed5a'
+
 def cards(doc):
     from .sources import label,iso
     # Parse visible fields. Non-federal laws, such as FKZ, have separate numbering.
@@ -46,17 +54,21 @@ def cards(doc):
         url=link.get('href')
         if 'federalnyy-zakon-' not in url and not re.match(r'№ *[0-9]+-ФЗ\b',name):continue
         el=link.getparent().getparent()
-        title=re.fullmatch(r'№ *([1-9][0-9]{0,4})-ФЗ (.{6,2000})',name)
+        title=re.fullmatch(r'№ *([1-9][0-9]{0,4})(?:-ФЗ|(?= (?:«|"|Об? ))) (.{6,2000})',name)
         slug=re.fullmatch(re.escape(BASE)+r'(20[0-9]{2})/([0-9]{2})/([0-9]{2})/federalnyy-zakon--?([0-9]{1,5})(?:-fz)?(?:-([0-9]+))?\.html',url)
         dates=el.xpath('./p[@class="data"]')
         links=el.xpath('./a[contains(@href,"/law/download/")]/@href')
         require(title and slug and len(dates)==len(links)==1,'Нет реквизитов в карточке ФЗ')
         pdf=re.fullmatch(re.escape(BASE)+r'download/([1-9][0-9]{0,7})/',links[0])
-        require(pdf and (slug[4]==title[1] or slug[5]),'Номер документа не совпадает с карточкой')
+        require(pdf,'Нет номера файла федерального закона')
         signed=iso(label(dates[0]))
         url_date=day('-'.join(slug.groups()[:3]))
         require(url_date[:4]==signed[:4],'Не совпадает год закона')
         key=signed[:4]+'-'+title[1]
+        if slug[4]!=title[1] and not slug[5]:
+            require(key==MISPRINT and signed=='2026-12-28' and url==MISPRINT_PAGE
+                    and pdf[1]=='6161' and sha(shape(title[2]).encode())==MISPRINT_TITLE,
+                    'Номер документа не совпадает с карточкой')
         require(key not in entries,'Повтор номера ФЗ')
         entries[key]=(signed,title[1],title[2],int(pdf[1]),url_date!=signed or slug[4]!=title[1])
     require(1<=len(entries)<=100,'Не удалось распознать страницу федеральных законов')
@@ -71,16 +83,21 @@ def scan(first,lower,upper,download):
     """Read through the lower boundary, then recheck page one to detect a moving list."""
     from .sources import dom
     require(day(lower)<=day(upper),'Обратный интервал подборки')
-    rows={};prev=upper;proof=[];files=set()
+    rows={};prev=upper;proof=[];files=set();pages=0
     for p in range(1,41):
         body=first if p==1 else download(BASE+str(p)+'/',12,3_000_000)
         require(0<len(body)<=3_000_000,'Размер страницы налоговых законов')
         batch=cards(dom(body))
         if p==1:front=digest(batch)
+        pages+=1
         proof.append(sha(body))
         for key,record in batch.items():
             when,num,title,doc_id,note=record
             require(key not in rows and doc_id not in files and when<=prev,'Дубли или нарушение порядка подборки')
+            if key==MISPRINT and note and doc_id==6161:
+                raw=download(BASE+'download/6161/',24,44069)
+                require(len(raw)==44069 and sha(raw)==MISPRINT_PDF,'Не подтверждён оригинал № 415-ФЗ')
+                proof.append(MISPRINT_PDF)
             prev=when
             files.add(doc_id)
             rows[key]=record
@@ -97,11 +114,11 @@ def scan(first,lower,upper,download):
     selected=sorted([when,num,sha(shape(title).encode()),file_id] for when,num,title,file_id,note in actual
                     if 'налогового кодекса' in title.lower())
     require(len(selected)<=70,'Неожиданно много карточек законов')
-    return dict(start=lower,oldest=actual[-1][0],newest=actual[0][0],total=len(actual),pages=len(proof),
+    return dict(start=lower,oldest=actual[-1][0],newest=actual[0][0],total=len(actual),pages=pages,
                 tax=selected,source=proof[0],proof=digest(proof),differentLinks=sum(v[-1]for v in actual))
 
 def concordance(idx):
-    """A match covers the signed card only, never currency or entitlement to a rate."""
+    """A match covers a dated card only, never currency or entitlement to a rate."""
     found={};covered=set()
     for k,(num,dte,title,link,_,__,___) in ANCHORS.items():
         if k==LAW_425 or dte<idx['start']:continue
@@ -109,13 +126,25 @@ def concordance(idx):
         if [dte,num,title,link] in idx['tax']:found[k]=link
     return found,covered
 
-def read(at,steps,first,fetch,pause,diagnose,budget=155,clock=time.monotonic):
+def read(at,steps,first,fetch,pause,diagnose,budget=240,clock=time.monotonic):
+    import http.client,urllib.error
     deadline=clock()+budget
+    hold=None
     def request(url,timeout,cap):
-        remaining=deadline-clock()
-        if remaining<4:raise TimeoutError()
+        nonlocal hold
+        if hold:raise hold
+        if deadline-clock()<4:raise TimeoutError()
         pause(.9)
-        return fetch(url,min(timeout,max(2,int(remaining-1))),cap)
+        remaining=int(deadline-clock())
+        if remaining<2:raise TimeoutError()
+        try:
+            data=fetch(url,min(timeout,remaining),cap)
+        except urllib.error.HTTPError as e:
+            if e.code in (401,403,429,451)or e.code==503 and e.headers and e.headers.get('Retry-After'):
+                hold=e
+            raise
+        if clock()>=deadline:raise TimeoutError()
+        return data
     result={'index':None,'fault':None,'files':{}}
     queue={}
     if steps['tax']['state']!='ok':
@@ -128,23 +157,45 @@ def read(at,steps,first,fetch,pause,diagnose,budget=155,clock=time.monotonic):
             result['fault']=diagnose(err) if first is not None else 'other'
     if steps['documents']['state']!='ok':
         queue={LAW_425:ANCHORS[LAW_425][3],**queue}
-    for k,num in queue.items():
+    from . import tax_watch
+    extra=tax_watch.print_queue(result)
+    if extra:result['prints']={}    # First the new laws. Leave the two largest historical files to the end.
+    # A delayed archive must not consume the time needed for recent material.
+    order=list(extra.items())+sorted(queue.items(),key=lambda x:ANCHORS[x[0]][6])
+    dropped=[]
+    def get_file(k,num,*,again=False):
         mark={'sha256':None,'fault':None}
         try:
-            if clock()+4>=deadline:mark['fault']='budget'
+            if hold:mark['fault']='http'
+            elif clock()+4>=deadline:mark['fault']='budget'
             else:
-                data=request(BASE+'download/'+str(num)+'/',40,22_000_000)
+                large=k in ANCHORS and ANCHORS[k][6]>=10_000_000
+                data=request(BASE+'download/'+str(num)+'/',85 if large else 40,22_000_000)
                 require(0<len(data)<=22_000_000 and data.startswith(b'%PDF-')and b'%%EOF'in data[-512:],
                         'Получен неполный документ')
                 mark['sha256']=sha(data)
-        except Exception as err:mark['fault']=diagnose(err)
-        result['files'][k]=mark
+        except Exception as err:
+            mark['fault']=diagnose(err)
+            cause=err.reason if isinstance(err,urllib.error.URLError)else err
+            if (not again and not isinstance(err,urllib.error.HTTPError) and
+                isinstance(cause,(TimeoutError,ConnectionAbortedError,ConnectionResetError,
+                                  http.client.IncompleteRead,http.client.RemoteDisconnected))):
+                dropped.append((k,num))
+        result['prints' if k in extra else 'files'][k]=mark
+    for k,num in order:get_file(k,num)
+    # One retry per interrupted file, at most two additional reads in the same window.
+    for k,num in dropped[:2]:
+        if hold or deadline-clock()<12:break
+        pause(3)
+        if deadline-clock()<5:break
+        print('Подборка законов · повтор прерванной загрузки PDF · '+str(num),flush=True)
+        get_file(k,num,again=True)
     return result
 
 def check(info,log,first_hash,faults):
     """Standard-library validator also used after Pages deployment."""
     require(digest(ANCHORS)==PIN,'Изменена опорная выборка законов')
-    require(type(info)is dict and set(info)=={'index','files','fault'},'Неверная опись налоговых актов')
+    require(type(info)is dict and set(info)-{'prints'}=={'index','files','fault'},'Неверная опись налоговых актов')
     idx=info['index'];err=info['fault']
     require(err is None or err in faults,'Неизвестный отказ подборки')
     def valid_hash(s):return type(s)is str and bool(HEX.fullmatch(s))
@@ -175,7 +226,12 @@ def check(info,log,first_hash,faults):
         wanted=set(concordance(idx)[0])
     if log['steps']['documents']['state']!='ok':wanted.add(LAW_425)
     require(type(info['files'])is dict and set(info['files'])==wanted,'Не хватает подтверждений PDF')
-    for rec in info['files'].values():
+    from . import tax_watch
+    extra=set(tax_watch.print_queue(info))
+    copies=info.get('prints',{})
+    require(type(copies)is dict and set(copies)==extra and bool(extra)==('prints' in info)
+            and not extra.intersection(wanted),'Состав дополнительных PDF не совпадает с карточками')
+    for rec in [*info['files'].values(),*copies.values()]:
         require(type(rec)is dict and set(rec)=={'sha256','fault'} and
                 (valid_hash(rec['sha256']) if rec['fault'] is None else
                  rec['fault']in faults and rec['sha256']is None),'Не подтверждено получение PDF закона')
@@ -196,7 +252,7 @@ def summary(info):
     stats=counts(info)
     text=[]
     if idx:
-        text.append(f"В подборке по дате подписания с {idx['start']} найдено федеральных законов — {idx['total']}. "
+        text.append(f"В подборке по датам карточек с {idx['start']} найдено федеральных законов — {idx['total']}. "
             f"Новейшая карточка датирована {idx['newest']}. "
             f"С указателем налоговых законов совпало {stats['titles']} из {stats['known']}. "
             f"Дополнительных или изменённых заголовков — {stats['other']}.")
@@ -209,4 +265,11 @@ def summary(info):
                     f"({stats['pages']} стр.). Изменились {stats['different']}, без ответа {stats['noData']}.")
         text.append('PDF сравниваются с копиями того же издания. Это дополнительная сверка, '
                     'которая не заменяет проверку актуальности акта на портале опубликования.')
+    if info.get('prints'):
+        from . import tax_watch
+        files=list(tax_watch.print_states(info).values())
+        text.append(f"Дополнительно сверены тексты декабрьских законов. С архивом правового портала "
+                    f"полностью совпали {files.count('same')} из {len(files)} PDF «Парламентской газеты» по HTTPS. "
+                    f"Различий {files.count('different')}, не получено {files.count('unread')}. "
+                    "Совпадение файлов не подтверждает действующую редакцию.")
     return '\n\n'.join(text)

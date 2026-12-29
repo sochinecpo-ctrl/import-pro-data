@@ -2,7 +2,8 @@
 
 First compare the full title and expected PDF bytes from two separate checks
 of the same portal. Separately compare number, signature date and title with
-the Parliamentary Gazette over HTTPS. Neither check confers authority.
+the Parliamentary Gazette over HTTPS. Where a dated title agrees, verify the file
+against the fixed portal checksum. The three outcomes do not confer authority.
 Only the number of an already identified document can be used for a request.
 """
 from __future__ import annotations
@@ -98,15 +99,34 @@ def gazette(key, info):
     return 'same'
 
 
+def print_queue(info):
+    """Only the four already known laws. No remote URL, only the printed numeric document ID."""
+    targets={}
+    for k,pin in sorted(locked().items()):
+        if gazette(k,info)=='same':
+            ref=next(row[3] for row in info['index']['tax'] if row[:3]==[SIGNED,pin[3],pin[4]])
+            require(type(ref)is int and 1<=ref<=99999999,BAD)
+            targets[k]=ref
+    return targets
+
+
+def print_states(info):
+    return {k:'unread' if row['fault'] or not row['sha256'] else
+             'same' if row['sha256']==PINS[k][2] else 'different' for k,row in info.get('prints',{}).items()}
+
+
 def summary(portal,info):
     if 'taxCopies' not in portal:
         return {}
     current=compare(portal['taxCopies'],portal['sections']['tax'])
-    return {k:[v,gazette(k,info)] for k,v in current.items()}
+    papers=print_states(info)
+    return {k:[v,gazette(k,info)]+([papers[k]] if k in papers else []) for k,v in current.items()}
 
 
 def details(portal,info):
     copies={'same':'копия совпала', 'different':'копия отличается', 'unread':'файл не получен', 'title':'расходится название'}
     gaz={'waiting':'период ещё не подтверждён', 'missing':'нет совпадения по номеру', 'different':'реквизиты различаются', 'same':'номер, дата и название совпали'}
-    return ['№ '+PINS[k][3]+'-ФЗ · '+copies[local]+' по HTTP. «Парламентская газета» · '+gaz[alt]+'. Без изменения ставки.'
-            for k,(local,alt) in summary(portal,info).items()]
+    texts={'same':'PDF совпал с архивом портала до байта','different':'PDF отличается от архивного', 'unread':'нет PDF для сравнения'}
+    return ['№ '+PINS[k][3]+'-ФЗ · '+copies[local]+' по HTTP. «Парламентская газета» · '+gaz[alt]+
+            ('. По HTTPS '+texts[more[0]] if more else '')+'. Без изменения ставки.'
+            for k,(local,alt,*more) in summary(portal,info).items()]
