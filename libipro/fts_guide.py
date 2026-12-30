@@ -295,6 +295,19 @@ def previous(state,history):
     values=bind(prior,packed)
     return values,{k:v['checked']for k,v in prior['parts'].items()},(packed,prior['rawBytes'])
 
+# Independently received official CSVs, projected without names or contacts.
+# Keep the original seeds for audit and historical replays. Do not describe
+# these receipts as today's retrieval, even when moderation is still pending.
+CHECKED_PIN='9503a22cab5b5e149ba26913c8318d8a3274cb4f1976da7e8024e08b55273b46'
+CHECKED_AT={'svh':'2026-12-29T21:05:38+00:00','port':'2026-12-29T21:05:44+00:00','doc':'2026-12-29T21:05:50+00:00'}
+
+def checked_copy(k,at,old_date):
+    if utc(at)<utc(CHECKED_AT[k]) or old_date>='2026-12-29':return None
+    row=vocab('checked',CHECKED_PIN)[k]
+    require(row['date']=='2026-12-29',BAD)
+    compare(k,seed()[k],row)
+    return row
+
 def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
     base,dates,stored=previous(state,history)
     original=raw(base) if stored else None
@@ -304,8 +317,13 @@ def stage(state,site,history,operation,until,*,obtain=read_one,clock=now):
         status='retained'
         pending=None
         if operation=='update':
+            at=clock()
+            checked=checked_copy(k,at,base[k]['date'])
+            if checked:
+                compare(k,base[k],checked)
+                base[k],dates[k]=checked,CHECKED_AT[k]
             try:
-                stamp=utc(clock()).astimezone(MSK).date().isoformat()
+                stamp=utc(at).astimezone(MSK).date().isoformat()
                 end=min(deadline,time.monotonic()+59)
                 if end-time.monotonic()<5:raise TimeoutError()
                 rec=obtain(k,stamp,end)
@@ -374,6 +392,12 @@ def validate_site(site,state,entry,started,history):
         require(r['sha256']==prior['sha256'],BAD)
     for k,v in r['parts'].items():
         a=old[k]
+        if entry['action']=='update' and v['date']!=a['date']:
+            cached=checked_copy(k,v['tried'],a['date'])
+            if cached:
+                if v['date']==cached['date']:
+                    require(bind(r,stored.read_bytes())[k]==cached,BAD)
+                a=dict(**summary(k,cached),checked=CHECKED_AT[k])
         require(begin<=utc(v['tried'])<=end and (v['status']=='retained')==(entry['action']!='update'),BAD)
         require(v['date']>=a['date']and utc(v['checked'])>=utc(a['checked']),BAD)
         if v['status']!='read':
