@@ -23,7 +23,7 @@ const code='4408393002',db={asOf:D,items:{[code]:{}},documents:{},measures:{}}
 const out={innerHTML:'',replaceChildren(){this.innerHTML=''}}
 const fields={dayCode27:{value:code},dayPlace27:{value:'Китай'},dayDate27:{value:D},
  dayMoney27:{value:'1 000 000,00'},dayOut27:out,problem:{}}
-const $=()=>true,$d=k=>fields[k],Display271={view:x=>x},valid=()=>true,item=()=>({})
+const $=k=>k==='dayDesk27'?(fields.desk||true):k==='dayCode2758'?fields.dayCode27:null,$d=k=>fields[k],Display271={view:x=>x},valid=()=>true,item=()=>({})
 const candidates6=()=>[],matchingHigh8=()=>[],feeHold39=()=>'',annexIssue13=()=>conflict
 const Price41={warning:()=>''},note58=m=>m,b58=k=>k,ent=x=>x,tiny58=x=>x
 const fail58=reason=>{out.innerHTML=reason},docRef27=()=>'',fmt58=x=>x,base=()=>({})
@@ -93,3 +93,35 @@ assert.doesNotMatch(out.innerHTML,/₽|singleDay27/)
         self.assertNotIn('Прогноз', self.block)
         self.assertNotIn("dt=official.date", self.block)
         self.assertLess(self.block.index('const closed57='), self.block.index('const duty='))
+
+    def test_alert_stays_with_field_and_clears_on_edit(self):
+        self.run_js(r"""
+const desk=fields.desk={contains:obj=>obj===fields.dayCode27}, group={
+ hasAttribute:()=>true,append:b=>assert.equal(b,fields.problem),
+ scrollIntoView:o=>assert.equal(o.block,'center')
+}
+const input=fields.dayCode27,err=fields.problem
+Object.assign(err,{id:'problem58',hidden:true,dataset:{}})
+const aria={'aria-describedby':'old-help'}
+Object.assign(input,{id:'dayCode2758',closest:()=>({parentElement:group}),
+ getAttribute:k=>aria[k],setAttribute:(k,v)=>aria[k]=v,
+ removeAttribute:k=>delete aria[k],focus:o=>assert.equal(o.preventScroll,true)})
+assert.equal(showDayNotice62(err,input,'Проверьте код'),true)
+assert.equal(aria['aria-describedby'],'old-help problem58')
+assert.equal(err.hidden,false)
+assert.equal(err.textContent,'Проверьте код')
+clearDayNotice62()
+assert.equal(err.hidden,true)
+assert.equal(err.textContent,'')
+assert.equal(aria['aria-describedby'],'old-help')
+assert.equal(showDayNotice62(err,fields.dayPlace27,'Other'),false)
+delete aria['aria-describedby']
+assert.equal(showDayNotice62(err,input,'Проверьте код'),true)
+clearDayNotice62()
+assert.equal('aria-describedby' in aria,false)
+""")
+
+    def test_input_clears_the_notice_before_new_validation(self):
+        self.assertIn("const clear=()=>{\n     clearDayNotice62()\n     syncDate()", self.block)
+        self.assertIn("listen($('dayDesk27'),'input',clear)", self.block)
+        self.assertIn("listen($('dayDesk27'),'change',clear)", self.block)

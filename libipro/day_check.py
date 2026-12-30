@@ -1,6 +1,12 @@
 """Apply the settlement date and evidence checks also in the tariff lookup."""
 
 DISPLAY = (
+    (r"""    if(box){box.textContent=msg;box.hidden=false;focus58(id?$d(id):box)}""",
+     r"""    if(box){
+     const target=id&&$d(id)
+     if(showDayNotice62(box,target,msg))return
+     box.textContent=msg;box.hidden=false;focus58(target||box)
+    }"""),
     (r"""   function dayDialog27(c='',o='',cv='',dt=official.date){""",
      r"""   function stopDay57(dt){
     if(!date18(dt)||!date18(today()))return 'Проверьте дату расчёта.'
@@ -31,6 +37,43 @@ DISPLAY = (
     return a.c===$d('dayCode27').value.replace(/\s+/g,'')&&a.dt===$d('dayDate27').value&&
      a.o===$d('dayPlace27').value&&a.raw===$d('dayMoney27').value.trim().replace(/[\u00a0\u202f ]/g,'').replace(',','.')
    }
+   function clearDayNotice62(){
+    const box=$d('problem')
+    if(!box?.dataset?.field62)return
+    const prior=$(box.dataset.field62)
+    if(prior){
+     if(box.dataset.description62)prior.setAttribute('aria-describedby',box.dataset.description62)
+     else prior.removeAttribute('aria-describedby')
+    }
+    delete box.dataset.field62
+    delete box.dataset.description62
+    box.hidden=true
+    box.textContent=''
+   }
+   function showDayNotice62(box,target,msg){
+    const desk=$('dayDesk27')
+    if(!desk||!target||!desk.contains(target))return false
+    const label=target.closest('label.field58')
+    if(!label)return false
+    clearDayNotice62()
+    let group=label.parentElement
+    if(!group.hasAttribute('data-notice62')){
+     group=document.createElement('div')
+     group.className='stack58'
+     group.setAttribute('data-notice62','')
+     label.before(group)
+     group.append(label)
+    }
+    group.append(box)
+    box.dataset.field62=target.id
+    box.dataset.description62=target.getAttribute('aria-describedby')||''
+    target.setAttribute('aria-describedby',(box.dataset.description62+' '+box.id).trim())
+    box.hidden=false
+    box.textContent=msg
+    target.focus({preventScroll:true})
+    group.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'})
+    return true
+   }
    function showDay57(box){
     if(!box.isConnected)return
     box.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -49,6 +92,7 @@ DISPLAY = (
      node.textContent=node.hidden?'':new Date(d+'T12:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
     }
     const clear=()=>{
+     clearDayNotice62()
      syncDate()
      if(docDisplay27&&sameDay57(docDisplay27))return
      box.replaceChildren();docDisplay27=''
