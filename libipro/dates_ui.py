@@ -6,8 +6,6 @@ CORE = (
   utility('calendar_ui.js')+"const record=c=>official.groups"),
  ("    legal(a.version===1&&r.date===date_&&date(r.effective)",
   "    legal(DayRates34.check(a,date_))\n    legal(a.version===1&&r.date===date_&&date(r.effective)"),
- ("      const answer=await receive(meta,fromDisk)\n      mem.aux[name]=answer",
-  "      const answer=await receive(meta,fromDisk)\n      if(name==='exchange'&&log.steps.fx.state==='ok')legal(DayRates34.receipts(answer.data,log,trace.data.sources.fx))\n      mem.aux[name]=answer"),
  (" if(s===S&&s?.date===official.date&&stale27()",
   " const dateIssue34=DayRates34.guard(s)\n if(dateIssue34)return [[0,'date',dateIssue34]]\n if(s===S&&s?.date===official.date&&stale27()"),
  (" const fx=(c,deal=false)=>c==='RUB'?1:+mul((deal?(s.rates[c].pay||s.rates[c].buy||s.rates[c].cb):s.rates[c].cb),100+shock).div(100);",

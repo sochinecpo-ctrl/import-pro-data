@@ -33,9 +33,9 @@ def edits(m):
     day=(
      ("""const web=location.protocol==='https:'||location.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(location.hostname)""",
       """const web=false /* isolated file */"""),
-     ("""  async function receive(q,fromDisk){
+     ("""  async function receive(q,fromDisk,batch52){
    const rec=q.kind==='checks'?mem.trace:mem.aux[q.kind]""",
-      """  async function receive(q,fromDisk){
+      """  async function receive(q,fromDisk,batch52){
    if(!web&&fromDisk){
     const encoded=document.getElementById('refLocal30_'+q.kind)?.textContent
     legal(typeof encoded==='string'&&encoded.length===4*Math.ceil(q.bytes/3))
