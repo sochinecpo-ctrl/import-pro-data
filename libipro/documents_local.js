@@ -301,7 +301,8 @@
      }
      return items.sort((a,b)=>Number(b.domestic)-Number(a.domestic)||Number(b.risk)-Number(a.risk)||Number(b.priority)-Number(a.priority)||a.title.localeCompare(b.title,'ru'))
     }
-    const refreshList=new WeakMap()
+    const refreshList=new WeakMap(),rollList55=new WeakMap()
+    const newDay=el=>rollList55.get(el)?.()
     addEventListener('storage',e=>{
      if(e.key===Watch24.key||e.key===null)refreshList.get(dialog.querySelector('.docBatch29'))?.()
     })
@@ -309,11 +310,10 @@
      if(!el||!active)return
      const ref=active
      let ticket=0,source='',answer=[],running=false,page=0
-     const todayMSK=today()
-     const age=ref.h.date<todayMSK?warn('Это архив. Проверьте более поздние изменения в реестре.'):
-      ref.h.date>todayMSK?warn('Дата файла позже сегодняшнего дня. Проверьте дату устройства.'):''
+     const age=()=>ref.h.date<today()?warn('Это архив. Проверьте более поздние изменения в реестре.'):
+      ref.h.date>today()?warn('Дата файла позже сегодняшнего дня. Проверьте дату устройства.'):''
      el.innerHTML=detail('Сверить весь список с файлом ЕАЭС',
-      note('Все сохранённые номера, независимо от фильтров. Файл на '+inFile(ref.h)+'. Список и отметки останутся без изменений.')+age+
+      note('Все сохранённые номера, независимо от фильтров. Файл на '+inFile(ref.h)+'. Список и отметки останутся без изменений.')+'<div data-age55>'+age()+'</div>'+
       '<div class="docPrior29"></div><div class="docScan29"></div><p role="status" tabindex="-1" class="docNote24"></p><div class="docChecked29"></div>')
      const area=el.querySelector('details'),tools=area.querySelector('.docScan29'),msg=area.querySelector('[role="status"]')
      const result=area.querySelector('.docChecked29')
@@ -336,11 +336,19 @@
       msg.textContent=why
       display()
      }
-     DocHistory29.mount(area.querySelector('.docPrior29'),db,ref,null,null,focus,()=>{
+     const prior=()=>DocHistory29.mount(area.querySelector('.docPrior29'),db,ref,null,null,focus,()=>{
       if(answer.length||running)clear('Появились ранние выпуски. Сверьте список ещё раз.')
      })
+     prior()
      const changed=()=>{try{return JSON.stringify(Watch24.read())!==source}catch{return true}}
      const pause=()=>clear('Сверка остановлена. Список не изменён.')
+     rollList55.set(el,()=>{
+      area.querySelector('[data-age55]').innerHTML=age()
+      const older=area.querySelector('.docPrior29')
+      older.replaceWith(older.cloneNode(false))
+      prior()
+      if(answer.length||running)clear('Сменился день. Сверьте список заново.')
+     })
      refreshList.set(el,()=>{if((answer.length||running)&&changed())clear(stale,true)})
      area.addEventListener('toggle',()=>{
       if(!area.open&&running){pause();return}
@@ -398,5 +406,5 @@
      })
      display()
     }
-    return {tools,bind,query,render,review,risk}
+    return {tools,bind,query,render,review,risk,newDay}
    })()

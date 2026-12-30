@@ -5,6 +5,9 @@
     const cert='https://pub.fsa.gov.ru/rss/certificate'
     const decl='https://pub.fsa.gov.ru/rds/declaration'
     const agency='https://pub.fsa.gov.ru/ral'
+    // Direct public referral from Rosaccreditation news item 24400 (channel post 10538).
+    // Never append a search term, treat the link as a receipt, or prefetch this page.
+    const limitsRF55='https://pub.fsa.gov.ru/reaec/conformityDoc'
     const note=s=>'<p class="docNote24">'+ent(s)+'</p>'
     const warn=s=>'<p class="docWarn24">'+ent(s)+'</p>'
     const text=s=>'<p>'+ent(s)+'</p>'
@@ -28,9 +31,9 @@
     const facts=items=>'<dl>'+items.map(([k,v])=>field(k,v)).join('')+'</dl>'
     const links=t=>'<div class="docLinks24">'+out(registry,'Полный реестр ЕАЭС')+
       (!['10','20'].includes(t)?out(cert,'Сертификаты РФ'):'')+
-      (!['05','15'].includes(t)?out(decl,'Декларации РФ'):'')+'</div>'
+      (!['05','15'].includes(t)?out(decl,'Декларации РФ'):'')+out(limitsRF55,'Ограничения в РФ')+'</div>'
     const timeline=()=>detail('Что дополнительно проверить в России',
-      text('Проверьте документ и выдавший его орган. Отдельно сверьте ограничения на территории России на нужную дату. В программе нет подтверждённой полной выгрузки таких ограничений.')+
+      text('Сверьте документ и выдавший его орган. Для документа из другой страны ЕАЭС откройте «Ограничения в РФ» и проверьте приостановление или прекращение на нужную дату. Если реестр не ответил, оставьте «Не проверено».')+
       wrap(out(group,'Реестры Росаккредитации')+out(agency,'Аккредитованные лица'),'docLinks24')+
       note('Вступление решения № 118 приостановлено с 24.09.2026. Решение № 157 об отмене опубликовано 09.12.2026. Указанная дата вступления в силу — 08.01.2027. Проверьте документы и последующие изменения.')+
       wrap(out('https://docs.eaeunion.org/documents/463/10915/','Решение № 118')+out('https://docs.eaeunion.org/documents/463/11080/','Решение № 157'),'docLinks24'))

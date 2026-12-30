@@ -125,7 +125,10 @@
       'РФ · ваша отметка от '+dateLabel(d.rfDay)+' — '+russian[d.rf].toLocaleLowerCase('ru')+'.':''
     }
     function due(d){
-     const previous=latest(d),manual=d.until,official=previous?.end||''
+     // A device may come back from a wrong clock. Never borrow a future
+     // registry event for a present reminder, even when its end is earlier.
+     const recent=latest(d),future=recent?.day>today()
+     const previous=future?null:recent,manual=d.until,official=previous?.end||''
      const outside=[manual,official,d.issued,previous?.since,previous?.to].some(Eac24.outside)
      const date=[manual,official].filter(v=>v&&!Eac24.outside(v)).sort()[0]||''
      const days=date?span(date):null
@@ -135,12 +138,14 @@
      const alert=[]
      const warning=rfCaution(d)
      if(warning)alert.push(warning)
+     if(future)alert.push('Выпуск ЕАЭС датирован будущим числом. Сверьте дату устройства.')
+     if(d.issued>today())alert.push('Дата выдачи ещё не наступила. Проверьте документ.')
      if(outside)alert.push('Дата за пределами диапазона программы.')
      if(previous&&['02','03','09'].includes(previous.state))
       alert.push('ЕАЭС · в изменениях за '+dateLabel(Eac24.shifted(previous.day,-1))+' — '+statuses[previous.state].toLocaleLowerCase('ru')+'.')
      if(!outside&&previous&&['01','04','05'].includes(previous.state)&&Eac24.checkPeriod('',previous.end,previous.since,previous.to))
       alert.push('Сверьте даты с записью ЕАЭС.')
-     if(!previous&&d.log.some(t=>t.via==='eu'))alert.push('Сверьте страну и вид документа с историей ЕАЭС.')
+     if(!recent&&d.log.some(t=>t.via==='eu'))alert.push('Сверьте страну и вид документа с историей ЕАЭС.')
      if(caution)alert.push('Сроки различаются.')
      if(!d.informed&&!alert.length)alert.push('Есть изменения в реестре.')
      const notice=alert.length>0||days!==null&&days<=30

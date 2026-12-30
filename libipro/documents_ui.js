@@ -6,6 +6,32 @@
     // The panel is replaced on each view. A WeakMap keeps no closed document alive.
     const mayExit=new WeakMap()
     const watchCard=new WeakMap()
+    // Each open panel owns one local refresh. A day change must not rerun a search
+    // with unsaved values, navigate away, or let yesterday's verdict masquerade as current.
+    const rollover55=new WeakMap()
+    function onDay55(el,fn){
+     let shown=today()
+     rollover55.set(el,()=>{
+      const day=today()
+      if(!dialog.open||!el.isConnected||day===shown)return
+      shown=day
+      fn(day)
+     })
+    }
+    function redraw55(box,render){
+     const active=document.activeElement
+     const anchor=box.contains(active)?active:null
+     const controls=root=>Array.from(root.querySelectorAll('button,a,summary'))
+     const labels=new Set(Array.from(box.querySelectorAll('details[open]'),n=>n.querySelector('summary')?.textContent))
+     render()
+     for(const d of box.querySelectorAll('details'))if(labels.has(d.querySelector('summary')?.textContent))d.open=true
+     if(anchor&&!anchor.isConnected){
+      const replacement=controls(box).find(e=>e.tagName===anchor.tagName&&e.textContent===anchor.textContent&&
+        e.getAttribute('href')===anchor.getAttribute('href')&&e.dataset.doc24===anchor.dataset.doc24)
+      if(replacement)replacement.focus({preventScroll:true})
+      else{box.tabIndex=-1;box.focus({preventScroll:true})}
+     }
+    }
     addEventListener('storage',e=>{
      if(e.key===Watch24.key||e.key===null)watchCard.get(dialog.querySelector('.docPanel24'))?.()
     })
@@ -62,10 +88,11 @@
     }
     const rows=()=>{try{return read().rows}catch{return null}}
     const saved=no=>{const s=read();return s.rows[index(s,no)]||null}
+    const listLabel55=(count,n)=>'Мои документы'+(count?' ('+count+')':'')+(n?' · проверить '+n:'')
     function top(ctx,mem,mode='search'){
      const count=mem?.length||0,n=notices()
      return wrap((mode!=='search'?arrow('home','К проверке номера'):'')+
-       (mode!=='list'?arrow('list','Мои документы'+(count?' ('+count+')':'')+(n?' · проверить '+n:'')):'')+
+       (mode!=='list'?arrow('list',listLabel55(count,n)):'')+
        (mode==='search'?b58(ctx.line?'marksRow23':ctx.goods?'marksBatch23':'marksSearch23','Товарные знаки · ТРОИС',
          'text58 marksStart23',ctx.line?'data-n="'+ctx.line+'"':''):''))
     }
@@ -91,7 +118,13 @@
         note('Совпадение номера не подтверждает, что документ подходит для вашего товара.'),'docNumber')
      const field=el.querySelector('#docNumber58'),code=el.querySelector('[data-dv="hint"]')
      LocalDocs29.bind(el,focus)
-     let revision=0
+     let revision=0,hintData=null,coverData=null
+     onDay55(el,()=>{
+      const part=el.querySelector('.docRules24'),box=el.querySelector('.docCover24')
+      if(hintData&&part.childNodes.length&&code.value.replace(/\s/g,'')===hintData.value)
+       redraw55(part,()=>{part.innerHTML=hints(hintData.db,hintData.value)})
+      if(coverData)redraw55(box,()=>{box.innerHTML=coverage(coverData)})
+     })
      const find=async()=>{
       if(el.querySelector('[data-doc24="find"]').getAttribute('aria-busy')==='true')
        return alertIn(el,'Подождите, файл ЕАЭС ещё подключается.',field)
@@ -111,13 +144,13 @@
       const out=el.querySelector('.docRules24')
       out.innerHTML=note('Проверяем загруженные выпуски…')
       const db=await load().catch(()=>null)
-      if(el.isConnected&&value===code.value.replace(/\s/g,''))out.innerHTML=hints(db,value)
+      if(el.isConnected&&value===code.value.replace(/\s/g,'')){hintData={db,value};out.innerHTML=hints(db,value)}
      }
      const cover=async()=>{
       const box=el.querySelector('.docCover24')
       box.innerHTML=note('Проверяем выпуски…')
       const db=await load().catch(()=>null)
-      if(el.isConnected)box.innerHTML=coverage(db)
+      if(el.isConnected){coverData=db;box.innerHTML=coverage(db)}
      }
      commands(el,{find,tips,list:()=>list(ctx),cover,retry:btn=>btn.closest('.docRules24')?tips():cover()})
      for(const [input,key]of [[field,'find'],[code,'tips']]){
@@ -203,11 +236,10 @@
       const a=await Eac24.issuer(db,hits[0],v.cert,v.issued,v.country)
       if(revision!==token||!exists()||!output?.isConnected)return
       response(output,issuer(db,a),trigger,from)
-      const box=output.closest('details')
-      if(!a.org||!a.linked||a.ambiguous||a.difference||a.issues.length||a.s.stamp!==today()||db?.q?.orgStatus!=='ok'){
-       box.querySelector('summary').textContent='Орган и дата выдачи · проверьте'
-       box.querySelector('summary').classList.add('docDiff24')
-      }
+      const title=output.closest('details').querySelector('summary')
+      const check=!!(!a.org||!a.linked||a.ambiguous||a.difference||a.issues.length||a.s.stamp!==today()||db?.q?.orgStatus!=='ok')
+      title.textContent=check?'Орган и дата выдачи · проверьте':'Орган и дата выдачи'
+      title.classList.toggle('docDiff24',check)
      }
      const present=async()=>{
       if(!exists())return
@@ -215,29 +247,47 @@
       d=all?saved(no):null
       const authority=hits.length?await Eac24.issuer(db,hits[0]).catch(()=>null):null
       if(!exists())return
-      const caution=Watch24.rfCaution(d),hazard=LocalDocs29.risk(d,local,hits[0],true)
       section.innerHTML='<div data-doc-stale role="alert" hidden tabindex="-1"></div>'+
-         (caution?'<p class="docWarn24" data-rf-caution>'+ent(caution)+' Сверьте российский реестр.</p>':'')+
-         (hazard?'<p class="docWarn24" data-archive-risk>'+ent(hazard)+'</p>':'')+
-         part('docFold24',LocalDocs29.render(local,hits,result(db,hits,local,authority),!!db?.received?.length))+
-         part('docPrior29','')+
-         compareArea(ctx,d,hits[0]&&!hits[0].ambiguous)+orgArea(d)+
-         (d?memory(d):'')+(all?saveArea(d,scope):warn('Личный список недоступен. Проверьте настройки хранения.'))+
-         '<p class="docFeedback24" role="status" hidden tabindex="-1"></p>'+top(ctx,all,'card')
-      const prior=section.querySelector('.docPrior29')
-      // Keep the warning next to the file date. Do not crowd out a newer restricted status.
-      const anchor=section.querySelector('.docLocal29')
-      if(anchor&&local?.h?.date<today())anchor.querySelector('h3 + p')?.after(prior)
-      DocHistory29.mount(prior,db,local,documentKey,hits[0],focus)
-      watchCard.set(el,()=>{
-       if(!exists())return
+       part('docTimed55','')+compareArea(ctx,d,hits[0]&&!hits[0].ambiguous)+orgArea(d)+
+       (d?part('docMemory55',memory(d)):'')+(all?saveArea(d,scope):warn('Личный список недоступен. Проверьте настройки хранения.'))+
+       '<p class="docFeedback24" role="status" hidden tabindex="-1"></p>'+top(ctx,all,'card')
+      const stale=section.querySelector('[data-doc-stale]'),facts=section.querySelector('.docTimed55')
+      const describe=()=>{
+       const caution=stale.hidden&&Watch24.rfCaution(d),hazard=stale.hidden&&LocalDocs29.risk(d,local,hits[0],true)
+       facts.innerHTML=(caution?'<p class="docWarn24" data-rf-caution>'+ent(caution)+' Сверьте российский реестр.</p>':'')+
+        (hazard?'<p class="docWarn24" data-archive-risk>'+ent(hazard)+'</p>':'')+
+        part('docFold24',LocalDocs29.render(local,hits,result(db,hits,local,authority),!!db?.received?.length))+
+        part('docPrior29','')
+       const prior=facts.querySelector('.docPrior29'),anchor=facts.querySelector('.docLocal29')
+       if(anchor&&local?.h?.date<today())anchor.querySelector('h3 + p')?.after(prior)
+       DocHistory29.mount(prior,db,local,documentKey,hits[0],focus)
+      }
+      describe()
+      const showChange=()=>{
+       if(!exists()||!stale.hidden)return
        try{if(JSON.stringify(saved(no))===JSON.stringify(d))return}catch{}
-       const box=section.querySelector('[data-doc-stale]')
-       if(!box||!box.hidden)return
-       section.querySelectorAll('[data-rf-caution],[data-archive-risk]').forEach(p=>p.hidden=true)
-       box.hidden=false
-       box.innerHTML=warn('Запись в другой вкладке изменилась. Уточните отметку по России. Введённые поля пока сохранены на экране.')+
+       section.querySelectorAll('[data-rf-caution],[data-archive-risk],.docMemory55').forEach(p=>p.hidden=true)
+       stale.hidden=false
+       stale.innerHTML=warn('Запись в другой вкладке изменилась. Уточните отметку по России. Введённые поля пока сохранены на экране.')+
          arrow('retry','Обновить карточку')
+      }
+      watchCard.set(el,showChange)
+      onDay55(el,day=>{
+       showChange()
+       for(const field of section.querySelectorAll('input[type="date"][max]')){
+        field.max=day
+        field.setAttribute('aria-invalid',String(!field.validity.valid))
+       }
+       redraw55(facts,describe)
+       const remembered=section.querySelector('.docMemory55')
+       if(remembered&&!remembered.hidden)redraw55(remembered,()=>{remembered.innerHTML=memory(d)})
+       const output=section.querySelector('.docOrg24')
+       if(!output)return
+       const title=output.closest('details').querySelector('summary')
+       title.textContent='Орган и дата выдачи · проверьте'
+       title.classList.add('docDiff24')
+       token++
+       response(output,note('Дата изменилась. Нажмите «Сверить орган».'))
       })
       for(const input of section.querySelectorAll('[data-dv]')){
        input.addEventListener('input',()=>{
@@ -353,7 +403,7 @@
         (!term||norm(d.number+' '+d.label).includes(norm(term))))
       const max=Math.max(0,Math.ceil(match.length/8)-1)
       page=Math.min(max,Math.max(page,0))
-      const active=document.activeElement,selection=active?.selectionStart
+      const active=document.activeElement,selection=active?.selectionStart,end=active?.selectionEnd,direction=active?.selectionDirection
       const query=active?.dataset?.dv==='filter',boxActive=active?.dataset?.doc24
       box.innerHTML=(data.length>4||term?input('filter','Найти номер или название',term,'search','maxlength="180"'):'')+
        wrap((scope?arrow('bound',filterOnly?'Все инвойсы':'Этот инвойс','aria-pressed="'+filterOnly+'"'):'')+
@@ -366,7 +416,7 @@
       if(query){
        const el=box.querySelector('[data-dv="filter"]')
        el?.focus({preventScroll:true})
-       if(el)el.setSelectionRange(selection,selection)
+       if(el)el.setSelectionRange(selection,end,direction)
       }else if(boxActive&&['bound','alarm','next','prev'].includes(boxActive))box.querySelector('[data-doc24="'+boxActive+'"]')?.focus({preventScroll:true})
      }
      const pick=btn=>data[Number(btn.dataset.i)]
@@ -390,19 +440,37 @@
      draw()
      if(!data?.length)return
      const bottom=el.querySelector('.docBottom24')
+     let report=null
+     const period=()=>{bottom.innerHTML=coverage(report)+note('Документ мог измениться вне доступного периода. Перед подачей ДТ проверьте полный реестр и ограничения в России.')}
+     onDay55(el,()=>{
+      const active=document.activeElement,key=box.contains(active)&&active?.dataset?.doc24
+      const target=key&&['view','delete'].includes(key)?pick(active)?.number:null
+      draw()
+      if(target){
+       const same=Array.from(box.querySelectorAll('[data-doc24="'+key+'"]')).find(btn=>pick(btn)?.number===target)
+       ;(same||box.querySelector('[data-doc24="alarm"]'))?.focus({preventScroll:true})
+      }
+      if(report)redraw55(bottom,period)
+      LocalDocs29.newDay(el.querySelector('.docBatch29'))
+     })
      bottom.innerHTML=note('Сверяем список с загруженными изменениями…')
      const db=await load().catch(()=>null)
      if(!el.isConnected)return
      try{
       const n=db?await refresh(db):0
       if(n){draw();badge()}
-      bottom.innerHTML=coverage(db)+note('Документ мог измениться вне доступного периода. Перед подачей ДТ проверьте полный реестр и ограничения в России.')
+      report=db;period()
      }catch{bottom.innerHTML=warn('Журнал не обновлён. Проверьте сохранение в браузере.')}
      if(el.isConnected&&data?.length)LocalDocs29.review(el.querySelector('.docBatch29'),no=>card(ctx,no),focus,db)
     }
     function badge(){
      const n=notices()
      // Keep the same target during pointerdown / pointerup (notably in WebKit).
+     const openList=dialog.open&&dialog.querySelector('.docPanel24 [data-doc24="list"]')
+     if(openList){
+      const label=listLabel55(rows()?.length||0,n)
+      if(openList.textContent!==label)openList.textContent=label
+     }
      const note=host.querySelector('[data-doc-alert24]')
      if(note){
       const v=n?'Документы · проверить '+n:''
@@ -438,7 +506,9 @@
     }
     addEventListener('storage',e=>{if(e.key===Watch24.key)badge()})
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)void update()})
-    document.addEventListener('ipro:roll-day',()=>void update())
+    document.addEventListener('ipro:roll-day',()=>{
+     try{rollover55.get(dialog.querySelector('.docPanel24'))?.()}finally{void update()}
+    })
     document.addEventListener('ipro:edition',()=>{if(Marks23.conflict())lastRead=''})
     setTimeout(update,1800)
     return {open,action,mark,update}
