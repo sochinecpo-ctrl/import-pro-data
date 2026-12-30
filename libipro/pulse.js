@@ -58,11 +58,16 @@ const verify=async(path,pin)=>{
 const utcDay=t=>new Date(t+10800000).toISOString().slice(0,10)
 const fmt=t=>new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'}).format(t)
 const text=(id,msg,tone)=>{const e=by(id);e.textContent=msg;if(tone)e.className=tone}
-let visibleDay=null
+let visibleDay=null,earlyClock=false
+function early(now){
+ return pins.edition>utcDay(now)||pins.day>utcDay(now)||Date.parse(pins.origin.start)>now+300000||
+  !!(pins.day&&!(Date.parse(pins.at)<=now+300000))
+}
 const check=async()=>{
  const b=by('reread')
  if(b.disabled)return
  b.disabled=true
+ visibleDay=null
  text('verified','Сверяем манифест с выпуском сайта…','info')
  try{
   await verify('./data/manifest.json',pins.manifest)
@@ -72,10 +77,11 @@ const check=async()=>{
   if(pins.printedMeta)await verify('./ett-table.json',pins.printedMeta)
   if(pins.guideMeta)await verify('./fts-guide.json',pins.guideMeta)
   if(pins.backup||pins.troisMeta||pins.eacMeta||pins.printedMeta||pins.guideMeta)await verify('./data/manifest.json',pins.manifest)
-  const today=utcDay(Date.now())
+  const now=Date.now(),today=utcDay(now)
   visibleDay=today
-  if(pins.edition>today||pins.day>today||Date.parse(pins.origin.start)>Date.now()+300000){
-   text('verified','На устройстве более ранняя дата. Проверьте часы.','alarm')
+  earlyClock=early(now)
+  if(earlyClock){
+   text('verified','Время на устройстве раньше проверки. Проверьте часы и часовой пояс.','alarm')
   }else if(!pins.day||pins.edition!==today||pins.day!==today){
    text('verified','Файлы совпали с сайтом. База на сегодня не подтверждена.','hold')
   }else{
@@ -256,6 +262,9 @@ function stale(){
  if(visibleDay&&visibleDay!==utcDay(now)){
   visibleDay=null
   text('verified','Дата изменилась. Сверьте сведения с сайтом повторно.','hold')
+ }else if(visibleDay&&earlyClock!==early(now)){
+  visibleDay=null
+  text('verified',earlyClock?'Часы изменились. Сверьте сведения с сайтом повторно.':'Время на устройстве раньше проверки. Проверьте часы и часовой пояс.',earlyClock?'hold':'alarm')
  }
  if(lastRead&&(utcDay(now)!==utcDay(lastRead)||now<lastRead||now>=validUntil)){
   lastRead=null

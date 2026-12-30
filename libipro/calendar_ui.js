@@ -67,7 +67,7 @@ const DayRates34=(()=>{
  const aux36=['exchange','sugar','quotas','acts','practice']
  function sameDay36(at,t){
   const n=Date.parse(at)
-  return Number.isFinite(n)&&new Date(n+10800000).toISOString().slice(0,10)===t
+  return Number.isFinite(n)&&n<=Date.now()+300000&&new Date(n+10800000).toISOString().slice(0,10)===t
  }
  function ready36(m,t){
   const z=Feed27.live,c=z.cloud,r=m?.sync
@@ -110,6 +110,7 @@ const DayRates34=(()=>{
   if(official.date>today())return 'Проверьте дату устройства'
   if(!z.web)return 'Локальная копия · обновление вручную'
   if(stamp==='mismatch')return 'Обновите страницу'
+  if(stamp==='clock'||Date.parse(r?.at)>Date.now()+300000)return 'Проверьте дату и время устройства'
   if(z.blocked)return 'База не прошла проверку'
   if(z.loading||z.busy||c?.reading)return 'Проверяем источники…'
   if(z.fault||z.online===false||c?.offline||stamp==='offline')return 'Нет свежего подтверждения'

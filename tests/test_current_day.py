@@ -16,6 +16,7 @@ class CurrentDay(unittest.TestCase):
         cls.script += r"""
 const assert=require('node:assert/strict')
 const d='2026-12-29',y='2026-12-28',at=d+'T09:10:19+00:00',h='a'.repeat(64),g='b'.repeat(64)
+Date.now=()=>Date.parse(at)+1000
 const row={date:d,effective:d,CNY:10,USD:80,EUR:90},fx={version:1,row,source:bankUrl17(d)}
 const official={date:d,fx8:{[d]:structuredClone(row)}},today=()=>clock,fmtDate8=a=>a.split('-').reverse().join('.')
 const names='tariff register trade preferences seasons monthly classification restrictions quota fx tax gov documents practice acts'.split(' ')

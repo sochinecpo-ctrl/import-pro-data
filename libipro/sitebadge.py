@@ -406,7 +406,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6554745,'cbd0caca6fc1df5767db9a72469a370271adadfd6c8129baaf8173b3c358f568']
+DAY_NEW=[6554868,'a52183fd5cdf69d652eea6085dff7a9dd2b811547f935b6a198f1f9b6e7757e7']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()

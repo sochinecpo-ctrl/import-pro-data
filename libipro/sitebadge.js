@@ -217,7 +217,8 @@
 })()
  function current(){
   if(state!=='valid')return state
-  return (receipt.day&&receipt.day>nowDay()||receipt.date>nowDay())?'clock':'valid'
+  if(receipt.day&&(receipt.day>nowDay()||!(Date.parse(receipt.at)<=Date.now()+300000)))return 'clock'
+  return receipt.date>nowDay()?'clock':'valid'
  }
  // Catalogue choices never edit shipments.
  const routeCss=el('style',null)
@@ -415,7 +416,7 @@
   title.dataset.iprNode='portal'
   view.append(title)
   const p=t=>view.append(el('p',t,'iprLine'))
-  p('По открытым ссылкам HTTP сверяем совпадения с архивом. Новые документы нужно подтвердить отдельно. Ставки не изменены.')
+  p('HTTP — только для сверки архива. Новые акты требуют проверки. Ставки прежние.')
   const attach=(where,id)=>{
    if(typeof id!=='string'||!/^0001[0-9]{12}$/.test(id))return
    const a=outdoor('https://publication.pravo.gov.ru/document/'+id,'Публикация '+id)
@@ -428,9 +429,9 @@
    if(!(key in sections))continue
    const s=sections[key]
    if(!s){p(name+' · не удалось прочитать весь список.');continue}
-   p(name+' · получено '+fmt(s.count)+', из них новых '+fmt(s.added)+', с изменённым заголовком '+fmt(s.modified)+'. Не найдено прежних записей — '+fmt(s.missing)+'. Последняя дата публикации — '+d(s.lastDay)+'.')
+   p(name+' · '+fmt(s.count)+' записей. Новых — '+fmt(s.added)+', с новым заголовком — '+fmt(s.modified)+', не найдено — '+fmt(s.missing)+'. Последняя публикация — '+d(s.lastDay)+'.')
    if(s.alerts){
-    p('По словам в названии выделено для проверки — '+fmt(s.alerts)+'.'+(s.alerts>s.sample.length?' Ниже первые '+s.sample.length+'.':''))
+    p('По заголовку требуют сверки — '+fmt(s.alerts)+'.'+(s.alerts>s.sample.length?' Ниже первые '+s.sample.length+'.':''))
     for(const id of s.sample)attach(view,id)
     if(key==='tax'&&watchEdition())taxGuide(view,body,s.sample)
    }
@@ -440,7 +441,7 @@
     const summary=el('summary','Поправки и приостановления · '+fmt(s.amendments))
     summary.dataset.iprNode='amend-'+key
     box.append(summary)
-    box.append(el('p','Из заголовка неясно, затрагивает ли поправка поставку. Сверьте вид акта, дату и номер. Номера могут повторяться в разные годы.'+(s.amendments>s.checkIds.length?' Показаны первые '+s.checkIds.length+'.':''),'iprLine'))
+    box.append(el('p','Сверьте вид, дату и номер акта. По заголовку нельзя судить о применимости.'+(s.amendments>s.checkIds.length?' Показаны первые '+s.checkIds.length+'.':''),'iprLine'))
     for(const id of s.checkIds)attach(box,id)
     view.append(box)
    }
@@ -450,7 +451,7 @@
     const summary=el('summary','Тема не проверена · '+fmt(s.untitled))
     summary.dataset.iprNode='no-title-'+key
     box.append(summary)
-    box.append(el('p','В списке есть номер и дата, но нет темы. Чтобы определить применимость к товару, откройте документ.'+(s.untitled>s.untitledIds.length?' Показаны первые '+s.untitledIds.length+'.':''),'iprLine'))
+    box.append(el('p','Есть только дата и номер. Проверьте тему по тексту акта.'+(s.untitled>s.untitledIds.length?' Показаны первые '+s.untitledIds.length+'.':''),'iprLine'))
     for(const id of s.untitledIds)attach(box,id)
     view.append(box)
    }
@@ -496,7 +497,7 @@
   const complete=(r.outcome==='published'||r.outcome==='unchanged')&&r.passed===15
   const tone=kind==='loading'?'loading':kind!=='valid'?'lost':!fresh||!complete?'hold':'seen'
   const head=kind==='loading'?'Сверяем журнал сайта…':mismatch?'Публикация изменилась · сверить версию':
-    kind==='clock'?'Проверьте дату устройства':kind!=='valid'?'Журнал сайта сейчас недоступен':
+    kind==='clock'?'Проверьте дату и время устройства':kind!=='valid'?'Журнал сайта сейчас недоступен':
     r.passed===null?'Отчёт о проверке не получен':
     box.classList.contains('iprFront')?
      (v?.tariff?.case150?.status==='verified'&&v.tariff.gone&&v.tariff.new?'Тариф изменился. Что проверить?':
@@ -546,12 +547,12 @@
      title.dataset.iprNode='fts-months'
      part.append(title)
      const line=t=>part.append(el('p',t,'iprLine'))
-     line('При проверке '+d(r.day)+' получены те же три файла ФТС. Всего '+fmt(z.rows)+' строк. Строки с одинаковыми кодом и описанием объединены в карточку.')
-     line('Последний из этих сборников · '+z.month.slice(5)+'.'+z.month.slice(0,4)+'. В нём '+fmt(z.newestRows)+' строк по '+fmt(z.codes)+' кодам и '+fmt(z.newestCards)+' разных пар кода и описания.')
+     line('ФТС · '+d(r.day)+'. Три файла без изменений, '+fmt(z.rows)+' строк. Одна пара «код и описание» — одна карточка.')
+     line('Последний сборник · '+z.month.slice(5)+'.'+z.month.slice(0,4)+'. Строк — '+fmt(z.newestRows)+', кодов — '+fmt(z.codes)+', пар — '+fmt(z.newestCards)+'.')
      line('Только в более ранних файлах · '+fmt(z.cards-z.newestCards)+' карточки. По карточке нельзя установить право на ставку.')
      list.append(part)
     }
-    if(c)p('ФТС и ЕЭК · '+c.month.slice(5)+'.'+c.month.slice(0,4)+'. '+(c.equal?'Совпало строк — '+fmt(c.rows)+' по '+fmt(c.codes)+' кодам. Отсутствует обоснование в '+fmt(c.missingBasis)+' строках.':'Выявлены расхождения. Нужна сверка оригиналов.')+' Более поздние решения эта сверка не подтверждает.')
+    if(c)p('ФТС и ЕЭК · '+c.month.slice(5)+'.'+c.month.slice(0,4)+'. '+(c.equal?'Совпало строк — '+fmt(c.rows)+' по '+fmt(c.codes)+' кодам. Без обоснования — '+fmt(c.missingBasis)+'.':'Выявлены расхождения. Нужна сверка оригиналов.')+' Более поздние решения эта сверка не подтверждает.')
     else p('Сопоставление решений ФТС и ЕЭК пока не подтверждено.')
     if(v.nsiTime){
      const z=v.nsiTime
@@ -582,7 +583,7 @@
   }else{
    p(kind==='loading'?'Читаем только открытые файлы программы.':
     mismatch?'Журнал и страница относятся к разным публикациям. Сохраните поставку и откройте сайт заново.':
-    kind==='clock'?'Дата публикации позже сегодняшней. Проверьте часы и часовой пояс на устройстве.':
+    kind==='clock'?'Время проверки позже времени на устройстве. Проверьте часы и часовой пояс.':
     'Сведения с сайта не удалось проверить. Сохранённая поставка не изменена. Проверьте подключение и повторите сверку.')
   }
   const tools=el('div',null,'iprTools')
@@ -660,6 +661,17 @@
   if(sha!==expected.sha256)throw Error('different')
   return contents
  }
+ // A manifest may match byte for byte while the device clock predates the receipt.
+ function clockStatus(force=false){
+  const d=document.documentElement.dataset,next=current()
+  if(!force&&d.iprEdition===next)return
+  d.iprEdition=next
+  document.dispatchEvent(new Event('ipro:edition'))
+  draw()
+ }
+ function checkClock(){
+  if(state==='valid'&&!document.hidden)clockStatus()
+ }
  async function check(quiet=false){
   if(busy)return
   busy=true
@@ -678,13 +690,14 @@
   }catch(err){state=err?.message==='different'?'mismatch':'offline'}
   finally{
    clearTimeout(timer);busy=false
-   document.documentElement.dataset.iprEdition=state
-   document.dispatchEvent(new Event('ipro:edition'))
-   draw()
+   clockStatus(true)
   }
  }
  document.addEventListener('ipro:poll',()=>check(true))
- document.addEventListener('ipro:roll-day',draw)
+ document.addEventListener('ipro:roll-day',()=>clockStatus(true))
+ document.addEventListener('visibilitychange',checkClock)
+ window.addEventListener('focus',checkClock)
+ window.setInterval(checkClock,30000)
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-checked>300000)check(true)})
  window.addEventListener('pageshow',e=>{if(e.persisted)check()})
  check()
