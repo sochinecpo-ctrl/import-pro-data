@@ -204,7 +204,7 @@
       if(revision!==token||!exists()||!output?.isConnected)return
       response(output,issuer(db,a),trigger,from)
       const box=output.closest('details')
-      if(a.limited||a.conflict||a.country||a.reference||a.several||a.ambiguous||a.indirect||a.difference||a.org&&a.issues.length){
+      if(!a.org||!a.linked||a.ambiguous||a.difference||a.issues.length||a.s.stamp!==today()||db?.q?.orgStatus!=='ok'){
        box.querySelector('summary').textContent='Орган и дата выдачи · проверьте'
        box.querySelector('summary').classList.add('docDiff24')
       }
@@ -213,11 +213,13 @@
       if(!exists())return
       const all=rows()
       d=all?saved(no):null
+      const authority=hits.length?await Eac24.issuer(db,hits[0]).catch(()=>null):null
+      if(!exists())return
       const caution=Watch24.rfCaution(d),hazard=LocalDocs29.risk(d,local,hits[0],true)
       section.innerHTML='<div data-doc-stale role="alert" hidden tabindex="-1"></div>'+
          (caution?'<p class="docWarn24" data-rf-caution>'+ent(caution)+' Сверьте российский реестр.</p>':'')+
          (hazard?'<p class="docWarn24" data-archive-risk>'+ent(hazard)+'</p>':'')+
-         part('docFold24',LocalDocs29.render(local,hits,result(db,hits,local),!!db?.received?.length))+
+         part('docFold24',LocalDocs29.render(local,hits,result(db,hits,local,authority),!!db?.received?.length))+
          part('docPrior29','')+
          compareArea(ctx,d,hits[0]&&!hits[0].ambiguous)+orgArea(d)+
          (d?memory(d):'')+(all?saveArea(d,scope):warn('Личный список недоступен. Проверьте настройки хранения.'))+
@@ -273,6 +275,14 @@
       home:()=>{if(leave())search(ctx,no)},
       list:()=>{if(leave())list(ctx)},
       retry:async()=>{if(leave())await card(ctx,no)},
+      showIssuer:()=>{
+       const box=section.querySelector('.docOrg24')?.closest('details')
+       if(!box)return
+       box.open=true
+       const label=box.querySelector('summary')
+       label.focus({preventScroll:true})
+       label.scrollIntoView({block:'start',inline:'nearest'})
+      },
       compare:async trigger=>{
        const request=snapshot(),origin=document.activeElement
        const {app,maker,body,bodyId,model,item,code,rule,from,to,docType,country}=vals()

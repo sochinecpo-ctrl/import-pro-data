@@ -82,17 +82,37 @@
      const file=area?.querySelector('[data-file-absence29]')
      if(file)file.textContent='В файле ЕАЭС совпадений нет. Найдена запись в раннем выпуске. Текущий статус сверьте в реестре.'
     }
-    function result(db,matches,local=null){
+    // Keep status and issuer evidence separate. A manually entered number
+    // is useful for inspection but cannot establish a link to the document.
+    function issuerStep50(a,db){
+     if(!a?.linked||!a.org||a.ambiguous)return 'Сверьте орган выдачи'
+     if(a.org[4]==='02')return 'Орган исключён из реестра'
+     if(a.org[6]!=='01')return 'Сверьте ограничения аккредитации'
+     if(a.difference)return 'Даты аккредитации различаются'
+     if(!a.s||a.issues?.length||db?.q?.orgStatus!=='ok'||a.s.stamp!==today())return 'Сверьте орган выдачи'
+     return ''
+    }
+    function result(db,matches,local=null,authority=null){
      const hit=matches[0],file=local&&!local.error
      const box=filesReport(db,!hit&&!file)
      if(!hit)return (file&&local.total&&db?.received?.length?note('В загруженных выпусках за неделю этого номера нет.'):'')+
        (!file&&db?.received?.length?'<div data-week-absence29>'+box.attention+'</div>':box.attention)+box.tail+links()+timeline()
      const r=hit.r,other=matches.slice(1)
-     const check=!hit.ambiguous&&['01','04','05'].includes(r[3])&&
-       (!r[4]||!!(r[10]&4)||Eac24.checkPeriod(r[4],r[5],r[6],r[7]))
-     const name=hit.ambiguous?'Несколько записей':check?'Сверьте даты':'В файле ЕАЭС — '+statuses[r[3]].toLocaleLowerCase('ru')
-     return '<section class="docResult24"><h3>'+ent(name+' · '+dayAfter(hit.s.stamp))+'</h3>'+
-       note('Показан статус в изменениях за эту дату. Статус в России отдельно не подтверждён.')+
+     const positive=!hit.ambiguous&&['01','04','05'].includes(r[3])
+     const check=positive&&(!r[4]||!r[5]||!!(r[10]&4)||Eac24.checkPeriod(r[4],r[5],r[6],r[7]))
+     const step=positive?issuerStep50(authority,db):''
+     const original='В файле ЕАЭС — '+statuses[r[3]].toLocaleLowerCase('ru')
+     const dateText=dayAfter(hit.s.stamp)
+     const name=hit.ambiguous?'Несколько записей':check?'Сверьте даты':step||'Изменения ЕАЭС'
+     const title=step?name:((positive||hit.ambiguous)?name:original)+' · '+dateText
+     const orgDate=step&&!check&&authority?.linked&&authority.s?'Реестр органов на '+date(authority.s.stamp)+'. ':''
+     const asOf=step?'Изменения за '+dateText+'. ':''
+     const status=positive&&!check?original+'. ':''
+     const important=step||check||!positive
+     return '<section class="docResult24"><h3>'+(important?'<span class="docDiff24">'+ent(title)+'</span>':ent(title))+'</h3>'+
+       (orgDate?note(orgDate.trim()):'')+
+       note(asOf+status+'Статус в России отдельно не подтверждён.')+
+       (step?b('showIssuer','Орган и дата выдачи','secondary58'):'')+
        box.attention+(check?warn('Сроки требуют проверки. Откройте исходную запись ЕАЭС.')+detail('Статус из выпуска',text('В файле ЕАЭС — '+statuses[r[3]].toLocaleLowerCase('ru')+'.')):'')+
        historyData(r)+Eac24.caution(hit).map(warn).join('')+
        (hit.ambiguous?text('Статус первой записи в файле — '+statuses[r[3]]+'. Сопоставьте все записи в реестре.'):'')+
