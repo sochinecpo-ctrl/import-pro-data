@@ -4,6 +4,7 @@ Reversible on the exact sixth block only. This module and its style sheet
 are not part of the tariff, the receipt, a saved invoice or an export.
 """
 from pathlib import Path
+from .open_day import RETURN as CHECK_ON_RETURN
 from .core import require
 
 def styles(name='plain.css'):
@@ -97,12 +98,7 @@ JS="""
      if(again)document.dispatchEvent(new Event('ipro:poll'))
     }
    }
-   function checkVisible27(){
-    const s=feedState27
-    if(document.hidden||document.prerendering||!s.web||s.loading||s.busy||s.blocked||s.pending||s.cloud.reading||!s.cloud.lastRead)return
-    const age=Date.now()-s.cloud.lastRead
-    if(age>=1800000||age<0)void Feed27.check()
-   }
+"""+CHECK_ON_RETURN+"""
    function verifiedDay22(){return DayRates34.todayReady36()}
    function ribbon36(ok){
     const day=own?.q?.date,db=official.date,now=today()
@@ -138,6 +134,7 @@ JS="""
     if(now===deskDay22||document.hidden)return
     deskDay22=now
     document.dispatchEvent(new Event('ipro:roll-day'))
+    checkVisible27()
     if(inDesk()){
      sync27()
      const notice=document.querySelector('#cloudPanel272 .cloud-hero272 strong')
@@ -322,6 +319,11 @@ LABELS+=(
   "sourceMeter22(z)+'. Сначала показаны разделы, требующие проверки.'"),
  ("   Feed27.on(sync27)\n   Editions27.listen", """   Feed27.on(sync27)
    Feed27.on(receiptPoll27)
+   Feed27.on(()=>{
+    const s=feedState27
+    if(s.web&&s.cloud.lastRead&&!s.busy&&!s.loading&&Feed27.cloud.dayMSK(s.cloud.lastRead)!==today())
+     queueMicrotask(()=>checkVisible27())
+   })
    document.addEventListener('ipro:edition',editionNotice27)
    document.addEventListener('visibilitychange',checkVisible27)
    window.addEventListener('pageshow',checkVisible27)

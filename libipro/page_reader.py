@@ -104,7 +104,7 @@ CORE = (
     (r""" async function check(){
   if(live.busy||!web||live.loading)return
   live.busy=true;live.cloud.lastRead=Date.now();notify()""",
-     r""" let left52=false,leaving52=false,reading52=null,resume52=false
+     r""" let left52=false,leaving52=false,reading52=null,resume52=false,resumeProbe83=null,lastProbe83=-Infinity
  function resumeCheck52(){
   if(!resume52||left52||leaving52||live.busy||live.loading||live.blocked)return
   resume52=false
@@ -112,7 +112,8 @@ CORE = (
  }
  if(web){
   function stopReading52(){
-   if(reading52){resume52=true;reading52.abort()}
+   if(resumeProbe83){resumeProbe83.abort();resumeProbe83=null;lastProbe83=-Infinity}
+  if(reading52){resume52=true;reading52.abort()}
   }
   function return52(){
    leaving52=false;left52=false;resumeCheck52()

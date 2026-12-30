@@ -293,7 +293,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1470852,'53a921bab06d0e6d0576671f1e8062946f65ec6d0aae977ced02a0e74aef2e8c']
+DISPLAY_NEW=[1474231,'fa2231d38316ee3437bebf412ce0688a145dae9942c4da4fd6af0e91381b6326']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -344,6 +344,9 @@ LABELS+=BASIS_LABELS
 ANNEX_CORE+=BASIS_CORE
 from .page_reader import CORE as READER_CORE
 ANNEX_CORE+=READER_CORE
+from .open_day import CORE as VISIT_CORE, DISPLAY as VISIT_LABELS
+ANNEX_CORE+=VISIT_CORE
+LABELS+=VISIT_LABELS
 from .vehicle_day import CORE as VEHICLE_CORE
 ANNEX_CORE+=VEHICLE_CORE
 from .day_check import DISPLAY as DATE_DESK
@@ -437,7 +440,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6568381,'ae68a0d7f0b6b36db899b32fe0c04191ab22eef9b1b4430226c3971ae74843a4']
+DAY_NEW=[6569397,'b6f6f5496e2154ecd691a5ba9684b0c6dc53066d84ef095ba108f67d99ee4973']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()

@@ -1,10 +1,13 @@
    // Optional, user-selected compact reference. It never enters a draft, a request or IndexedDB.
-   // The build pins the exact manifest. Its 256 range digests bind the sorted, fixed-width records.
+   // Each accepted manifest binds one Moscow snapshot and 256 sorted, fixed-width record blocks.
    const LocalDocs29=(()=>{
     const {states,statuses,types}=Eac24
     const {note,warn,text,date,b,arrow,detail,wrap}=DocView24
     const {nfmt,linkOut,validDay}=Marks23
-    const trusted='6321ca6386b2fb0c3c3a74e5a0373a6e8d1a9e32cd8cf1aed844e6c3fc37fce0'
+    const trusted=new Map([
+     ['6321ca6386b2fb0c3c3a74e5a0373a6e8d1a9e32cd8cf1aed844e6c3fc37fce0',['2026-12-29',9087450]],
+     ['fac24eaa2e6240dc192b3539ce0b91c90a489d2c9fa6acfe56d9b2dba7d577cf',['2026-12-30',9097353]]
+    ])
     const format='ipro-eac-slice/1'
     const expected='https://opendata.eaeunion.org/registry-archives/OP35.1_v1.0.1_full.zip'
     const header=65536,width=44,limit=100000,code=['','RU','BY','KZ','KG','AM']
@@ -23,8 +26,12 @@
     async function open(file){
      if(!file||!/\.ip35$/i.test(file.name)||file.size<header+width*2000000||file.size>header+width*15000000)
        throw Error('Выберите файл ЕАЭС с расширением .ip35 из комплекта программы.')
-     const manifest=await segment(file,0,header,trusted)
+     const manifest=await file.slice(0,header).arrayBuffer()
+     ok(manifest.byteLength===header)
+     const stamp=trusted.get(await digest(manifest))
+     ok(stamp)
      const h=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(manifest))
+     ok(h.date===stamp[0]&&h.rows===stamp[1]&&h.indexed===stamp[1])
      ok(h.format===format&&h.width===width&&h.source===expected&&validDay(h.date)&&
         Number.isSafeInteger(h.indexed)&&h.indexed<=h.rows&&h.indexed>=h.distinct&&h.distinct>0&&
         h.rows<=15000000&&file.size===header+h.indexed*width&&Array.isArray(h.blocks)&&h.blocks.length===256)
@@ -215,7 +222,10 @@
        text('В файле сохранены только ключи поиска, страна, вид, статус, даты и признаки для сверки. Реквизиты сторон и продукции проверьте по оригиналу.')+
        wrap(linkOut(Eac24.passport,'Паспорт реестра ЕАЭС'),'docLinks24'))
      const intro=total?'Действие в России и соответствие вашему товару требуют отдельной проверки.':''
-     const absence=last?'В файле совпадений нет. Сведения ниже взяты из изменений ЕАЭС.':
+     // A missing row does not withdraw an adverse change in a daily file.
+     const caution=last&&!last.ambiguous&&last.s.stamp<=now&&['02','03','09'].includes(last.r[3])?
+      ' В изменениях ЕАЭС за '+date(Eac24.shifted(last.s.stamp,-1))+' — '+statuses[last.r[3]].toLocaleLowerCase('ru')+'. Сверьте статус в реестре.':''
+     const absence=last?'В файле совпадений нет.'+(caution||' Сведения взяты из изменений ЕАЭС. Сверьте статус в реестре.'):
       'В файле совпадений нет.'+(checked?' В просмотренных выпусках за неделю тоже.':'')+' Это не доказывает подделку или отсутствие документа. Сверьте номер в реестре.'
      const entries=rows.map((v,i)=>localRow(v,now,i,total>1))
      return '<section class="docLocal29"><h3>Файл ЕАЭС</h3>'+note(inFile(h)+(intro?'. '+intro:''))+
