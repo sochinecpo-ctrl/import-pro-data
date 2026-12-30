@@ -241,7 +241,35 @@ def bound(m,log):
 def prior_info(history):
     return next((evidence(x['printed'])for x in reversed(history)if 'printed'in x),None)
 
-def choose(state,previous,operation,log):
+def previous_table(state,card):
+    # Private evidence used by the second verification on the same runner.
+    # Never part of Pages or of the next calculation release.
+    h=card['sha256']
+    require(hash_ok(h),BAD)
+    parent=P(state)/'runs'
+    require(not parent.is_symlink(),BAD)
+    p=parent/('previous-ett-'+h+'.json.gz')
+    require(not p.is_symlink(),BAD)
+    return p
+
+def verify_titles(before,after):
+    """Reproduce the reviewed display correction from the old rows alone."""
+    require(before['format']==after['format'] and before['docs']==after['docs'],BAD)
+    rows=before['rows'].copy()
+    changed=0
+    for k in row_titles.ROWS.keys() & rows.keys():
+        row=rows[k]
+        pdf=before['docs']['gr'+k[:2]][1]
+        title=row_titles.shown(k,row[0],row[2],pdf)
+        if title!=row[0]:
+            rows[k]=[title,*row[1:]]
+            changed+=1
+    # An equal length, count or title alone cannot approve a change to a
+    # code, heading path, base column, page, footnote, flag or PDF.
+    require(changed and rows==after['rows'],BAD)
+    return changed
+
+def choose(state,previous,operation,log,prior_bytes=None):
     if operation!='update':return 'retained',None,None
     if not log or log['steps']['tariff']['state']=='error':return 'unavailable',None,None
     p=record_file(state,log)
@@ -256,9 +284,17 @@ def choose(state,previous,operation,log):
         t=m['table'];old=previous['table']
         require(old['observed']<=t['observed'],BAD)
         if old['catalogue']==t['catalogue']:
-            # Same group files under the same URLs must yield identical raw data.
-            # Codec versions can differ on different runners.
-            require(old['rows']==t['rows']and old['rawBytes']==t['rawBytes'],BAD)
+            require(old['rows']==t['rows'],BAD)
+            if old['sha256']==t['sha256']:
+                require(old['rawBytes']==t['rawBytes'] and old['bytes']==t['bytes'],BAD)
+            else:
+                # stage and validate_site both check the authenticated prior file.
+                check_pair(raw(previous),prior_bytes)
+                a=decode_table(prior_bytes)
+                d=decode_table(b)
+                if a==d:  # A different gzip encoder is not a new table.
+                    return 'read',stamp('read',facts(prior_bytes,a,log)),prior_bytes
+                verify_titles(a,d)
     return 'read',m,b
 
 def stage(state,dest,history,operation,log):
@@ -267,14 +303,13 @@ def stage(state,dest,history,operation,log):
     require(not path.is_symlink() and path.exists()==(last is not None),BAD)
     old=small(path,PACK) if last else None
     if last:check_pair(raw(last),old)
-    status,m,b=choose(state,last,operation,log)
+    status,m,b=choose(state,last,operation,log,old)
     if old and b and old!=b:
-        a=decode_table(old);d=decode_table(b)
         if m['table']['catalogue']==last['table']['catalogue']:
-            require(a==d,BAD)
-            b=old
-            m=stamp('read',facts(b,d,log))
+            put(previous_table(state,last['table']),old,immutable=True,private=True)
+            print('Справочная таблица ЕЭК · сверены исправления названий. Ставки, коды, страницы и примечания идентичны.',flush=True)
         else:
+            a=decode_table(old);d=decode_table(b)
             try:compare(a['rows'],d['rows'])
             except Refuse:
                 status,m,b='review',None,None
@@ -301,7 +336,11 @@ def validate_site(folder,state,entry,started,log,history):
                     not p.with_suffix('.receipt').is_symlink(),BAD)
         return
     require(small(path,PACK)==b,BAD)
-    status,candidate,new=choose(state,last,entry['action'],log)
+    prior=b
+    if (last and m['table']['catalogue']==last['table']['catalogue'] and
+            m['table']['sha256']!=last['table']['sha256']):
+        prior=small(previous_table(state,last['table']),PACK)
+    status,candidate,new=choose(state,last,entry['action'],log,prior)
     if status=='read'and m['status']=='review' and last and m['table']==last['table']:
         require(last['table']['catalogue']!=candidate['table']['catalogue'],BAD)
         try:compare(decode_table(b)['rows'],decode_table(new)['rows'])
@@ -311,7 +350,7 @@ def validate_site(folder,state,entry,started,log,history):
     if status=='read':
         bound(m,log)
         require(dl.canonical_time(started)<=dl.canonical_time(m['table']['observed'])<=dl.canonical_time(entry['at']),BAD)
-        require(new==b or last and last['table']['sha256']==sha(b)and decode_table(new)==decode_table(b),BAD)
+        require(new==b and m==candidate,BAD)
         if 'tariff'in entry.get('reserve',{}):
             claim=entry['reserve']['tariff']
             require(claim['evidence']==m['table']['evidence']and claim['listHash']==m['table']['catalogue']and
