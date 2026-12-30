@@ -58,7 +58,7 @@ DISPLAY = (
  ("   function still58(){const o=selected();return !!o?.a&&JSON.stringify([o.q,patch,integrity17,edition17])===o.a.stamp43}",
   "   function still58(){\n    const o=selected()\n    if(stage===3&&o?.a?.r&&(DayRates34.guard(o.q)||Editions27.block(o.q)||(o.q.date!==today()&&own.dateOk264!==today())))return false\n    return !!o?.a&&JSON.stringify([o.q,patch,integrity17,edition17])===o.a.stamp43\n   }"),
  ("    if(stage===3&&a.r)meta.history={tax:a.r.tax,cash:a.r.cash,net:a.r.net,vat:a.r.vat,pre:a.r.pre,post:a.r.post,fee:a.r.fee,duty:a.r.duty,goods:a.r.buy,extra:a.r.guard,exc:a.r.exc,recycle:a.r.recycle||0,bank:a.r.bank||0,fin:a.r.fin||0}",
-  "    if(own.q.date!==official.date){\n     if(a.r||stage===3||meta.demo)throw Error('Не удалось проверить дату черновика.')\n     meta.awaitingDate35=true\n    }\n    if(stage===3&&a.r)meta.history={tax:a.r.tax,cash:a.r.cash,net:a.r.net,vat:a.r.vat,pre:a.r.pre,post:a.r.post,fee:a.r.fee,duty:a.r.duty,goods:a.r.buy,extra:a.r.guard,exc:a.r.exc,recycle:a.r.recycle||0,bank:a.r.bank||0,fin:a.r.fin||0}"),
+  "    if(own.q.date!==official.date){\n     if(a.r||stage===3||meta.demo)throw Error('Не удалось проверить дату черновика.')\n     meta.awaitingDate35=true\n    }\n    if(stage===3&&a.r)meta.history=historyFields53(a.r)"),
  ("    if(x.dateInHeader61!==undefined&&(typeof x.dateInHeader61!=='string'||x.dateInHeader61!==''&&x.dateInHeader61!=='review'&&!(/^20\\d\\d-\\d\\d-\\d\\d$/.test(x.dateInHeader61)&&date18(x.dateInHeader61))))no()",
   "    if(Object.hasOwn(x,'awaitingDate35')&&!Editions27.awaitingInvoice35(x))no()\n    if(x.dateInHeader61!==undefined&&(typeof x.dateInHeader61!=='string'||x.dateInHeader61!==''&&x.dateInHeader61!=='review'&&!(/^20\\d\\d-\\d\\d-\\d\\d$/.test(x.dateInHeader61)&&date18(x.dateInHeader61))))no()"),
  ("     revived.q=prepared(revived.c.rows)",
@@ -79,10 +79,37 @@ DISPLAY = (
   ";markDates61(tabs,source)"),
  ("ent(own.demo?'Учебные расходы':'Курс для декларации')+' · '+dateLabel(q.date)",
   "ent((own.demo?'Учебный пример · ':'')+'Дата ДТ · '+dateLabel(q.date)+' · '+fxDay61(q.date))"),
- ("+' · ставки на '+dateLabel(q.base)+(q.demo?",
-  "+' · дата ДТ '+dateLabel(q.base)+(q.demo?"),
+ ("(permanent?'Сохранено в браузере':'В этой вкладке')+' · ставки на '+dateLabel(q.base)+(q.demo?",
+  "(permanent?'Сохранено в браузере':'В этой вкладке')+(q.demo?"),
  ("fmt(q.value)+' '+q.currency+' · '+nowLabel(q.at)",
   "fmt(q.value)+' '+q.currency+' · ДТ '+dateLabel(q.base)+' · сохранено '+nowLabel(q.at)"),
  ("  return {r,common,counts,needs,lines,n,nb:unique(S.goods",
   "  return {dayHold36:dayIssue35,r,common,counts,needs,lines,n,nb:unique(S.goods"),
+)
+
+DISPLAY += (
+    (r"""const id58=x=>JSON.stringify([x.base,x.rows,x.data,x.method,x.history,x.demo])""",
+     r"""const id58=x=>JSON.stringify([x.base,x.asOf27,x.edition27,x.currency,x.rows,x.data,x.method,x.history,x.demo])"""),
+    (r"""modal58(x.title,tiny58('Архив на '+nowLabel(x.at)+' · база '+""",
+     r"""modal58(x.title,tiny58('Сохранено '+nowLabel(x.at)+'. '+fxDay61(x.base)+'. Дата ДТ и ставок · '+"""),
+    (r"""    const warn=x.base!==official.date?'Другая дата базы. После открытия потребуется новый расчёт.':'Это сохранённый результат. Для пересчёта заново сверьте условия.'""",
+     r"""    const warn=x.demo?'Учебный пример. Суммы относятся к дате примера.':'Суммы повторно сверены на дату ДТ. Проверьте код и условия ввоза.'"""),
+    (r"""    const change=!Object.is(x.base,y.base)||JSON.stringify(x.rows)!==JSON.stringify(y.rows)
+    const desc=v=>joinFacts(v.rows.length+' поз.',v.currency,v.data.term,v.data.mode,modeName(v.data.allocation),modeName(v.data.deduct),dateLabel(v.base))
+    return '<div class="stack58">'+note58(change?'Варианты отличаются датой, порядком или составом товаров. Отличия могут быть связаны и с ними.':'Состав и дата базы совпадают. Сверьте распределение, НДС и другие условия.',change?'caution':'hint')+""",
+     r"""    const diffDate53=x.base!==y.base||x.edition27!==y.edition27
+    const diffItems53=JSON.stringify(x.rows)!==JSON.stringify(y.rows)
+    const change=diffDate53||x.currency!==y.currency||diffItems53
+    const desc=v=>joinFacts(v.rows.length+' поз.',v.currency,v.data.term,v.data.mode,modeName(v.data.allocation),modeName(v.data.deduct),'ДТ '+dateLabel(v.base),fxDay61(v.base))
+    const gap53=+dec(y.history.cash).minus(x.history.cash).toFixed(2)
+    const title53=gap53?'Бюджет Б '+(gap53>0?'выше':'ниже')+' на '+money(Math.abs(gap53))+'.':'Бюджет одинаковый.'
+    const why53=[x.currency!==y.currency?'Валюты инвойсов разные. Суммы приведены в рублях.':'',diffDate53?'Даты ДТ или редакции базы различаются.':'',
+     diffItems53?'Различаются данные о товарах или порядок строк.':'',change?'':'Товары и дата ДТ совпадают. Сверьте расходы и вычет НДС.'].filter(Boolean).join(' ')
+    return '<div class="stack58">'+note58(ent(title53+' '+why53),change?'caution':'hint')+"""),
+    (r"""     [['Товары','goods'],['До границы','pre'],['После границы','post'],['Пошлина','duty'],['НДС','vat'],['Сбор','fee'],['Акциз','exc'],['Защита','extra'],['Платежи','tax'],['Бюджет','cash'],['Себестоимость','net']].map(([t,k])=>row(t,k)).join('')+'</div>'+""",
+     r"""     [['Бюджет','cash'],['Платежи','tax'],['Себестоимость','net'],['Товары','goods'],['До границы','pre'],['После границы','post'],['Пошлина','duty'],['НДС','vat'],['Сбор','fee'],['Акциз','exc'],['Защита','extra'],...([['Банк','bank'],['Финансирование','fin'],['Утильсбор','recycle']].filter(([,k])=>x.history[k]||y.history[k]))].map(([t,k])=>row(t,k)).join('')+'</div>'+"""),
+    (r"""     amountLedger('Платежи по ДТ',r.tax)+amountLedger('Бюджет',r.cash)+amountLedger('Себестоимость',r.net,'sum58')+'</div>'+note58(ent(warn))+""",
+     r"""     amountLedger('Платежи по ДТ',r.tax)+amountLedger('Бюджет поставки',r.cash,'sum58')+amountLedger('Себестоимость',r.net)+'</div>'+note58(ent(warn))+"""),
+    (r"""b58('restoreSet','Открыть ввод','primary58'""",
+     r"""b58('restoreSet','Открыть','primary58'"""),
 )

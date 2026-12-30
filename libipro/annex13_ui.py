@@ -177,7 +177,86 @@ function snapshot(r){"""),
  };""")
 )
 DISPLAY += (
- ("   function recorded58(q,full=false){", """   function pastHold13(x){
+ ("   function recorded58(q,full=false){", """   // A balanced total can still belong to a different tariff or exchange rate.
+   // Rebuild from primitive invoice fields. Never import a rate, exemption or
+   // calculated amount from the saved totals into the fresh computation.
+   const verifiedBills53=new WeakMap()
+   function historyFields53(r){
+    return {tax:r.tax,cash:r.cash,net:r.net,vat:r.vat,pre:r.pre,post:r.post,fee:r.fee,
+     duty:r.duty,goods:r.buy,extra:r.guard,exc:r.exc,recycle:r.recycle??0,bank:r.bank??0,fin:r.fin??0}
+   }
+   function historyMatches53(saved,r){
+    if(!saved||!r)return false
+    return Object.entries(historyFields53(r)).every(([k,v])=>Number.isFinite(v)&&saved[k]===v)
+   }
+   function repeatBill53(x){
+    const reason='Сохранённые суммы не подтверждены. Откройте исходные данные и выполните расчёт заново.'
+    try{
+     // Do not cache a verdict across changes to a document or a browser task.
+     const cached=verifiedBills53.get(x)
+     const fingerprint=JSON.stringify(x)
+     if(cached===fingerprint)return ''
+     const items=x.rows.map(row=>({p:Object.assign(item(),Object.fromEntries(fields58.map((k,i)=>[k,row[i]])))}))
+     const q=prepared(items,x.base)
+     for(const k of keepKey58)q[k]=x.data[k]
+     for(const k of flags){
+      const str=x.method==='add'?x.data[k].trim():''
+      const value=str===''?0:num18(str,2,true)
+      if(!Number.isFinite(value)||value<0)return reason
+      q[k]=value
+     }
+     if(x.demo&&q.term===sample.term)q.place=sample.place
+     if(!historyMatches53(x.history,checked(q).r))return reason
+     verifiedBills53.set(x,fingerprint)
+     queueMicrotask(()=>verifiedBills53.delete(x))
+     return ''
+    }catch{return reason}
+   }
+   // Receipts can finish after navigation. Repaint only previously bound
+   // numeric areas. A late response must never replace an input or a draft.
+   const panels53=new WeakMap()
+   let amountId53=0
+   function savedMarkup53(x){
+    const hold=pastHold13(x)
+    if(!hold)return '<small>Себестоимость</small><b>'+ent(money(x.history.net))+'</b>'
+    return '<small>'+(Feed27.live.loading?'Сверяем данные':'Нужна сверка')+'</small><b>Итог закрыт</b>'
+   }
+   function savedAmount53(x){
+    const id='pastMoney53-'+(++amountId53)
+    queueMicrotask(()=>{
+     const amount=document.getElementById(id)
+     if(!amount)return
+     panels53.set(amount,()=>{
+      const html=savedMarkup53(x)
+      if(amount.innerHTML!==html)amount.innerHTML=html
+     })
+    })
+    return '<span class="savedMoney58" id="'+id+'">'+savedMarkup53(x)+'</span>'
+   }
+   function keepDialog53(refresh){
+    const node=$d('caption')
+    if(dialog.open&&node)panels53.set(node,refresh)
+   }
+   function refreshHistory53(){
+    for(const area of document.querySelectorAll('[id^="pastMoney53-"],#caption58')){
+     const update=panels53.get(area)
+     if(update)update()
+    }
+   }
+   function moneyOrNote53(x){
+    const why=pastHold13(x)
+    return why?note58(ent(why),'caution'):amountLedger('Себестоимость',x.history.net)
+   }
+   function watchOne53(x,prior){
+    keepDialog53(()=>{
+     if(pastHold13(x)!==prior)detailSet58(x)
+    })
+   }
+   Feed27.on(()=>queueMicrotask(refreshHistory53))
+   document.addEventListener('ipro:edition',()=>queueMicrotask(refreshHistory53))
+   document.addEventListener('ipro:roll-day',()=>queueMicrotask(refreshHistory53))
+   window.addEventListener('pageshow',()=>queueMicrotask(refreshHistory53))
+   function pastHold13(x){
     if(!x?.rows)return ''
     const i=fields58.indexOf('code')
     for(const row of x.rows){
@@ -190,6 +269,7 @@ DISPLAY += (
     if(x.base===today()&&(DayRates34.reason(x.base)||Editions27.block({date:x.base,pin27:x.edition27})))
      return 'Расчёт на сегодня требует повторной проверки. Откройте сохранённые данные.'
     if(x.history){
+     if(Feed27.live.loading)return 'Сверяем базу. Суммы появятся после проверки.'
      if(x.edition27!==edition17||x.base!==official.date)return 'Откройте редакцию на дату ДТ и сверьте расчёт.'
      const s={date:x.base,allocation:x.data?.allocation,pin27:x.edition27}
      try{
@@ -199,21 +279,32 @@ DISPLAY += (
        if(reason)return reason+' Сверьте исходные данные.'
       }
      }catch{return 'Сверьте количество и единицы измерения в сохранённом инвойсе.'}
+     return repeatBill53(x)
     }
     return ''
    }
    function recorded58(q,full=false){"""),
- ("<small>Себестоимость</small><b>'+ent(money(q.history.net))+'</b></span>",
-  "<small>'+(pastHold13(q)?'Нужна сверка</small><b>Итог закрыт':'Себестоимость</small><b>'+ent(money(q.history.net)))+'</b></span>"),
+ ("<span class=\"savedMoney58\"><small>Себестоимость</small><b>'+ent(money(q.history.net))+'</b></span>'",
+  "'+savedAmount53(q)"),
  ("amountLedger('Себестоимость',curr.history.net)",
-  "(pastHold13(curr)?note58(ent(pastHold13(curr)),'caution'):amountLedger('Себестоимость',curr.history.net))"),
+  "'<div id=\"savedSum53\">'+moneyOrNote53(curr)+'</div>'"),
+ ("    $d('sTitle').select()",
+  "    $d('sTitle').select()\n    keepDialog53(()=>{const el=document.getElementById('savedSum53');if(el)el.innerHTML=moneyOrNote53(curr)})"),
+ ("   }\n   function signed58(v)",
+  "    watchOne53(x,'')\n   }\n   function signed58(v)"),
+ ("    $d('compareA').onchange=refresh;$d('compareB').onchange=refresh",
+  "    $d('compareA').onchange=refresh;$d('compareB').onchange=refresh\n    keepDialog53(()=>{\n     all.forEach((x,i)=>{\n      const text=[(i+1),x.title].join(' · ')+(pastHold13(x)?' · Итог закрыт':'')\n      for(const k of ['compareA','compareB']){\n       const option=$d(k)?.options[i]\n       if(option&&option.textContent!==text)option.textContent=text\n      }\n     })\n     refresh()\n    })"),
  ("   function detailSet58(x){",
   """   function detailSet58(x){
     const reason13=pastHold13(x)
-    if(reason13)return modal58(x.title,note58(ent(reason13),'caution')+b58('restoreSet','Открыть исходные данные','primary58','data-id="'+x.id+'"'))"""),
+    if(reason13){
+     modal58(x.title,note58(ent(reason13),'caution')+b58('restoreSet','Открыть исходные данные','primary58','data-id="'+x.id+'"'))
+     watchOne53(x,reason13)
+     return
+    }"""),
  ("   function compareTables58(x,y){",
   """   function compareTables58(x,y){
     const reason13=pastHold13(x)||pastHold13(y)
     if(reason13)return note58(ent(reason13),'caution')"""),
- ("x.title+' · '+money(x.history.net)", "x.title+' · '+(pastHold13(x)?'Итог закрыт':money(x.history.net))")
+ ("x.title+' · '+money(x.history.net)", "x.title+(pastHold13(x)?' · Итог закрыт':'')")
 )
