@@ -76,21 +76,21 @@ DISPLAY = (
    }
    function showDay57(box){
     if(!box.isConnected)return
-    box.scrollIntoView({block:'nearest',inline:'nearest'})
+    box.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+    const header=dialog.querySelector('header')
+    if(header){
+     const first=box.querySelector('.subcard58 b')||box
+     const hidden=header.getBoundingClientRect().bottom+8-first.getBoundingClientRect().top
+     if(hidden>0)dialog.scrollTop=Math.max(0,dialog.scrollTop-Math.ceil(hidden))
+    }
    }
    function dayDialog27(c='',o='',cv='',dt=today()){
     docDisplay27=''"""),
     (r"""      field58('dayDate27','Дата регистрации ДТ',dt,'type="date" min="2000-01-01" max="2099-12-31"')+""",
-     r"""      field58('dayDate27','Дата регистрации ДТ',dt,'type="date" min="2000-01-01" max="'+today()+'"',' ')+"""),
+     r"""      field58('dayDate27','Дата регистрации ДТ',dt,'type="date" min="2000-01-01" max="'+today()+'"')+"""),
     (r"""    listen($('dayDesk27'),'input',()=>{$d('dayOut27').replaceChildren();docDisplay27=''})""",
      r"""    const field=$d('dayDate27'),box=$d('dayOut27')
-    const syncDate=()=>{
-     const node=field.parentElement.querySelector('small')
-     if(!node)return
-     const d=field.value
-     node.hidden=!date18(d)||Intl.DateTimeFormat().formatToParts(new Date(2026,11,21)).find(x=>x.type!=='literal')?.type==='day'
-     node.textContent=node.hidden?'':new Date(d+'T12:00:00Z').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
-    }
+    const syncDate=()=>DayRates34.spell(field)
     const clear=()=>{
      clearDayNotice62()
      syncDate()
@@ -125,10 +125,20 @@ DISPLAY = (
     (r"""    const action=isNow&&!isFuture?b58('singleDay27','Рассчитать платежи','primary58'):
      available.length===1?b58('useDay27','Выбрать базу на '+dateLabel(dt),'secondary58','data-id="'+available[0].id+'"'):b58('data','Доступные редакции','secondary58')
     docDisplay27={c,o,raw,dt,key:Feed27.active()}""",
-     r"""    const action=b58('singleDay27','Рассчитать платежи','primary58')
+     r"""    const foot=found.checks?.length&&typeof evidenceNote63==='function'?evidenceNote63(c,found.checks,d):null
+    if(found.checks?.length)issues.unshift(foot?.label||'Сверьте условия сносок к коду ТН ВЭД в выбранной редакции.')
+    const checkFirst=!!(found.checks?.length||high.length||ad.length||effective!==r.value)
+    if(effective!==r.value&&!issues.length)issues.push('Ставка отличается от таблицы ЕТТ. Сверьте основания перед расчётом.')
+    const caption=fmt58(c)+' · '+o
+    const summaryRate=checkFirst?tiny58(caption):noteLedger(caption,effective)
+    const reference=checkFirst?'<summary>Ставка и источник</summary>'+
+      noteLedger('По таблице ЕЭК',r.value)+tiny58('Условия применения не подтверждены.'):'<summary>Документ и период</summary>'
+    const action=b58('singleDay27',checkFirst?'Проверить условия':'Рассчитать платежи','primary58')
     docDisplay27={c,o,raw,dt,key:Feed27.active(),stamp57:stampDay57(dt)}"""),
     (r"""    out.innerHTML='<div class="subcard58"><b>'+ent(status)+'</b>'+noteLedger(fmt58(c)+' · '+o,effective||'Не проверено')+layer+""",
-     r"""    out.innerHTML='<div class="subcard58"><b>'+ent(status)+'</b>'+noteLedger(fmt58(c)+' · '+o,effective||'Не проверено')+layer+tiny58('Курс ЦБ от '+dateLabel(DayRates34.bank(dt).effective)+'. Расчёт справочный, окончательное решение за декларантом.')+"""),
+     r"""    out.innerHTML='<div class="subcard58"><b>'+ent(status)+'</b>'+summaryRate+layer+tiny58('Курс ЦБ от '+dateLabel(DayRates34.bank(dt).effective)+'. Расчёт справочный, окончательное решение за декларантом.')+"""),
+    (r"""      (r?'<details><summary>Документ и период</summary>'+tiny58(r.start?""",
+     r"""      (r?'<details>'+reference+tiny58(r.start?"""),
     (r"""      if(!a||a.key!==Feed27.active()||official.date!==a.dt||a.dt>today())throw Error('Выберите действующую редакцию и проверьте дату ещё раз.')""",
      r"""      if(!a||a.key!==Feed27.active()||a.stamp57!==stampDay57(a.dt)||stopDay57(a.dt)||!sameDay57(a))throw Error('Выберите действующую редакцию и проверьте дату ещё раз.')"""),
     (r"""   if(official.date>today())throw Error('Дата базы ещё не наступила. Для прогноза используйте «Расчёт на дату».')

@@ -83,14 +83,10 @@
    return x
   }
   const normalize=s=>s.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[^а-яa-z0-9]+/g,' ').trim()
-  const label=(name,short=false)=>{
-   const chain=name.split(' › ')
-   let x=chain.pop()
-   while(chain.length&&(/^проч/i.test(x)||/^встроенные в /i.test(x)||x.length<6&&chain.at(-1).length<76))x=chain.pop()+' › '+x
-   return short&&x.length>150?x.slice(0,149)+'…':x
-  }
+  // Display helpers are installed with the pinned catalogue.
+  const {row68:displayName,title68:label}=Display271
   const record=(data,k)=>{
-   const card=el('div',null,'iprPtResult'),[name,rate,page,notes,checks]=data.rows[k]
+   const card=el('div',null,'iprPtResult'),[,rate,page,notes,checks]=data.rows[k],name=displayName(data,k)
    card.dataset.code=k
    if(k==='3912398500'){
     card.append(el('strong',proof13.brief),el('div',proof13.flag),el('small',proof13.letter),outdoor(proof13.law,proof13.number))
@@ -148,7 +144,7 @@
      }
      const matches=keys.filter(k=>{
       if(numeric)return k.startsWith(a)
-      const name=normalize(data.rows[k][0])
+      const name=normalize(displayName(data,k))
       return tokens.every(w=>name.includes(w))
      })
      if(!matches.length){empty('Совпадений нет. Сократите название или введите первые цифры кода.');return}
@@ -163,7 +159,7 @@
      for(const k of matches.slice(offset,offset+count)){
       const x=btn(null,()=>show(query,offset,k,true))
       x.dataset.ptOpen=k
-      x.append(el('span',showCode(k)),el('small',label(data.rows[k][0],true)))
+      x.append(el('span',showCode(k)),el('small',label(displayName(data,k),true)))
       list.append(x)
      }
      const line=el('div','Показано '+fmt(offset+1)+'–'+fmt(Math.min(matches.length,offset+count))+' из '+fmt(matches.length)+'. Выберите код для сверки.','iprPtInfo')

@@ -7,7 +7,7 @@
     const archive=official.date<now
     modal58('Дата регистрации ДТ',
      '<div class="invoiceDay35"><label for="chooseDay3558">Дата расчёта</label>'+
-     '<input type="date" id="chooseDay3558" value="'+from+'" min="2000-01-01" max="'+now+'" aria-describedby="dayInfo3558">'+
+     DayRates34.control('<input type="date" id="chooseDay3558" value="'+from+'" min="2000-01-01" max="'+now+'" aria-describedby="dayInfo3558">')+
      '<div class="dayOptions35">'+(archive?b58('activeDay35','Архив · '+dateLabel(official.date),'text58'):'')+
      b58('presentDay35','Сегодня','text58')+'</div>'+
      '<div id="dayInfo3558" role="status" aria-atomic="true"></div>'+
@@ -16,6 +16,7 @@
     const ok=dialog.querySelector('[data-w58="applyDay35"]')
     const report=()=>{
      const d=field.value
+     DayRates34.spell(field)
      ok.disabled=!field.validity.valid||!date18(d)||d>now
      const stop=ok.disabled?'Укажите дату с 01.01.2000 по '+dateLabel(now)+'.':DayRates34.reason(d)
      ok.textContent=stop?'Оставить в черновике':archive?'Выбрать архивную дату':'Применить дату'

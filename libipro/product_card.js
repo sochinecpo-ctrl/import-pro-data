@@ -149,6 +149,13 @@
     const a=cardAge49(info?.asOf)
     if(!a||!info?.duty)return null
     const scope=(a.past?'Архив. На дату выгрузки ставки и условия не подтверждены. ':'')+info.scope
+    if(info.code===scope39.old&&a.now>=scope39.since){
+     const advisory={...info.advisory,reason:scope39.oldText,oldCode:scope39.old,options:[...scope39.new],
+      effective:scope39.since,decision:scope39.decision,feeReference:scope39.source,automatic:false}
+     return {...info,status:'hold',exportedOn:a.now,scope:scope+' '+advisory.reason,advisory,
+      duty:{...info.duty,historicalOnly:true},rateGuide:{...info.rateGuide,final:false,noteRate:null},
+      declarationRate:null,total:null}
+    }
     return {...info,exportedOn:a.now,scope,declarationRate:null,total:null}
    }
    function dutyBlock23(info){

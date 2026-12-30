@@ -19,7 +19,7 @@ let now='2026-12-30',valid=true,edition17='v1',integrity17='проверен',dr
 const today=()=>now,events={},listen=(x,k,f)=>events[k]=f
 const document={addEventListener:(k,f)=>listen(null,k,f)},window=document
 const Feed27={on:f=>listen(null,'notify',f)}
-const DayRates34={reason:d=>d===db?'':'hold',phrase:d=>'курс '+d,pick:d=>[valid,d]}
+const DayRates34={spell:date=>assert.equal(date,f.pairDate),reason:d=>d===db?'':'hold',phrase:d=>'курс '+d,pick:d=>[valid,d]}
 const Editions27={block:q=>valid&&q.date===db&&q.pin27==='v1'?'':'recall'}
 let calls=0,shown=0,writes=0,emitted='',text=''
 const tariffBase58=c=>{shown++;return 'sample'},tariffHold13=c=>c==='3912398500'?'conflict':''
@@ -37,6 +37,31 @@ const countries58=()=>[]
         res = subprocess.run(['node','--no-warnings','-'],input=self.script+'\n'+checks,
                              text=True, capture_output=True,timeout=10)
         self.assertEqual(res.returncode,0,res.stderr[:1100])
+
+    def test_full_paths_are_additive_and_date_gated(self):
+        self.js(r"""
+const tnvedLookup={a:{name:'Пылесосы 🠺 электродвигатель 🠺 20 л'},b:{name:'Пылесосы › электродвигатель › 30 л'}}
+const urlFor=c=>'url/'+c,link=(u,t)=>t+' '+u
+assert.equal(compareFeatures79('a','a',db),'')
+assert.equal(compareFeatures79('a','z',db),'')
+assert.equal(compareFeatures79('a','b',now),'')
+const saved=JSON.stringify(tnvedLookup), view=compareFeatures79('a','b',db)
+for(const s of ['электродвигатель','20 л','30 л','url/a','url/b','Пылесосы']){
+ assert.equal(view.split(s).length,2)
+}
+assert.match(view,/20 л.*30 л/)
+assert.match(compareFeatures79('b','a',db),/30 л.*20 л/)
+assert.equal(JSON.stringify(tnvedLookup),saved)
+valid=false
+assert.equal(compareFeatures79('a','b',db),'')
+""")
+
+    def test_unit_caption_uses_printed_quantity(self):
+        self.js(r"""
+for(const [s,q] of [['5%','От стоимости'],['1,7%','От стоимости'],['2 € за 1 000 шт.','1 000 шт.'],
+ ['6%, но не менее 0,08 € за 1 кг','1 кг'],['20% плюс 1 € за 1 пару','1 пару'],
+ ['','Уточнить'],['Нет данных','Уточнить']])assert.equal(quantityBasis79(s),q)
+""")
 
     def test_opening_resets_archived_day(self):
         self.js("""

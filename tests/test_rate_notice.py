@@ -158,7 +158,8 @@ for(const v of [card,{...card,asOf:'bad'}]){
 }
 """)
     def test_recheck_card_at_export(self):
-        self.js(r"""
+        from libipro.annex13_ui import CABLE
+        self.js('const scope39='+CABLE+'\n'+r"""
 let d='2026-12-21'
 const date18=d=>/^\d{4}-\d\d-\d\d$/.test(d),today=()=>d
 const data={...card,scope:'Справочно.'}
@@ -178,6 +179,36 @@ for(const v of [data,{...held,scope:'Итог закрыт.'}]){
 assert.equal(data.scope,'Справочно.')
 assert.equal(data.exportedOn,undefined)
 assert.equal(jsonCard49({...data,duty:null}),null)
+""")
+
+    def test_retired_code_is_preserved_with_warning_in_json(self):
+        from libipro.annex13_ui import CABLE
+        self.js('const scope39='+CABLE+'\n'+r"""
+let d='2026-12-26'
+const date18=d=>/^\d{4}-\d\d-\d\d$/.test(d),today=()=>d
+const data={...card,code:'8544700000',scope:'Справочно.'}
+const original=JSON.stringify(data)
+assert.equal(jsonCard49(data).status,undefined)
+for(d of ['2026-12-27','2027-01-01']){
+ const out=jsonCard49(data)
+ assert.equal(out.code,data.code)
+ assert.equal(out.asOf,'2026-12-21')
+ assert.equal(out.exportedOn,d)
+ assert.equal(out.status,'hold')
+ assert.equal(out.advisory.automatic,false)
+ assert.equal(out.advisory.effective,'2026-12-27')
+ assert.equal(out.advisory.decision,'https://docs.eaeunion.org/documents/463/11033/')
+ assert.deepEqual(out.advisory.options,['8544700001','8544700009'])
+ assert.match(out.scope,/27\.12\.2026.+разделён/)
+ assert.equal(out.duty.historicalOnly,true)
+ assert.equal(out.rateGuide.final,false)
+ assert.equal(out.rateGuide.noteRate,null)
+ assert.equal(out.total,null)
+ assert.equal(out.declarationRate,null)
+ assert.equal(JSON.stringify(data),original)
+ out.advisory.options.pop()
+ assert.equal(scope39.new.length,2)
+}
 """)
 
     def test_day_roll_changes_caption_without_resetting_open_details(self):

@@ -293,7 +293,7 @@ DISPLAY += (
  ("   }\n   function signed58(v)",
   "    watchOne53(x,'')\n   }\n   function signed58(v)"),
  ("    $d('compareA').onchange=refresh;$d('compareB').onchange=refresh",
-  "    $d('compareA').onchange=refresh;$d('compareB').onchange=refresh\n    keepDialog53(()=>{\n     all.forEach((x,i)=>{\n      const text=[(i+1),x.title].join(' · ')+(pastHold13(x)?' · Итог закрыт':'')\n      for(const k of ['compareA','compareB']){\n       const option=$d(k)?.options[i]\n       if(option&&option.textContent!==text)option.textContent=text\n      }\n     })\n     refresh()\n    })"),
+  "    $d('compareA').onchange=refresh;$d('compareB').onchange=refresh\n    keepDialog53(()=>{\n     all.forEach((x,i)=>{\n      const text=variantLabel76(x,i)\n      for(const k of ['compareA','compareB']){\n       const option=$d(k)?.options[i]\n       if(option&&option.textContent!==text)option.textContent=text\n      }\n     })\n     refresh()\n    })"),
  ("   function detailSet58(x){",
   """   function detailSet58(x){
     const reason13=pastHold13(x)
@@ -303,8 +303,19 @@ DISPLAY += (
      return
     }"""),
  ("   function compareTables58(x,y){",
-  """   function compareTables58(x,y){
-    const reason13=pastHold13(x)||pastHold13(y)
-    if(reason13)return note58(ent(reason13),'caution')"""),
- ("x.title+' · '+money(x.history.net)", "x.title+(pastHold13(x)?' · Итог закрыт':'')")
+  """   function variantDay76(x){
+    return date18(x?.base)&&x.base<=today()&&!x.awaitingDate35&&x.asOf27===x.base?dateLabel(x.base):''
+   }
+   function variantLabel76(x,i){
+    const day=variantDay76(x),title=String(x.title||'')
+    const name=day&&title.startsWith(day+' · ')?title.slice(day.length+3):title
+    return [i+1,day||'Уточните дату',pastHold13(x)?'Закрыт':name].filter(Boolean).join(' · ')
+   }
+   function compareTables58(x,y){
+    const a76=pastHold13(x),reason13=a76||pastHold13(y)
+    if(reason13){
+     const day=variantDay76(a76?x:y)
+     return note58(ent('Вариант '+(a76?'А':'Б')+(day?' на '+day:'')+'. Итог закрыт. '+reason13),'caution')
+    }"""),
+ ("[x.id,(i+1)+' · '+x.title+' · '+money(x.history.net)]", "[x.id,variantLabel76(x,i)]")
 )

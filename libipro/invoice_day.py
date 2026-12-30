@@ -102,7 +102,7 @@ DISPLAY += (
     const change=diffDate53||x.currency!==y.currency||diffItems53
     const desc=v=>joinFacts(v.rows.length+' поз.',v.currency,v.data.term,v.data.mode,modeName(v.data.allocation),modeName(v.data.deduct),'ДТ '+dateLabel(v.base),fxDay61(v.base))
     const gap53=+dec(y.history.cash).minus(x.history.cash).toFixed(2)
-    const title53=gap53?'Бюджет Б '+(gap53>0?'выше':'ниже')+' на '+money(Math.abs(gap53))+'.':'Бюджет одинаковый.'
+    const title53=gap53?'Бюджет Б '+(gap53>0?'выше':'ниже')+' на '+money(Math.abs(gap53)).replace(' ₽',' ₽')+'.':'Бюджет одинаковый.'
     const why53=[x.currency!==y.currency?'Валюты инвойсов разные. Суммы приведены в рублях.':'',diffDate53?'Даты ДТ или редакции базы различаются.':'',
      diffItems53?'Различаются данные о товарах или порядок строк.':'',change?'':'Товары и дата ДТ совпадают. Сверьте расходы и вычет НДС.'].filter(Boolean).join(' ')
     return '<div class="stack58">'+note58(ent(title53+' '+why53),change?'caution':'hint')+"""),

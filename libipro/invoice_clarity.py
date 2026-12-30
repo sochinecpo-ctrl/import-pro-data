@@ -212,3 +212,15 @@ DISPLAY += (
    }
    function attach(){"""),
 )
+
+# Missing data must not be presented as a rounding or decimal separator problem.
+CORE += (
+ ("function invNumber18(t,n,context,allowZero=false){",
+  r"""function invNumber18(t,n,context,allowZero=false){
+ if(!allowZero&&(t==null||typeof t==='string'&&!t.trim())){
+  const hint=/(нетто|брутто)/iu.test(context)?'Укажите вес всей строки в кг.':
+   n===0?'Укажите целое количество штук.':n===8?'Укажите цену за единицу.':
+   n===2?'Укажите сумму за всю строку.':'Внесите значение.'
+  throw Error(context+' ячейка пустая. '+hint)
+ }"""),
+)

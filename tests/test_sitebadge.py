@@ -74,6 +74,9 @@ class Display(Work):
         q=sb.payload(WHO,self.data,None)
         self.assertEqual(q['passed'],10)
         self.assertEqual(len(q['issues']),5)
+        self.assertEqual({z['key']:z['state'] for z in q['issues']},
+                         {k:p['state'] for k,p in self.log['steps'].items() if p['state']!='ok'})
+        self.assertEqual(next(z['state'] for z in q['issues'] if z['key']=='classification'),'error')
         self.assertEqual(q['day'],DAY)
         self.assertEqual(q['date'],'2026-12-21')
         self.assertIsNone(q['backup'])
@@ -133,6 +136,30 @@ class Display(Work):
             who=dict(WHO,operation=op);site=self.frame(who)
             with self.subTest(op=op):
                 self.assertEqual(sb.strip(site,self.data,None,who),DOC)
+
+    def test_summary_allowance_excludes_untrusted_lengths(self):
+        self.assertEqual(sb.receipt_limit(None),16000)
+        for bad in (None,b'',{'bytes':24000},'x'*4000,bytearray(1234),b'x'*24001):
+            self.assertEqual(sb.receipt_limit(None,bad),16000)
+        # Reproduce the size of the fourth run with one earlier day and
+        # test that only the externally supplied reserve changes its budget.
+        days={'past':[dict(name='x'*315)]}
+        self.assertEqual(sb.receipt_limit(days),16328)
+        self.assertLess(16328,16261+100)
+        self.assertGreater(sb.receipt_limit(days,b'x'*9000),16261+100)
+        many={'past':['x'*1500]*60}
+        self.assertEqual(sb.receipt_limit(many,b'x'*24000),76000)
+        self.assertEqual(sb.receipt_limit({'past':['x']*61},b'x'*24000),40000)
+
+    def test_receipt_byte_budget_does_not_trust_a_larger_report(self):
+        for b in (b'x'*20000,raw({'officialRelease':True,'more':'x'*18000}),b' '*24001):
+            with self.subTest(length=len(b)),self.assertRaises(Refuse):self.frame(backup=b)
+        doc=self.frame()
+        start=doc.partition(sb.OPEN)[0]+sb.OPEN
+        note,sep,after=doc.partition(sb.OPEN)[2].partition(sb.LOAD)
+        changed=start+raw(dict(decode(note),reserve={'more':'x'*17500}))+sep+after
+        with self.assertRaises(Refuse):sb.strip(changed,self.data,None)
+
     def test_no_unverified_reserves(self):
         with self.assertRaises(Refuse):self.frame(backup=raw({'officialRelease':True}))
     def test_no_missing_root(self):
@@ -180,6 +207,21 @@ class DisplayUnits(TestCase):
         self.assertEqual(old[-1],sb.DISPLAY_OLD)
         self.assertEqual(new[-1],sb.DISPLAY_NEW)
         self.assertEqual(self.new.split(sb.STOP)[1],self.old.split(sb.STOP)[1])
+
+
+    def test_destinations_are_explained_before_download(self):
+        doc=self.new.decode('utf8')
+        menu=doc.split("modal58('Скачать расчёт',",1)[1].split('Exchange25.controls()',1)[0]
+        for action,words in {
+            'xlsx':('артикулы','марки','курсы'),
+            'pdf':('артикулами','марками'),
+            'brief27':('без списка товаров','условия'),
+            'json':('имена файла и листа','цены')
+        }.items():
+            hint=menu.split("actionCard('"+action+"'",1)[1].split(')+',1)[0]
+            for token in words:self.assertIn(token,hint)
+        self.assertIn('Фильтры не меняют состав файла',menu)
+        self.assertIn('артикулы, марки и платежи',doc)
 
     def test_rate_text_only(self):
         for before,after in sb.LABELS:

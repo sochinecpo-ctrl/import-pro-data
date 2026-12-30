@@ -24,11 +24,12 @@ const out={innerHTML:'',replaceChildren(){this.innerHTML=''}}
 const fields={dayCode27:{value:code},dayPlace27:{value:'Китай'},dayDate27:{value:D},
  dayMoney27:{value:'1 000 000,00'},dayOut27:out,problem:{}}
 const $=k=>k==='dayDesk27'?(fields.desk||true):k==='dayCode2758'?fields.dayCode27:null,$d=k=>fields[k],Display271={view:x=>x},valid=()=>true,item=()=>({})
-const candidates6=()=>[],matchingHigh8=()=>[],feeHold39=()=>'',annexIssue13=()=>conflict
+let effective='10%'
+const extra=[],candidates6=()=>extra,matchingHigh8=()=>[],feeHold39=()=>'',annexIssue13=()=>conflict
 const Price41={warning:()=>''},note58=m=>m,b58=k=>k,ent=x=>x,tiny58=x=>x
 const fail58=reason=>{out.innerHTML=reason},docRef27=()=>'',fmt58=x=>x,base=()=>({})
 let reads=0
-const tariff=()=>{reads++;return '10%'},parseDutyText=()=>({mode:'percent',percent:10})
+const tariff=()=>{reads++;return effective},parseDutyText=()=>({mode:'percent',percent:10})
 const money=x=>x+' ₽',noteLedger=(x,y)=>x+y,M=x=>x,dec=x=>({mul:y=>({div:z=>Number(x)*y/z})})
 function denied(){
  const n=reads
@@ -86,6 +87,41 @@ assert.doesNotMatch(out.innerHTML,/₽|singleDay27/)
 checkDay27();assert.match(out.innerHTML,/100000 ₽/)
 edit='Недоступно';clearDay57()
 assert.doesNotMatch(out.innerHTML,/₽|singleDay27/)
+""")
+
+
+    def test_conditional_rate_is_only_in_closed_source_details(self):
+        self.run_js(r"""
+const checkSource=(rate)=>{
+ checkDay27()
+ const h=out.innerHTML
+ const match=h.match(/<details><summary>Ставка и источник<\/summary>(.*?)<\/details>/s)
+ assert.ok(match)
+ assert.ok(match[1].includes('По таблице ЕЭК'+rate))
+ assert.match(match[1],/Условия применения не подтверждены/)
+ assert.doesNotMatch(h.replace(match[0],''),/%|₽/)
+ assert.match(h,/singleDay27/)
+}
+db.items[code].checks=['5']
+checkSource('10%')
+effective='0%'
+Feed27.findRate=()=>({value:'0%'})
+checkSource('0%')
+delete db.items[code].checks
+effective='10%'
+checkSource('0%')
+assert.match(out.innerHTML,/Ставка отличается/)
+Feed27.findRate=()=>({value:'10%'})
+extra.push(['582'])
+checkSource('10%')
+extra.length=0
+db.measures={'measure':{kind:'trade-defense',applicable:true,codes:[code],origin:['Китай']}}
+Feed27.match=Feed27.inside=()=>true
+checkSource('10%')
+delete db.measures.measure
+checkDay27()
+assert.match(out.innerHTML,/100000 ₽/)
+assert.doesNotMatch(out.innerHTML,/Условия применения не подтверждены/)
 """)
 
     def test_no_default_to_embedded_date_or_future_projection(self):

@@ -8,7 +8,7 @@ from __future__ import annotations
 import re, urllib.parse, zlib
 from .core import (P, ROOT, Refuse, code, compressed, day, decode, digest, official, put,
                    raw, read, require, sha)
-from . import dailylog as dl, ettcheck, gate
+from . import dailylog as dl, ettcheck, gate, row_titles
 
 FORMAT='ipro-printed-ett/1'
 FILE='ett-table.json.gz'
@@ -112,6 +112,8 @@ def extract(db):
         rules=[r for r in item['rates']if r['priority']==0]
         require(len(rules)==1 and rules[0].get('page')==item['page'],BAD)
         title=display_title(k,item['name'],bindings,db['documents']['gr'+k[:2]]['sha256'])
+        title=row_titles.shown(k,title,item['page'],db['documents']['gr'+k[:2]]['sha256'])
+        require(not row_titles.BOUNDARY.search(title), 'Нужно сверить раздел таблицы ЕЭК для '+k)
         table[k]=[title,rules[0]['value'],item['page'],list(item['notes']),list(item['checks'])]
     return table
 
@@ -182,7 +184,7 @@ def lookup(m,data,k):
     item=data['rows'].get(code(k))
     if item is None:return None
     u,h=data['docs']['gr'+k[:2]]
-    return dict(code=k,title=item[0],baseColumn=item[1],page=item[2],notes=list(item[3]),checks=list(item[4]),
+    return dict(code=k,title=row_titles.shown(k,item[0],item[2],h),baseColumn=item[1],page=item[2],notes=list(item[3]),checks=list(item[4]),
                 observed=m['table']['observed'],status=m['status'],url=u+'#page='+str(item[2]),
                 pdfSha256=h,declarationRate=None,total=None)
 

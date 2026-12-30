@@ -79,8 +79,26 @@ CORE = (
      "  const estimate=r.ok&&r.approx"),
     ("    '<h3>'+(r.ok?(estimate?'Ориентировочная сумма':'Расчёт утильсбора'):has?'Уточните условия':'Данные для расчёта')+'</h3>'+",
      "    '<h3>'+(r.ok?(estimate?'Ориентировочная сумма':q.demo24?'Учебный пример · '+fmtDate8(q.date):q.date<today()?'Архив · '+fmtDate8(q.date):'Расчёт утильсбора'):has?'Уточните условия':'Данные для расчёта')+'</h3>'+"),
-    ("  $('carJump22').textContent=r.ok?'Сумма · '+num(r.total):'К подсказке'",
-     "  $('carJump22').textContent=r.ok?(draft.demo24?'Пример':draft.date<today()?'Архив':'Сумма')+' · '+num(r.total):'К подсказке'"),
+    (" let text=message?'Для справки нужен полный расчёт. '+String(message):''",
+     " let text=message?(note.id==='carWhy27'?'':'Для справки нужен полный расчёт. ')+String(message):''"),
+    (r"""  whyDisabled27($('carSave22'),$('carWhy27'),r.ok?'':r.why)
+  $('carJump22').textContent=r.ok?'Сумма · '+num(r.total):'К подсказке'""",
+     r"""  const fixDay=!r.ok&&!scope&&r.key==='date'
+  const confirm=fixDay&&$('carDay56')?.querySelector('[data-action22="archive56"]')
+  const why=confirm?'Для справки подтвердите архивную дату.':
+   fixDay?'Справка недоступна без сверки на выбранную дату.':
+   !r.ok&&scope&&r.why===checkDay56(draft,scope)?'Проверьте дату в поставке.':r.why
+  whyDisabled27($('carSave22'),$('carWhy27'),r.ok?'':why)
+  $('carJump22').textContent=r.ok?(draft.demo24?'Пример':draft.date<today()?'Архив':'Сумма')+' · '+num(r.total):
+   confirm?'К подтверждению':fixDay?'К дате расчёта':'К подсказке'"""),
+    ("  if(act==='jump'){$('carRight22').scrollIntoView({block:'start'});$('carRight22').focus({preventScroll:true})}",
+     r"""  if(act==='jump'){
+   const r=assess(draft,scope)
+   const target=!r.ok&&!scope&&r.key==='date'&&($('carDay56')?.querySelector('[data-action22="archive56"]')||$('v22_date'))
+   const item=target||$('carRight22')
+   item.scrollIntoView({block:target?'center':'start'})
+   item.focus({preventScroll:true})
+  }"""),
     ("   if(q.date>official.date)result+=tip('Прогноз по уже опубликованной шкале. Перед ввозом проверьте последующие изменения.')",
      "   // A published scale for a later year is not a second verified amount."),
     ("   result+=horizon(q,r,file)",

@@ -16,6 +16,7 @@ PAIR = r"""   let variantPair58=null
     const d=date.value,t=today(),db=official.date,hold=pairStop42(d)
     const archive=db<t&&!pairStop42(db)
     if(date.max!==t)date.max=t
+    DayRates34.spell(date)
     const submit=dialog.querySelector('[data-w58="checkPair"]')
     // A change on blur can arrive between pointerdown and click in WebKit.
     // Replacing even the same text node cancels that click.
@@ -155,4 +156,37 @@ DISPLAY += (
 DISPLAY += (
     ("   function print58(el){\n    const ready=stage===3&&current==='invoice'",
      "   // Browser print must reflect only the frontmost view. Never copy free text or a shipment from behind a dialog.\n   function printReference47(){\n    const code=book58.code,input=$d('lookup'),card=$d('codeTitle')\n    if(!input||!card||!valid(code)||cleanTN40(card.textContent)!==code||\n       (input.value!==book58.text&&cleanTN40(input.value)!==code)||\n       Feed27.live.loading||Feed27.live.busy||Feed27.live.blocked||!integrityGood58())return ''\n    const info=sourceCard23(code)\n    if(!info||info.edition!==Feed27.active()||info.asOf!==official.date||info.code!==code)return ''\n    const ref=info.duty\n    const cite=(url,label)=>{\n     try{\n      const to=new URL(url)\n      if(!['https://docs.eaeunion.org','https://eec.eaeunion.org'].includes(to.origin)||\n         to.username||to.password||to.href!==url)return ''\n      return '<li><a href=\"'+ent(url)+'\" rel=\"noopener noreferrer\" target=\"_blank\">'+ent(label)+'</a></li>'\n     }catch{return ''}\n    }\n    const now=today()\n    if(!date18(now)||!date18(info.asOf)||info.asOf>now)return ''\n    let text='<h1>Код ТН ВЭД '+ent(code)+'</h1><p class=\"name47\">'+ent(info.name)+'</p>'+\n      '<p class=\"dates47\">База на '+ent(dateLabel(info.asOf))+' &nbsp; · &nbsp; Дата печати '+ent(dateLabel(now))+' (МСК)</p>'+\n      (info.asOf!==now?'<p class=\"arch47\">Архивная справка. На дату печати ставки и условия не подтверждены.</p>':'')+\n      '<h2>Ввоз в Россию</h2>'\n    const issue=tariffHold13(code,info.asOf)||info.advisory?.reason\n    let docs=''\n    if(issue&&code==='3912398500'){\n     text+='<section class=\"warning47\"><h3>'+ent(proof13.brief)+'</h3><p>'+ent(proof13.details)+'</p></section>'+\n       '<p>'+ent(proof13.letter)+'. Условия и исключения требуют отдельной проверки.</p>'\n     docs=cite(proof13.law,proof13.number)+cite(proof13.app,proof13.caption)+cite(proof13.tariff,proof13.group)\n    }else if(code===scope39.old&&feeHold39(code,now)){\n     text+='<section class=\"warning47\"><h3>Проверьте код на дату ввоза</h3><p>'+ent(feeHold39(code,now))+'</p></section>'\n     docs=cite(scope39.decision,'Решение ЕЭК № 150')\n     if(ref)docs+=cite(ref.url+'#page='+ref.page,'Архивный тариф ЕЭК · стр. '+ref.page)\n    }else{\n     if(issue||!ref||info.status==='hold'){\n      text+='<p><b>Итог закрыт</b></p><p>'+ent((issue||'Ставка не подтверждена.').replace(/ Итог закрыт\\.$/,''))+'</p>'\n     }else{\n      text+='<p>Базовый тариф по таблице ЕЭК на '+ent(dateLabel(info.asOf))+' · <b>'+ent(ref.text)+'</b>.</p>'+\n       '<p>Для сверки по справочнику. Проверьте дату ввоза, страну происхождения, условия ставки и примечания.</p>'\n     }\n     if(ref)docs=cite(ref.url+'#page='+ref.page,'Тариф ЕЭК · стр. '+ref.page)\n    }\n    return text+(docs?'<h2>Документы для сверки</h2><ol>'+docs+'</ol>':'')+\n     '<div class=\"end47\"><b>Как использовать справку</b><p>Перед ввозом сверьте описание товара, код и условия на дату декларации. Суммы и льготы не рассчитаны.</p>'+\n     '<p>Расчёт справочный, окончательное решение за декларантом.</p></div>'\n   }\n   function print58(el){\n    el.replaceChildren()\n    el.dataset.source='incomplete'\n    if(dialog.open||document.querySelector('dialog[open]:not(#flow53.embedded58)')){\n     el.innerHTML='<h1>Открыто дополнительное окно</h1><p>Чтобы напечатать справку или расчёт, закройте окно и проверьте выбранные данные.</p>'\n     return\n    }\n    if(current==='product'){\n     const brand='<div class=\"pBrand29\"><b>Импорт PRO</b><span>Справка о товаре</span></div>'\n     try{\n      const view=printReference47()\n      if(view){el.innerHTML=brand+view;el.dataset.source='code';return}\n     }catch{}\n     el.innerHTML=brand+'<h1>Выберите код товара</h1><p>Дождитесь загрузки данных и откройте карточку одного кода. Затем повторите печать.</p>'\n     return\n    }\n    const ready=stage===3&&current==='invoice'"),
+)
+
+# Expand the verified names on demand. Do not infer the commodity code or
+# supplementary unit from text, and never calculate with this presentation.
+PAIR_FEATURES = r"""   function compareFeatures79(first,second,day){
+    if(first===second||pairStop42(day))return ''
+    const codes=[first,second]
+    const names=codes.map(c=>String(tnvedLookup[c]?.name||'').split(/[🠺→›]/u).map(x=>x.trim()).filter(Boolean))
+    if(names.some(a=>!a.length))return ''
+    let k=0
+    while(k<names[0].length&&names[0][k]===names[1][k])k++
+    const list=(rows,from)=>'<ul>'+rows.map((text,i)=>'<li>'+(i===from?'<strong>'+ent(text)+'</strong>':ent(text))+'</li>').join('')+'</ul>'
+    const sides=names.map((a,i)=>{
+     const label=(i?'Б':'А')+' · '+fmt58(codes[i])
+     return '<div><b>'+ent(label)+'</b>'+list(a.slice(k),0)+link(urlFor(codes[i]),i?'Страница ЕТТ · Б':'Страница ЕТТ · А')+'</div>'
+    })
+    const same=k?'<div><b>Общее в описаниях</b>'+list(names[0].slice(0,k),-1)+'</div>':''
+    return '<details class="pairFeatures79"><summary>Сверить признаки по ЕТТ</summary>'+
+     '<p>Сравните материал, назначение и характеристики со спецификацией. «Прочие» читается вместе с предыдущими строками.</p>'+
+     same+'<div class="grid58">'+sides.join('')+'</div></details>'
+   }
+   function quantityBasis79(rate){
+    const s=String(rate||''),end=s.lastIndexOf(' за ')
+    if(end>=0)return s.slice(end+4)
+    return /^\d+(?:,\d+)?%$/.test(s)?'От стоимости':'Уточнить'
+   }
+"""
+DISPLAY += (
+ ("   function showPair58(){", PAIR_FEATURES+"   function showPair58(){"),
+ ("     line('Базовый тариф',A.normalized,B.normalized)",
+  """     compareFeatures79(code1,code2,d)+line('Базовый тариф',A.normalized,B.normalized)
+    if(A.s.rate&&B.s.rate&&[A,B].some(x=>x.s.rate.includes(' за ')))
+     html+=line('Единица в ставке',quantityBasis79(A.s.rate),quantityBasis79(B.s.rate))"""),
 )

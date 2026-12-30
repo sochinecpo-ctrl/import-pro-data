@@ -1,7 +1,7 @@
 """One read-only receipt for the site. Reversible, tied to the actual files.
 No input from the calculator. No rule, rate, approval or external response text.
 """
-from .core import P, decode, raw, sha, require, day, re
+from .core import P, decode, raw, sha, require, day, re, Refuse
 from . import dailylog as dl, standby, federal
 
 OPEN=b'<!--ipro-public-start--><script type="application/json" id="iproSourceReceipt">'
@@ -58,13 +58,17 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     log=m.get('sync')
     if log is not None:
         dl.against_release(log,m)
-        issues=[dict(key=k,title=dl.TITLES[k],reason=dl.REASONS[log['steps'][k]['reason']])
+        issues=[dict(key=k,title=dl.TITLES[k],state=log['steps'][k]['state'],reason=dl.REASONS[log['steps'][k]['reason']])
                 for k in dl.STEPS if log['steps'][k]['state']!='ok']
         out.update(day=log['day'],at=log['at'],outcome=log['status'],passed=len(dl.STEPS)-len(issues),issues=issues)
     if backup is not None:
         require(type(backup)is bytes and 0<len(backup)<=24000 and log and
                 who['operation']in ('update','redeploy'),BAD)
-        record=standby.check(decode(backup),log)
+        try:
+            parsed=decode(backup)
+        except (ValueError,RecursionError):
+            raise Refuse(BAD) from None
+        record=standby.check(parsed,log)
         def pick(q,names):
             return {k:q[k] for k in names.split()} if q else None
         out['backup']=file_info(backup)
@@ -253,16 +257,19 @@ def display_source(*,with_table=False,with_guide=False):
     require(b'</script' not in joined.lower() and END not in joined and b'\r'not in joined,BAD)
     return compact_source(without_notes(pack_css(joined)))
 
-def receipt_limit(eac):
-    # Preserve the original cap for the entire page badge apart from the
-    # optional verified list of daily receipts. All data is still rebuilt
-    # and compared byte for byte during readback.
+def receipt_limit(eac,backup=None):
+    # Keep the fixed allowance for the page. Authorize extra bytes only
+    # from separately supplied, size-bounded inputs, never a claimed size
+    # inside the rendered page. payload() validates backup with standby.check
+    # before rendering. strip() re-creates and compares the whole marker.
     rows=eac.get('past') if type(eac)is dict else None
-    return 16000+(min(len(raw(rows)),36000) if type(rows)is list and len(rows)<=60 else 0)
+    history=min(len(raw(rows)),36000) if type(rows)is list and len(rows)<=60 else 0
+    reserve=len(backup) if type(backup)is bytes and 0<len(backup)<=24000 else 0
+    return 16000+history+reserve
 
 def marker(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     info=raw(payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide))
-    require(b'<' not in info and b'>' not in info and len(info)<receipt_limit(eac),BAD)
+    require(b'<' not in info and b'>' not in info and len(info)<receipt_limit(eac,backup),BAD)
     return OPEN+info+LOAD+display_source(with_table=table is not None,with_guide=guide is not None)+CLOSE
 
 PIN=re.compile(rb'const expected=(\[\[[0-9]+,"[0-9a-f]{64}"\](?:,\[[0-9]+,"[0-9a-f]{64}"\]){5,7}\])\n')
@@ -286,7 +293,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1459113,'33bf7297bdaf570220945b63fad03a9dbceacb756208d5ce7f90b1a337563105']
+DISPLAY_NEW=[1470852,'53a921bab06d0e6d0576671f1e8062946f65ec6d0aae977ced02a0e74aef2e8c']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -322,6 +329,9 @@ ANNEX_CORE+=PRICE_CORE
 from .desk_labels import DISPLAY as DESK_LABELS, CORE as DESK_CORE
 LABELS+=DESK_LABELS
 ANNEX_CORE+=DESK_CORE
+from .lookup_entry import CORE as LOOKUP_CORE, DISPLAY as LOOKUP_DISPLAY
+LABELS+=LOOKUP_DISPLAY
+ANNEX_CORE+=LOOKUP_CORE
 from .lookup_events import DISPLAY as FIND_LABELS
 LABELS+=FIND_LABELS
 from .regional_day import DISPLAY as REGION_LABELS
@@ -338,6 +348,27 @@ from .vehicle_day import CORE as VEHICLE_CORE
 ANNEX_CORE+=VEHICLE_CORE
 from .day_check import DISPLAY as DATE_DESK
 LABELS+=DATE_DESK
+from .note_help import DISPLAY as NOTE_UI, CORE as NOTE_HELP
+LABELS+=NOTE_UI
+ANNEX_CORE+=NOTE_HELP
+from .row_titles import CORE as ROW_TITLES
+ANNEX_CORE+=ROW_TITLES
+from .declaration_mass import DISPLAY as WEIGHT_LABELS, CORE as WEIGHT_CORE
+LABELS+=WEIGHT_LABELS
+ANNEX_CORE+=WEIGHT_CORE
+# Keep scope and sensitive fields visible before the user chooses a file.
+LABELS+=(
+ ("Все позиции · '+a.n+'. Поиск и фильтры не ограничивают выгрузку.",
+  "Все позиции · '+a.n+'. Фильтры не меняют состав файла."),
+ ('Полный расчёт по позициям, курсы, ставки и основания',
+  'Все товары, артикулы и марки, ставки и курсы'),
+ ('Одна страница. Три суммы, допущения и дата базы',
+  'Одна страница. Суммы, условия и даты без списка товаров'),
+ ('Три суммы, состав платежей и таблица товаров',
+  'Платежи и список товаров с артикулами и марками'),
+ ('Восстановление ввода с повторной проверкой условий',
+  'Ввод и цены. Для Excel также имена файла и листа'),
+)
 
 # Only abbreviate repetitive directory names in the original list of PDF
 # attachments. Both the source and inverse are checked byte for byte. No
@@ -406,7 +437,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6554868,'a52183fd5cdf69d652eea6085dff7a9dd2b811547f935b6a198f1f9b6e7757e7']
+DAY_NEW=[6568381,'ae68a0d7f0b6b36db899b32fe0c04191ab22eef9b1b4430226c3971ae74843a4']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
@@ -491,7 +522,7 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     require(html.count(OPEN)==html.count(LOAD)==html.count(CLOSE)==1,BAD)
     prefix,_,tail=html.partition(OPEN)
     info,_,after=tail.partition(LOAD)
-    require(len(info)<receipt_limit(eac) and LOAD in html and after.endswith((CLOSE+END,CLOSE+END+b'\n',CLOSE+END+b'\r\n')),BAD)
+    require(len(info)<receipt_limit(eac,backup) and LOAD in html and after.endswith((CLOSE+END,CLOSE+END+b'\n',CLOSE+END+b'\r\n')),BAD)
     r=decode(info)
     require(type(r)is dict and 'source'in r,BAD)
     original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)

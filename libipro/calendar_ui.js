@@ -157,6 +157,38 @@ const DayRates34=(()=>{
  }
  const roubles=x=>x.toLocaleString('ru-RU',{minimumFractionDigits:4,maximumFractionDigits:8})+' ₽'
  const label=(r,d)=>r?'Курс ЦБ '+(r.effective===d?'на '+fmtDate8(d):'с '+fmtDate8(r.effective)):'Курс ЦБ не подтверждён'
+ // A native date picker can use the OS month/day order even on a ru-RU page.
+ // Format the ISO calendar day in UTC without moving the value or replacing the control.
+ const dayWords=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
+ function words(d){
+  return day(d)?dayWords.format(new Date(d+'T00:00:00Z')).replace(/\s*г\.$/,''):''
+ }
+ // Keep the native calendar, keyboard editing and screen-reader value intact.
+ // Only the resting state uses the same printed date as the rest of this page.
+ function control(input){
+  return '<span class="frame70">'+input+'<span class="shown70" aria-hidden="true"></span></span>'
+ }
+ function spell(field){
+  const label=field.labels?.[0]
+  if(!label)return
+  const full=field.validity?.badInput?'':words(field.value)
+  const face=field.nextElementSibling
+  if(face?.classList.contains('shown70')){
+   const value=full?field.value.split('-').reverse().join('.'):''
+   if(face.textContent!==value)face.textContent=value
+  }
+  let node=label.querySelector('[data-date-words]')
+  if(!node){
+   if(!full)return
+   node=document.createElement('span')
+   node.setAttribute('data-date-words','')
+   const title=label.querySelector('span')||label
+   title.append(node)
+  }
+  const named=full?' '+full:''
+  if(node.textContent!==named)node.textContent=named
+  node.hidden=!full
+ }
  function phrase(d){
   const {row,source}=pick(d)
   if(!row)return source==='conflict'?'Курсы ЦБ расходятся. Итог закрыт.':d>today()?'На будущую дату курсов ещё нет.':'На эту дату курс не подтверждён.'
@@ -248,5 +280,5 @@ const DayRates34=(()=>{
   }
   draw()
  }
- return Object.freeze({guard,ready36,todayReady36,status36,stop36,valid,check,receipts,value,bank,pick,phrase,reason,linkTo,view,draw,roubles,panel,retry})
+ return Object.freeze({guard,ready36,todayReady36,status36,stop36,valid,check,receipts,value,bank,pick,words,spell,control,phrase,reason,linkTo,view,draw,roubles,panel,retry})
 })()

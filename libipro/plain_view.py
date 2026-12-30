@@ -8,7 +8,7 @@ from .core import require
 
 def styles(name='plain.css'):
     p=Path(__file__).with_name(name)
-    require(not p.is_symlink() and p.is_file() and 0<p.stat().st_size<(17000 if name=='plain.css' else 16000),'Не удалось сверить стили')
+    require(not p.is_symlink() and p.is_file() and 0<p.stat().st_size<(18000 if name=='plain.css' else 16000),'Не удалось сверить стили')
     css=p.read_text(encoding='utf-8')
     require(all(s not in css.lower() for s in ('url(','@import','<','\x60','\x24{','\\','\r')),'Проверьте стили')
     return css
@@ -51,7 +51,7 @@ JS="""
    function pageAdvice27(){
     if(!feedState27.web)return ''
     return '<section class="mismatch27" role="note"'+(pageChanged27()?'':' hidden')+'><strong>Версии файлов различаются</strong>'+
-     '<p>Сохраните расчёт. Откройте сайт в новой вкладке и сверьте дату базы. Эта вкладка останется открытой.</p>'+
+     '<p>Сохраните расчёт. Откройте сайт в новой вкладке и проверьте дату базы. Здесь ваши данные останутся на месте.</p>'+
      '<a href="./" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть сайт в новой вкладке ↗</a></section>'
    }
    function rounds29(z){
@@ -106,7 +106,10 @@ JS="""
    function verifiedDay22(){return DayRates34.todayReady36()}
    function ribbon36(ok){
     const day=own?.q?.date,db=official.date,now=today()
-    if(pageChanged27())return 'Версии файлов различаются. Обновите страницу.'
+    if(pageChanged27()){
+     const scope=own?.demo||own?.learn58?'Учебный пример · '+dateLabel(db):day===db&&day<now?'Архив · '+dateLabel(db):'База '+dateLabel(db)
+     return scope+'. Версии различаются. Сохраните расчёт.'
+    }
     if(day>now||db>now)return 'Проверьте дату устройства'
     if(own?.demo||own?.learn58)return 'Учебный пример · '+dateLabel(db)
     if(day&&day===db&&day<now){
@@ -114,6 +117,10 @@ JS="""
     }
     if(day&&day!==db)return 'На '+dateLabel(day)+' итог закрыт'
     return ok?'Ставки и курс на '+dateLabel(db):'На '+dateLabel(now)+' итог закрыт'
+   }
+   function calendarBand71(){
+    const checked=verifiedDay22()
+    return '<div class="baseNote26" id="basis26" role="note"'+(checked?' hidden':'')+'>'+ic('warn',17)+'<span>'+ent(ribbon36(checked))+'</span></div>'
    }
    function sourceMeter22(r){
     const steps=Object.values(r.steps),ok=steps.filter(x=>x.state==='ok').length
@@ -140,11 +147,23 @@ JS="""
    function plainHome22(){
     return !expert&&['invoice','mine','product','more'].includes(current)&&!own&&!warning&&!ask&&!loading&&saveLabel58()==='На устройстве'
    }
+   // Fold only the exact source summary. Keep notices about a new edition,
+   // invalid data or missing files separate from an ordinary partial check.
+   function homeReport71(){
+    const z=feedState27,s=z.cloud,r=s.log
+    return !!(r&&z.web&&plainHome22()&&!z.pending&&!z.blocked&&!z.fault&&
+     !watchHits27.length&&!z.loading&&!z.busy&&z.online!==false&&
+     !s.offline&&!s.reading&&!s.failures.length&&s.trace&&
+     (r.status==='error'||r.status==='review')&&r.day===today()&&
+     Object.keys(r.steps).length===15&&Object.values(r.steps).some(v=>v.state!=='ok')&&
+     (!Feed27.installed()||Feed27.active()===Feed27.installed())&&
+     CloudDesk272.strip()===sourceMeter22(r))
+   }
    function joinJournal22(){
     const z=feedState27
     return z.web&&!z.pending&&!z.blocked&&!z.fault&&!watchHits27.length&&
      (!Feed27.installed()||Feed27.active()===Feed27.installed())&&
-     (!CloudDesk272.notice()||!z.cloud.failures.length&&(z.cloud.offline||z.cloud.log?.day<today())||CloudDesk272.strip().startsWith('Сверено '))
+     (!CloudDesk272.notice()||!z.cloud.failures.length&&(z.cloud.offline||z.cloud.log?.day<today())||CloudDesk272.strip().startsWith('Сверено ')||homeReport71())
    }
    function journalButton22(){
     const z=feedState27,s=z.cloud,r=s.log
@@ -153,6 +172,11 @@ JS="""
      return b58('data','Источники<small>'+name+'</small>','secondary58 cloud-route272')
     }
     const passed=Object.values(r.steps).filter(k=>k.state==='ok').length
+    if(homeReport71()){
+     const heading=pageChanged27()?'В отчёте ':'Сверено '
+     const details=sourceMeter22(r).split(' · ').slice(2).join('. ')
+     return CloudDesk272.route('<span class="date26">Журнал '+ent(dateLabel(r.day))+'</span><small>'+heading+passed+' из 15</small><span class="sr26">'+ent(details)+'</span>')
+    }
     const shown=(s.offline?'Копия ':r.day===today()?'Проверка ':'Отчёт за ')+dateLabel(r.day)
     return CloudDesk272.route('<span class="sr26">Журнал. </span><span class="date26">'+ent(shown)+'</span><small>Источники · '+passed+' из 15</small>')
    }
@@ -264,6 +288,7 @@ LABELS+=(
   """const prefs22=document.createElement('section')
     prefs22.className='stack58 terms58 secondary22'
     layout.append(termsBlock,right,prefs22)
+    if(!body.querySelector('#basis26'))strip.insertAdjacentHTML('beforebegin',calendarBand71())
     keyboardModes27()"""),
  ("termsBlock.append(details)\n    termsBlock.insertAdjacentHTML('beforeend','<div class=\"row58\">'+b58('makeTemplate'",
   "prefs22.append(details)\n    prefs22.insertAdjacentHTML('beforeend','<div class=\"row58\">'+b58('makeTemplate'"),
@@ -309,7 +334,7 @@ LABELS+=(
  ("const oldDate=today()!==official.date\n    const basis=(oldDate?'База '+dateLabel(official.date)+' · сверить дату':'Ставки на '+dateLabel(official.date))+' · '+Feed27.version()",
   """const isNew22=verifiedDay22(),future22=official.date>today()
     const oldDate=!isNew22
-    const help22=isNew22?'Сверена на сегодня':DayRates34.status36()
+    const help22=isNew22?'Сверена на сегодня':pageChanged27()?'Данные не совпали. Что делать?':DayRates34.status36()
     const band36=ribbon36(isNew22)
     const basis='База '+dateLabel(official.date)+' — '+help22
     const warning26=document.getElementById('basis26')
@@ -372,8 +397,6 @@ LABELS+=(
   "ftsViews23(rows,d)+"),
  ("'<h3>Решения по классификации</h3>'+acts.slice(0,5).map(({a})=>'<div>'+link(a[7]||a[8],'№ '+a[1]+' · '+a[4])+'</div>').join('')+",
   "'<h3>Решения о классификации · '+acts.length+'</h3>'+decisionsView23(acts)+"),
- ("<span class=\"tag58\">'+ent(tariffBase58(c)||'Уточнить')+'</span>",
-  "<span class=\"tag58\">'+ent(tariffBase58(c)||'Уточнить')+(record(c)?.[2]?.length?' · прим.':'')+'</span>"),
  ("const snapLabel58={rate:'Базовая ставка'", "const snapLabel58={rate:'Ставка с учётом примечаний'"),
 )
 
@@ -466,7 +489,7 @@ LABELS+=(
  ("Вопросы по суммам ДТ закрыты. Технологический сбор проверяется отдельно.",
   "Проверьте применимость технологического сбора отдельно."),
  ("     terms27(q)+", """     terms27(q)+
-     '<div class="baseNote26" id="basis26" role="note"'+(verifiedDay22()?' hidden':'')+'>'+ic('warn',17)+'<span>'+ent(ribbon36(verifiedDay22()))+'</span></div>'+"""),
+     calendarBand71()+"""),
  ("     '<div class=\"statusline58\"><div>'+flag('yes','Арифметика сверена')+",
   """     (a.tech.length?'<div class="feeNote26">Технологический сбор не входит в эти три суммы. '+b58('seeTech26','Проверить сбор','text58')+'</div>':'')+
      '<div class="statusline58"><div>'+flag('yes','Суммы по строкам сверены')+"""),
@@ -635,6 +658,10 @@ LABELS+=(
 # selects the most recent local *collection*, never an invoice or tariff date.
 # Ordinary invoice and historical audit openings keep their own date selection.
 PRACTICE_VIEW=(
+ ("Срок действия решения уточните по оригиналу.",
+  "Орган, дату и срок действия решения проверьте в оригинале. Пример не подтверждает ставку."),
+ ("Решения приведены для сопоставления признаков. Срок и применимость проверьте по оригиналу.",
+  "Примеры не подтверждают ставку. Даты в сборнике относятся к записи. Орган, дату, срок действия и применимость решения проверьте по оригиналу."),
  ("""link(official.nt19.index,'Единый перечень ЕЭК')+'</details>'+
      '<details class="roll58"><summary>Примеры """,
   """link(official.nt19.index,'Единый перечень ЕЭК')+'</details>'+
@@ -949,3 +976,12 @@ TASKS32=(
     if(k.startsWith('goto')){go(k.slice(4));return}"""),
 )
 LABELS+=TASKS32
+
+# The split-cost explanation belongs to the amounts panel. The original
+# switch handles both initial rendering and cancellation of edits.
+LABELS+=(
+ ("""    right.insertAdjacentHTML('beforeend','<p class="small58">До границы ЕАЭС — перевозка""",
+  """    get('amounts').insertAdjacentHTML('beforeend','<p class="small58">До границы ЕАЭС — перевозка"""),
+ ("""К цене товаров ничего не прибавим. Если доставка уже в инвойсе, проверьте, нужно ли выделить расходы после границы в полной поставке.""",
+  """К цене ничего не добавим. Если доставка в цене, сверьте расходы после границы ЕАЭС."""),
+)

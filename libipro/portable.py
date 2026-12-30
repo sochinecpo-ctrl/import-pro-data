@@ -202,7 +202,7 @@ def frozen(site,original,event,m,backup,ip=None,eac=None,table=None,guide=None):
     info=sb.payload(event,m,backup,ip=ip,eac=eac,table=table,guide=guide)
     info['format']='ipro-frozen/1'
     plain=c.raw(info)
-    require(b'<' not in plain and b'>' not in plain and len(plain)<sb.receipt_limit(eac),FAIL)
+    require(b'<' not in plain and b'>' not in plain and len(plain)<sb.receipt_limit(eac,backup),FAIL)
     files=inputs(c.P(site).resolve(),m,ip,eac,table,guide)
     if len(original)+sum(4*((2+len(x))//3)for k,x in files.values())>=MAX_HTML:return None
     source=_display(table,guide,{f for f,x in files.values()})

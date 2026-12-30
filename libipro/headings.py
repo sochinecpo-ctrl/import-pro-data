@@ -1,6 +1,7 @@
 """Hierarchical labels from the description column. Each new dash level scopes all descendants."""
 from .columns import left_col
 import re,collections
+from .row_titles import BOUNDARY
 def heading9(k,q):
  labels={y:c for c,y,z,x in left_col(k,q)}
  div=[y for t,x,y,z in q if t.endswith('США)') and x>=422]
@@ -52,11 +53,17 @@ def phrases9(parts):
  text=text.replace('покр ытой','покрытой').replace('покры тием','покрытием')
  return re.sub(r'\(\s+','(',text).strip().rstrip(':')
 def names9(k,pages,db):
- events=[]
+ events=[];section=False
  for j,q in enumerate(pages,1):
   for c,level,title in heading9(k,q):
-   if c or level:events.append([j,c,level,[title]])
-   elif events:events[-1][3].append(title)
+   if c or level:
+    section=False
+    events.append([j,c,level,[title]])
+   # A standalone roman numeral and an uppercase caption introduce a
+   # new section. Its continuation lines can cross a PDF page break.
+   elif BOUNDARY.match(title)and title.isupper():
+    section=True
+   elif events and not section:events[-1][3].append(title)
  idx={};stack={};missing=[];nok=collections.Counter();paths={};labels=[];tab={}
  for j,c,level,t in events:
   t=phrases9(t)

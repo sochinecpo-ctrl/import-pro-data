@@ -1,5 +1,14 @@
 """Issue the same dates and scope in the invoice, the lot and the expert reports."""
-STAMP = r"""function paymentDates45(s,example=false){
+STAMP = r"""function bankDate45(s,k,format){
+ const day=s?.date,cb=s?.rates?.[k]?.cb
+ if(!['USD','EUR','CNY'].includes(k)||!Number.isFinite(cb)||cb<=0||
+    typeof day!=='string'||!date18(day)||day!==official.date||day>today()||(s.rateDate&&s.rateDate!==day))return ''
+ const row=DayRates34.bank(day)
+ if(!row||row.date!==day||row[k]!==cb||typeof row.effective!=='string'||!date18(row.effective)||row.effective>day||
+    DayRates34.guard(s))return ''
+ return format?format(row.effective):row.effective
+}
+function paymentDates45(s,example=false){
  const day=s?.date,now=today()
  const valid=typeof day==='string'&&date18(day)&&day===official.date&&day<=now
  const eff=valid?DayRates34.bank(day)?.effective:''
@@ -14,6 +23,8 @@ STAMP = r"""function paymentDates45(s,example=false){
 }
 """
 CORE = (
+ ("'Платёж','Дата ЦБ'],Object.entries(S.rates).map(([k,v])=>[k,v.cb,v.buy,v.pay,S.rateDate||'Вручную'])",
+  "'Платёж','Дата ДТ','Курс ЦБ с'],Object.entries(S.rates).map(([k,v])=>[k,v.cb,v.buy,v.pay,S.date||'',bankDate45(S,k)])"),
  ("function preparePrint29(){", STAMP+"function preparePrint29(){"),
  ("<b>Импорт PRO <span>2.7.2-rc</span></b><span>'+text(t)", "<b>Импорт PRO</b><span>'+text(t)"),
  ("const stamp='Регистрация ДТ '+fmtDate8(S.date)+'  ·  Справочник '+fmtDate8(official.date)+'  ·  Позиций '+r.rows.length",
@@ -30,6 +41,10 @@ CORE = (
   "const note='База '+fmtDate8(official.date)"),
 )
 DISPLAY = (
+ ("'Как выбран курс оплаты','Использование'],","'Как выбран курс оплаты','Использование','Курс ЦБ с'],"),
+ ("trade&&freight?'Товары и доставка':trade?'Товары':freight?'Доставка':'Справочно']",
+  "trade&&freight?'Товары и доставка':trade?'Товары':freight?'Доставка':'Справочно',bankDate45(S,k,dateLabel)]"),
+ ("['Курсы',rates,[13,19,21,21,18,24,24,34,24]]","['Курсы',rates,[13,19,21,21,18,24,24,34,24,18]]"),
  ("<b>Импорт PRO <span>2.7.2-rc</span></b><span>'+dateLabel(S.date)",
   "<b>Импорт PRO</b><span>'+dateLabel(S.date)"),
  ("['Дата',dateLabel(S.date),'Ввоз в Россию. Одна декларация.']",
