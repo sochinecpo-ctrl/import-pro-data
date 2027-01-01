@@ -8,6 +8,7 @@ import urllib.request as request
 from .core import ROOT, SCHEMA, sha, day, digest, put, read, decode, now, require, Refuse
 from . import dailylog, standby, sitebadge, pulse
 from .distribute import PUBLIC, CHECK, seal_files
+from . import source_status
 
 OWNER='sochinecpo-ctrl/import-pro-data'
 PAGE='https://sochinecpo-ctrl.github.io/import-pro-data/'
@@ -20,6 +21,8 @@ HASH=re.compile('[0-9a-f]{64}')
 POSIT=re.compile(r'[1-9][0-9]{0,18}')
 PATH='.github/workflows/daily.yml'
 TEMPLATE='ci/daily.yml.example'
+CONDITIONAL='ci/daily-conditional.yml.example'
+CONDITIONAL_SHA='23b5923d34d2414aaf2f246c7edeedb5f3204d95679ea919bdc152a657748bb3'
 SCOPES=('ok','review','error')
 RECENT='.local/started.json'
 LIMIT=49_000_000
@@ -49,8 +52,13 @@ def workflow_digest(root):
         require(p.is_file() and p.resolve()==p and p.stat().st_size<=48000,'Проверьте файл задания')
         return p.read_text('utf-8').strip('\n')
     a=content(TEMPLATE);b=content(PATH)
-    require(a==b,'Рабочий файл задания отличается от проверенного образца')
-    return sha(a.encode())
+    # Keep the original cold-start workflow available while switching, and
+    # for an exact rollback. A second template alone cannot allow a new job.
+    tag=sha(b.encode())
+    if a!=b:
+        require(tag==CONDITIONAL_SHA and b==content(CONDITIONAL),
+                'Рабочий файл задания отличается от проверенного образца')
+    return tag
 def point(m):
     require(type(m)is dict and m.get('simulation')is not True and type(m.get('release'))is int
             and m['release']>0 and type(m.get('codes'))is int and m['codes']>0,'Не опубликованный снимок')
@@ -148,6 +156,7 @@ def finish(root,env,started,at):
         require(('reserve.json'in inventory)==('reserve'in entry),'Потеряна связь с резервными сведениями')
         if 'reserve'in entry:
             require(read(site/'reserve.json')==entry['reserve'],'Публикуется другое наблюдение РФ')
+        source_status.local(site,(site/'index.html').read_bytes(),started if (root/RECENT).is_file() else None)
         if (root/RECENT).is_file():
             pulse.local(site,(site/'index.html').read_bytes(),started)
             if 'import-pro.zip'in inventory:
@@ -229,11 +238,25 @@ def public_sources(row,report):
         lines.append(f"| {names[k]} | {answer} | {last} | {v['seen']} |")
     return lines+['','Квитанции учитывают полученные материалы, включая повторную проверку. Их количество не равно числу кодов или действующих мер.','']
 
+def edition_age(edition,finished):
+    """Count complete 24 h periods since 00:00 MSK of the actual edition.
+    Neither the check timestamp nor a redeployment changes its legal date.
+    This status accompanies the existing release criteria and cannot relax them.
+    """
+    from datetime import date
+    from .core import ru
+    stamp=dailylog.at_day(finished)
+    lag=(date.fromisoformat(stamp)-date.fromisoformat(day(edition))).days
+    if lag<0:return 'error','Дата редакции позже текущей даты. Проверьте часы и журнал.'
+    if not lag:return 'notice',f'Дата базы на момент сверки — {ru(stamp)}. Проверьте результат по источникам.'
+    if lag==1:return 'warning',f'База от {ru(edition)}. На {ru(stamp)} требуется новая редакция. Итог закрыт.'
+    return 'error',f'База от {ru(edition)} не обновлена за 48 часов. Итог на {ru(stamp)} закрыт. Проверьте журнал источников и решения по ставкам.'
+
 def print_receipt(row,report=None):
     c=row['cloud'];g=c['checked'];f='нет новой проверки источников'
     if g:
         f='прошли {ok} из {all}, на разборе {review}, ошибок {error}'.format(**g['counts'],all=len(dailylog.STEPS))
-    kind={'schedule':'по расписанию','workflow_dispatch':'вручную'}[c['event']]
+    kind={'schedule':'по расписанию','workflow_dispatch':'по отдельному запросу'}[c['event']]
     action={'update':'проверка данных','redeploy':'повторное размещение сайта','review':'проверка решения','rollback':'откат'}[c['operation']]
     if not c['site']:msg='Передача на сайт не запрошена.'
     else:msg='Публикацию подтверждает только проверка открытой страницы после размещения.'
@@ -243,6 +266,9 @@ def print_receipt(row,report=None):
         '', f"Источники — {f}.", '',
         '| База | Дата | Номер | Кодов | SHA-256 |','|---|---|---|---|---|',
         *(f"| {a} | {v['date']} | {v['release']} | {v['codes']} | \x60{v['id']}\x60 |"for a,v in (('До',c['before']),('После',c['after']))),
+        *(['','**Переход года.** Требуется правовая сверка новой редакции. '
+           'Успешные ответы источников сами по себе не открывают расчёт.']
+          if g and g['date'][:4]>day(c['after']['date'])[:4] else []),
         '',msg,'',*public_sources(row,report)])
 def remote_map(body,expected):
     require(type(body)is bytes and len(body)<=1_000_000 and sha(body)==ident(expected),'Контрольный список на сайте другой')
@@ -274,7 +300,7 @@ def web_read(expected,reader,tag):
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
-        if k in ('index.html','data/manifest.json','reserve.json','status.html','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz')or k.startswith('eac-'):badge_files[k]=b
+        if k in ('index.html','data/manifest.json','reserve.json','status.html',source_status.FILE,'trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz')or k.startswith('eac-'):badge_files[k]=b
         if k=='import-pro.zip':
             from . import portable
             offline=portable.info(b)
@@ -296,7 +322,8 @@ def web_read(expected,reader,tag):
     table_meta=printed.check_pair(badge_files.get(printed.META),badge_files.get(printed.FILE))
     pulse.confirm(html,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),
                   ip=ip,eac=eac,table=table_meta,guide=guide,offline=offline)
-    for key in ('data/manifest.json','index.html','reserve.json','status.html','import-pro.zip','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz',*sorted(packets)):
+    source_status.verify(badge_files.get(source_status.FILE),html,badge_files['data/manifest.json'])
+    for key in ('data/manifest.json','index.html','reserve.json','status.html',source_status.FILE,'import-pro.zip','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz',*sorted(packets)):
         if key not in files:continue
         require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
@@ -326,7 +353,22 @@ def main(cmd):
             write_summary(message+'\n\n')
         put(ROOT/'state/joblog.json',history)
         log=dailylog.last_report(ROOT/'state')
+        ctx=row['cloud']
+        level,details=edition_age(ctx['after']['date'],ctx['finished'])
+        if ctx['operation']=='update' and level!='notice':
+            print('::'+level+'::'+details,flush=True)
+        write_summary('**Срок обновления расчётной базы** · '+details+'\n')
         write_summary(print_receipt(row,log)+(standby.summary(row['reserve'],log)if 'reserve'in row else ''))
+        if log and ctx['site']:
+            # Always audit the calculation snapshot that will actually be
+            # served, independently of any provisional rows in today's scan.
+            from . import period_watch
+            from .release import Store
+            snapshot=Store(ROOT/'state').active()
+            require(digest(snapshot)==ctx['after']['id'],'Сроки относятся к другой редакции')
+            write_summary(period_watch.summary(snapshot,log['day']))
+            warning=period_watch.deadline_alert(log['day'])
+            if warning:print('::warning::'+warning,flush=True)
         with open(env['GITHUB_OUTPUT'],'a',encoding='utf-8')as f:
             f.write('site_sha='+(row['cloud']['site']or'')+'\n')
     elif cmd=='readback':

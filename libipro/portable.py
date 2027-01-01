@@ -85,7 +85,9 @@ def edits(m):
      ("""if(q.format!=='ipro-display/1'||q.day!==z.day||q.at!==z.at""",
       """if(q.format!=='ipro-frozen/1'||q.day!==z.day||q.at!==z.at"""),
     )
-    return ((2,sb.DAY_START,sb.DAY_NEW,day),(5,sb.START,sb.DISPLAY_NEW,view))
+    from .code_holds import EDITS
+    from . import period_watch
+    return ((2,sb.DAY_START,sb.DAY_NEW,day+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
 def rewrite(html,m,reverse=False):
     hits=sb.PIN.findall(html)
     require(len(hits)==1,FAIL)
@@ -124,7 +126,7 @@ def _display(table,guide,files):
     """p('База в этом файле от '+d(r.date)+', редакция № '+r.release+'. Для сохранённой поставки проверьте её собственную дату.')
     p('Снимок для работы без сети. Откройте сайт, чтобы проверить новые выпуски.',true)""")
     sub("el('summary','Журнал сайта')","el('summary','Проверка базы в файле')")
-    sub("'Проверка за '+d(r.day)+' · '+r.passed","'Сохранённая проверка за '+d(r.day)+' · '+r.passed")
+    sub("r.passed<15?'Сверено '+r.passed","r.passed<15?'В копии сверено '+r.passed")
     sub("'. Файлы сайта сверены '+stamp(checked)+'.'", "'. Проверка сохранена в файле.'")
     cut("const btn=el('button',busy?",'const focus=document.activeElement\nconst previous=body.contains',"""const link=outdoor('https://sochinecpo-ctrl.github.io/import-pro-data/','Открыть сайт')
     tools.append(link,outdoor(tasks+r.source.run,'Запуск на GitHub'))

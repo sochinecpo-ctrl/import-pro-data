@@ -26,7 +26,7 @@
   '#window58 #cloudPanel272 .iprBox details>summary{display:flex;gap:10px;align-items:center}',
   '#window58 #cloudPanel272 .cloud-hero272>p{text-wrap:balance}',
   '#window58 #cloudPanel272 .iprVersion>summary:focus-visible{outline:3px solid #006183;outline-offset:1px}',
-  '#window58 #cloudPanel272 .iprVersion code{box-sizing:border-box;display:block;margin-top:7px;padding:8px;border-radius:7px;white-space:normal;word-break:break-all;font:500 13px/1.45 ui-monospace,monospace;user-select:all;-webkit-user-select:all;background:white;color:#173b49}',
+  '#window58 #cloudPanel272 .iprVersion>div{margin:4px 0 8px;line-height:1.5;font-size:14px;color:#254255}',
   '#window58 #cloudPanel272 .cloud-hero272>span[hidden]{display:none}'
  ].join('')
  document.head.append(compactVersion)
@@ -34,8 +34,8 @@
  function versionInfo(hero){
   const number=hero.querySelector(':scope >span')
   const r=receipt
-  const original='Расчёты на '+d(r.date)+' · '+r.edition.slice(0,10)
-  if(!number||number.textContent!==original||!/^[a-f0-9]{64}$/.test(r.edition))return
+  if(!number||number.dataset.edition98!==r.edition||!/^[a-f0-9]{64}$/.test(r.edition))return
+  const issue='Редакция № '+r.release+' от '+d(r.date)
   const msg=hero.querySelector(':scope>p')
   let keep=panels.get(hero)
   if(current()!=='valid'){
@@ -49,9 +49,8 @@
   }
   if(keep)return
   const view=el('details',null,'iprVersion')
-  const title=el('summary','База от '+d(r.date)+' · № '+r.release)
-  title.setAttribute('aria-label',title.textContent+'. Сверить версию базы')
-  view.append(title,el('div','Чтобы сравнить две поставки, сверьте полный номер базы. Даже в один день могут выйти разные редакции. Контрольная сумма SHA-256 этой базы на сайте'),el('code',r.edition))
+  const title=el('summary','Сведения о выпуске')
+  view.append(title,el('div',issue+'. Для сверки поставок сравните дату и номер выпуска.'))
   const info={view,text:msg?.textContent}
   number.hidden=true
   number.after(view)

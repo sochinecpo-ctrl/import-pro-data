@@ -124,12 +124,29 @@ def amendment(row):
                               'решение совета евразийской экономической комиссии '))
             and re.match(r'о (?:внесении изменени[йя]|признании утративш\w+ силу|приостановлении действия|продлении (?:срока )?действия)\b',subject) is not None)
 
-ALLOWED=('same','noData','review')
+# Exact metadata-only additions observed on the official EEC cards. The
+# original properties, exact related URL, attachments and PDF are still pinned.
+RELATED={
+ '11144':('3ec069e686488cb3f2aefc2bdb7bd508ca5ba60995c80df5759a064133a33335','/documents/292/1711/'),
+ '11146':('1e5c0e363259152a8b2f566b5c30b3734955a4fa6067547c4e1ac3ae5613e5a5','/documents/335/4796/'),
+ '11147':('a1cee1fac972ac5f5fdeb1875079d8d13eb6b9cfa4ab12ba3ad10e252e2794f8','/documents/429/9752/'),
+ '11148':('e0b6d12332897c4b0c9d96104c461ffaf67add7c654c7a5810b2b214b5ca138e','/documents/379/6344/'),
+}
+DEPARTMENT_172='b98bc11c9c2fe62d0f7af486ea1ec573c6f63aaf1c67bc9a4221c2844a808f16'
+VERIFIED=('same','cardUpdated')
+EVIDENCED=VERIFIED+('cardReview','fileReview')
+ALLOWED=EVIDENCED+('noData','review')
+
+def listed(key,row):
+    original=REFERENCE[key][0]
+    fingerprint=digest(row)
+    return (fingerprint==original or
+            key=='11147' and fingerprint==DEPARTMENT_172 and digest(dict(row,department=''))==original)
 
 def select(rows,acts):
     result={}
     for key,(meta,bulletin) in REFERENCE.items():
-        if key in acts and digest(acts[key])==meta:result['eec-'+key]=key
+        if key in acts and listed(key,acts[key]):result['eec-'+key]=key
         if bulletin and key in rows and digest(rows[key])==bulletin:result['protect-'+key]=key
     return result
 
@@ -190,28 +207,50 @@ def fns(raw):
 def card(k,raw):
     from .sources import dom,label
     page=dom(raw);url,pdf,expected,_=CARDS[k]
-    props={}
+    props={};related=[]
     for e in page.xpath('//div[contains(concat(" ",normalize-space(@class)," ")," _title ")]'):
         title=label(e);row=label(e.getparent())
         require(title and title not in props and row.startswith(title+' '),ERR)
         props[title]=row[len(title):].strip()
+        if title=='Связанные документы':
+            related=e.getparent().xpath('.//a/@href')
     links={urllib.parse.urljoin(url,s)for s in page.xpath('//a/@href')
             if '/upload/'in s or '.pdf'in s.lower()}
     expect={pdf}
     if k in ALSO:expect.add(ALSO[k])
-    require(digest(props)==expected and links==expect,ERR)
+    require(links==expect,ERR)
+    stamp=digest(props)
+    if stamp==expected:
+        return 'same'
+    require(k in RELATED and stamp==RELATED[k][0] and related==[RELATED[k][1]],ERR)
+    extra={'Связанные документы'}
+    if k=='11147':extra.update(('Направление деятельности','Ответственный департамент'))
+    require(extra<=props.keys() and digest({n:v for n,v in props.items() if n not in extra})==expected,ERR)
+    return 'cardUpdated'
 
-def compare(k,fetch,pause):
+def inspect_document(k,fetch,pause):
     if k=='tech':
         fns(fetch(FNS,12,1_000_000))
-        return FINGER
+        return 'same',FINGER
     url,pdf,_,expected=CARDS[k]
-    card(k,fetch(url,12,1_000_000))
+    page=fetch(url,12,1_000_000)
+    try:
+        version=card(k,page)
+    except ValueError:
+        # Do not follow links on an unexpected card.
+        return 'cardReview',None
     pause(0.8)
     # One signed protocol has 213 pages. Keep the tighter bound on the rest.
     data=fetch(pdf,36,5_400_000) if k=='11141' else fetch(pdf,18,2_000_000)
-    require(data.startswith(b'%PDF') and sha(data)==expected,ERR)
-    return expected
+    require(data.startswith(b'%PDF'),ERR)
+    if sha(data)!=expected:
+        return 'fileReview',None
+    return version,expected
+
+def compare(k,fetch,pause):
+    state,answer=inspect_document(k,fetch,pause)
+    require(state in VERIFIED,ERR)
+    return answer
 
 def check(item,log):
     require(type(item)is dict and set(item)=={'applied','group','at','steps','evidence','results'}and
@@ -224,7 +263,10 @@ def check(item,log):
     for key,result in results.items():
         require(type(result)is dict and set(result)=={'state','digest'}and result['state'] in ALLOWED,ERR)
         expected=FINGER if key=='tech'else CARDS[key][3]
-        require(result['digest']==(expected if result['state']=='same'else None),ERR)
+        state=result['state']
+        require(state!='cardUpdated' or key in RELATED,ERR)
+        require(key!='tech' or state in ('same','noData','review'),ERR)
+        require(result['digest']==(expected if state in VERIFIED else None),ERR)
     return item
 
 def proof_file(home,log):
@@ -245,14 +287,13 @@ def observe(home,log,fetch,pause,now):
             return body
         if results:pause(0.8)
         try:
-            answer=compare(k,record,pause)
-            state='same'
+            state,answer=inspect_document(k,record,pause)
         except (ValueError,KeyError,TypeError,IndexError,AttributeError):
             answer=None;state='review'
         except Exception:
             answer=None;state='noData'
         results[k]=dict(state=state,digest=answer)
-        if state=='same':
+        if state in EVIDENCED:
             receipts[k]={}
             for i,(u,body) in enumerate(captured.items()):
                 fp=base/sha(body)
@@ -276,11 +317,12 @@ def validate(home,log,claim):
     saved=read(fp)
     require(type(saved)is dict and set(saved)=={'summary','receipts'}and claim['group']==group
             and saved['summary']==claim and type(saved['receipts'])is dict,ERR)
-    expected={k for k,r in claim['results'].items()if r['state']=='same'}
+    expected={k for k,r in claim['results'].items()if r['state'] in EVIDENCED}
     require(set(saved['receipts'])==expected,ERR)
     for k in sorted(expected):
         receipts=saved['receipts'][k]
-        require(type(receipts)is dict and set(receipts)==({'0'}if k=='tech'else{'0','1'}),ERR)
+        single=k=='tech' or claim['results'][k]['state']=='cardReview'
+        require(type(receipts)is dict and set(receipts)==({'0'}if single else{'0','1'}),ERR)
         pos=[]
         def replay(url,seconds,limit):
             entry=receipts[str(len(pos))];pos.append(url)
@@ -291,7 +333,8 @@ def validate(home,log,claim):
             raw=loc.read_bytes()
             require(sha(raw)==entry[1],ERR)
             return raw
-        require(compare(k,replay,lambda *_:None)==claim['results'][k]['digest']and len(pos)==len(receipts),ERR)
+        state,h=inspect_document(k,replay,lambda *_:None)
+        require(claim['results'][k]==dict(state=state,digest=h) and len(pos)==len(receipts),ERR)
 
 def summary(item):
     found=item['group'];n=found['count'];keys=found['pairs']
@@ -299,7 +342,10 @@ def summary(item):
     out=['','### Проверьте документы ЕАЭС и ссылку ФНС','',
          'Это дополнительная проверка. Ставки в калькуляторе от неё не меняются.']
     if n:out.append(f'Защита рынка · отметок {n}, из них {m} связаны с контрольными карточками ({len(keys)}). Прочих отметок {n-m}.')
-    status={'same':'ссылка совпала','noData':'не получено','review':'перепроверить источник'}
+    status={'same':'ссылка совпала','noData':'не получено','review':'перепроверить источник',
+            'cardUpdated':'дополнена карточка, файл акта совпал',
+            'cardReview':'карточка требует сверки, файл акта не проверен',
+            'fileReview':'файл акта изменился, сверьте текст и срок действия'}
     for k,result in item['results'].items():
         label='карточка и PDF совпали' if k!='tech'and result['state']=='same'else status[result['state']]
         url=FNS if k=='tech' else CARDS[k][0]

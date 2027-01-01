@@ -1,6 +1,5 @@
 'use strict'
 // Read only the published table. The EEC's own public search form submits its query to /spd2/find.
-const pw=require(process.env.IMPORT_PLAYWRIGHT_CORE || 'playwright-core')
 const target='https://remedies.eaeunion.org/dimd/ru/security/actions?actual=true'
 const origin=new URL(target).origin
 const insist=(ok,s)=>{if(!ok)throw Error(s)}
@@ -60,7 +59,23 @@ async function measure(page,budget=24000){
  insist(ids.size===result.total,'Число строк не совпало')
  return result
 }
+// The small HTML document can arrive immediately, while the same-origin
+// application is still loading. Keep a short limit for the initial response.
+// Python caps both fresh browser sessions together, including rendering and exit.
+class NavigationTimeout extends Error {}
+async function navigate(page){
+ try{
+  const reply=await page.goto(target,{waitUntil:'commit',timeout:46000})
+  insist(reply&&reply.status()===200&&reply.url()===target&&page.url()===target,'Адрес реестра изменён')
+  await page.waitForLoadState('domcontentloaded',{timeout:245000})
+ }catch(e){
+  if(e?.name==='TimeoutError')throw new NavigationTimeout('Не дождались загрузки страницы ЕЭК')
+  throw e
+ }
+ insist(page.url()===target,'Адрес реестра изменён')
+}
 async function run(){
+ const pw=require(process.env.IMPORT_PLAYWRIGHT_CORE || 'playwright-core')
  const browser=await pw.chromium.launch({headless:true,executablePath:process.env.IMPORT_CHROME||undefined})
  try{
   const c=await browser.newContext({locale:'ru-RU',timezoneId:'Europe/Moscow',serviceWorkers:'block',acceptDownloads:false})
@@ -71,11 +86,14 @@ async function run(){
    return r.abort()
   })
   const p=await c.newPage()
-  const response=await p.goto(target,{waitUntil:'domcontentloaded',timeout:46000})
-  insist(response&&response.ok()&&p.url()===target,'Адрес реестра изменён')
+  await navigate(p)
   const data=await measure(p)
+  insist(p.url()===target,'Страница изменилась до окончания проверки')
   process.stdout.write(JSON.stringify(data))
  }finally{await browser.close()}
 }
-module.exports={parseNumbers,measure}
-if(require.main===module)run().catch(e=>{console.error(e.message.slice(0,320));process.exitCode=2})
+module.exports={parseNumbers,measure,navigate,NavigationTimeout}
+if(require.main===module)run().catch(e=>{
+ console.error(String(e.message).slice(0,320))
+ process.exitCode=e instanceof NavigationTimeout?3:2
+})

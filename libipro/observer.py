@@ -104,6 +104,25 @@ def group_reads(urls, task, pause=time.sleep):
         for data in pool.map(series,by_host.values()):out.update(data)
     return {k:out[k] for k in urls}
 
+def timed_probes(urls, task, pause=time.sleep):
+    """Only four fixed first-party URLs. Space starts, not completions.
+    One slow portal endpoint must not impose its timeout on the next two.
+    """
+    require(0 < len(urls) <= 4 and set(urls)<=set(public.PRIMARY) and
+            len(set(urls.values()))==len(urls) and all(
+            urllib.parse.urlsplit(official(u)).netloc==FAILURE_TYPES[k] for k,u in urls.items()),
+            'Неверный набор повторных запросов')
+    hosts=set()
+    pending={}
+    with cf.ThreadPoolExecutor(max_workers=len(urls)) as pool:
+        for key,url in urls.items():
+            host=FAILURE_TYPES[key]
+            if host in hosts:pause(.8)
+            hosts.add(host)
+            pending[key]=pool.submit(task,key,url)
+        return {key:pending[key].result() for key in urls}
+
+
 def recheck(data,items,attempt,fetch=_get,pause=time.sleep):
     """Only probe if *all* failures were transport failures at initial RF entry points.
     Any single recovered response requires the complete scan, in a new attempt,
@@ -127,7 +146,7 @@ def recheck(data,items,attempt,fetch=_get,pause=time.sleep):
                 elapsed=round(time.monotonic()-started,1)
                 print(f'{dl.TITLES[k]} · соединение не установлено за {elapsed} с. Данные не получены.',flush=True)
             return failure(e)
-    outcomes=group_reads({k:table[k] for k in public.PRIMARY if k in miss},probe,pause)
+    outcomes=timed_probes({k:table[k] for k in public.PRIMARY if k in miss},probe,pause)
     return dict(attempt=attempt,at=now(),outcomes=outcomes)
 
 def later(home,since,at,attempt,probes,items):
@@ -222,7 +241,7 @@ def observations(at,earlier=None,fetch=_get,pause=time.sleep):
             return dict(state='noData',at=now(),fault=failure(exc),raw=None,content=None,rows=None,latest=None)
     return group_reads({k:v[1]for k,v in public.SOURCES.items()},one,pause)
 
-def practice(home,report,book,ref):
+def practice(home,report,book,ref,*,match=None):
     """Cryptographically bind the reconstructed book to the same scan and all official pages."""
     from . import supplement as sx, practice_delta, nsi
     if report['steps']['practice']['state']!='ok':return None
@@ -232,14 +251,20 @@ def practice(home,report,book,ref):
     trace=dl.check_trace(decode(gzip.decompress(dl.read_layer(home,report['trace'],'checks'))),report)
     patch=decode(gzip.decompress(dl.read_layer(home,meta,'practice')))
     require(patch['sha256']==meta['content'],'Другая редакция практики')
-    ns=practice_delta.restore(sx.nsi_base(),patch)
+    anchor=sx.nsi_base()
+    ns=practice_delta.restore(anchor,patch)
     expected=sorted((nsi.endpoint(num,when,method,offset),fingerprint,t)
                     for num,when,method,offset,fingerprint,t in ns['proof']if when==at)
     actual=sorted((u,h,t) for u,h,status,t in trace['sources']['practice'])
     require(expected and expected==actual and any('/1999/' in url for url,h,t in actual)
             and report['steps']['practice']['count']==ns['scope'][at]['records'],
             'Нет всех квитанций российского раздела практики')
-    return cross.russian_practice(ns,at,book,ref)
+    summary=cross.russian_practice(ns,at,book,ref)
+    if match is not None:
+        from . import fts_alignment
+        rows=fts_alignment.build(anchor,ns,report,book,ref,summary)
+        if rows is not None:match.update(rows)
+    return summary
 
 def archive_note(ref):
     return dict(date=ref['asOf'],pin=cross.PIN,books=len(ref['books']),pdf=len(ref['pdf']),
@@ -265,12 +290,13 @@ def diagnoses(home,report):
             break
         except (ValueError,TypeError,KeyError,OSError):continue
     return result
-def build(home,log,base,probes,earlier=None,fetch=_get,pause=time.sleep,week_reader=weekly.inspect):
+def build(home,log,base,probes,earlier=None,fetch=_get,pause=time.sleep,week_reader=weekly.inspect,*,reading_end=None):
     dl.valid(log)
     anchor=cross.reference()
     require(digest(base)==log['head'] and log['day']==today(),'Опора не из этой проверки')
     note=archive_note(anchor)
-    try:detail=practice(home,log,base['classification'],anchor)
+    match={}
+    try:detail=practice(home,log,base['classification'],anchor,match=match)
     except (Refuse,ValueError,TypeError,KeyError,OSError,IndexError):
         print('Сверка ФТС с ЕЭК отложена. Проверьте опись и все страницы НСИ.',flush=True)
         detail=None
@@ -281,11 +307,16 @@ def build(home,log,base,probes,earlier=None,fetch=_get,pause=time.sleep,week_rea
         return blob
     sources_seen=observations(log['day'],earlier,remember,pause)
     first=front[-1] if front and sources_seen['laws']['raw']==sha(front[-1])else None
-    taxes=federal.read(log['day'],log['steps'],first,fetch,pause,failure)
+    taxes=federal.read(log['day'],log['steps'],first,fetch,pause,failure,
+                       budget=federal.print_budget(reading_end))
     issue=weekly.signal(log["steps"],log["day"],week_reader)
     report=dict(format=public.VERSION,head=log['head'],day=log['day'],report=digest(log),
            primary=diagnoses(home,log),probes=probes,sources=sources_seen,taxBackup=taxes,
            archive=note,comparison=detail,weekly=issue,officialRelease=False)
+    if detail and match:
+        from . import fts_alignment
+        report['ftsMatch']=match
+        print(fts_alignment.describe(match),flush=True)
     extra=ettcheck.build(home,log)
     if extra is not None:report['tariff']=extra
     watch=advisories.observe(home,log,fetch,pause,now)
@@ -314,12 +345,14 @@ def previous_sources(history,journal):
         if len(result)==len(public.SOURCES):break
     return result
 
-def verify_comparison(home,report,claimed):
+def verify_comparison(home,report,claimed,rows=None):
     """Do this before upload on the full runner. No office software or online checks here."""
     from .release import Store
     base=Store(home).active()
     require(base and digest(base)==report['head'],'Нет редакции для сравнения практики')
-    derived=practice(home,report,base['classification'],cross.reference())
+    match={} if rows is not None else None
+    derived=practice(home,report,base['classification'],cross.reference(),match=match)
+    require(match==rows,'Не совпадает построчная сверка российского раздела ЕАЭС')
     require(derived is not None and derived==claimed,'Сверка ФТС не совпала с подтверждёнными страницами ЕЭК')
 
 def validate_entry(home,entry,report,history,began):
@@ -367,13 +400,8 @@ def validate_entry(home,entry,report,history,began):
             if i<=report['attempt']:
                 require(item['at']<=report['started'],'Повторный запрос сделан после старта новой сверки')
                 continue
-            missing={key for key,v in report['steps'].items()if v['state']=='error'}
-            require(item['at']>=report['started'] and report['status']=='error'
-                and set(item['outcomes'])==missing and
-                all(report['steps'][key]['reason']=='network' and not report['steps'][key]['seen'] and
-                    outcome in ('dns','timeout','connection') for key,outcome in item['outcomes'].items()),
-                'После ответа необходимо заново проверить все источники')
+            public.check_outage(report, item)
             rest.discard(i)
         require(not rest,'Неполная история повторов')
     if details['comparison'] is not None:
-        verify_comparison(home,report,details['comparison'])
+        verify_comparison(home,report,details['comparison'],details.get('ftsMatch'))

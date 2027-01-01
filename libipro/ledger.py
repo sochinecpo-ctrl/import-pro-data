@@ -53,7 +53,8 @@ def apply(a,p):
     return b
 def view(db,k):
     if k not in db['items']:return None,[]
-    if annex13.reason(k,db['asOf'],db['items'][k]) or db['items'][k].get('hold'):return 'Нужна проверка',db['items'][k]['rates'][0]['docs']
+    from . import code_holds
+    if code_holds.reason(k,db['asOf'],db['items'][k]) or db['items'][k].get('hold'):return 'Нужна проверка',db['items'][k]['rates'][0]['docs']
     opts=[r for r in db['items'][k]['rates']if check_period(r,db['asOf'])and r['scope'] in ('explicit','observation')]
     if not opts:return 'Не проверено',[]
     top=max(r['priority']for r in opts)

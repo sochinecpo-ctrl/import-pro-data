@@ -7,11 +7,13 @@ from .notices import Messenger
 import time,sys,argparse,traceback
 GAP=3600
 def retry_interval(exc,*,clock=time.monotonic):
-    """Wait at least an hour from the last failed RF request, even when scans are fast."""
+    """Wait an hour from a verified last failure or the end of a full network scan."""
     from .sweep import SourceHold
     from math import ceil
-    if not isinstance(exc,SourceHold) or exc.end is None:return GAP
-    spent=clock()-exc.end
+    if not isinstance(exc,SourceHold):return GAP
+    stamp=exc.end if exc.end is not None else exc.completed
+    if stamp is None:return GAP
+    spent=clock()-stamp
     if not 0<=spent<float('inf'):return GAP
     return max(0,ceil(GAP-spent))
 
@@ -39,7 +41,10 @@ def collect(st,when,attempt=1):
     # A bounded request time leaves room for three hourly retries on the hosted runner.
     client.retries=1
     client.timeout=20
-    try:return execute(st,when,client,attempt)
+    from .publisher import for_scan
+    try:
+        with for_scan(client):
+            return execute(st,when,client,attempt)
     except Exception as e:
         put(st.home/'errors'/(now().replace(':','-')+'.json'),{'timestamp':now(),'error':str(e)[:230],'events':client.events},private=True)
         raise
@@ -66,7 +71,7 @@ def answer(st,bot,review,seconds,sleeper=time.sleep):
         else:out=st.publish(review['key'],approved=review['request'],by='telegram-reviewer')
         return tell(st,bot,out)
     return review
-def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=None):
+def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=None,references=None):
     require(0<=retries<=3 and 0<=wait<=1800,'Недопустимый интервал')
     bot=bot or Messenger()
     require(st.test==(task is not None),'Производственный запуск требует настоящего источника')
@@ -106,6 +111,8 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=N
                 if probes is not None:
                     from . import bulletin_watch
                     pause=bulletin_watch.use_pause(st.home,began,when,i+1,pause)
+                    if references is not None and i+1==retries:
+                        pause=references.during(when,pause)
                 wait_for_retry(pause,i+2,retries+1)
             else:
                 (sleeper if sleeper is not None else time.sleep)(pause)

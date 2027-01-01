@@ -1,0 +1,83 @@
+name: Импорт PRO · проверка расписания
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: import-pro-daily-guard
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'sochinecpo-ctrl/import-pro-data' && github.ref == 'refs/heads/main' && github.event.repository.private == false && !github.event.repository.fork && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      retry: ${{ steps.check.outputs.retry }}
+      alert: ${{ steps.check.outputs.alert }}
+      last: ${{ steps.check.outputs.last }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /libipro/
+            /state/health.json
+            /state/joblog.json
+            /state/public/manifest.json
+            /SHA256SUMS.txt
+      - name: Сверить код проверки
+        run: |
+          grep -E '  libipro/[^/]+\.py$' SHA256SUMS.txt > "$RUNNER_TEMP/pins"
+          test "$(wc -l < "$RUNNER_TEMP/pins")" -eq "$(find libipro -maxdepth 1 -name '*.py' -type f | wc -l)"
+          sha256sum --quiet -c "$RUNNER_TEMP/pins"
+      - name: Прочитать историю только основного задания
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api='repos/sochinecpo-ctrl/import-pro-data/actions/workflows/daily.yml'
+          gh api "$api" > "$RUNNER_TEMP/workflow.json"
+          gh api "$api/runs?branch=main&per_page=100" > "$RUNNER_TEMP/runs.json"
+      - id: check
+        name: Сопоставить событие, все разделы, расчётную дату и сайт
+        run: python3 -B -S -m libipro.daily_guard "$RUNNER_TEMP"
+  recover:
+    needs: inspect
+    if: github.event_name == 'schedule' && needs.inspect.outputs.retry == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Запросить один обычный обход, если новых запусков нет
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAST: ${{ needs.inspect.outputs.last }}
+        run: |
+          set -euo pipefail
+          case "$(date -u +%H)" in 06|07|08|09|10|11|12) ;; *) exit 0 ;; esac
+          api='repos/sochinecpo-ctrl/import-pro-data/actions/workflows/daily.yml'
+          test "$(gh api "$api" --jq '.state')" = active
+          gh api "$api/runs?branch=main&per_page=100" > "$RUNNER_TEMP/latest.json"
+          if ! jq -e --arg id "$LAST" '(.workflow_runs[0].id | tostring) == $id and all(.workflow_runs[]; .status == "completed") and (.workflow_runs[0].conclusion != "cancelled")' "$RUNNER_TEMP/latest.json" > /dev/null; then
+            echo "::notice::История изменилась. Дополнительная проверка не запущена."
+            exit 0
+          fi
+          gh api --method POST "$api/dispatches" --input - --silent <<<'{"ref":"main","inputs":{"action":"update"}}'
+          echo "::notice::Запрошен обычный запуск проверки всех источников. Дождитесь его результата."
+  alert:
+    needs: [inspect, recover]
+    if: always() && needs.inspect.outputs.alert == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - name: Отметить сбой расписания или публикации
+        run: |
+          echo "::error::Проверьте результат основного задания в разделе Actions. Повторная проверка сама по себе не подтверждает обновление."
+          exit 1

@@ -79,6 +79,15 @@ class Case(Work):
     def read(self,k,limit,tag):return (self.site/k).read_bytes()
 
 class Receipt(Case):
+    def test_dispatch_and_calendar_hold_are_explicit(self):
+        c=self.check()
+        self.assertNotIn('Переход года',h.print_receipt({'cloud':c}))
+        updated=dict(c,checked=dict(c['checked'],date='2027-01-01'),event='workflow_dispatch')
+        msg=h.print_receipt({'cloud':updated})
+        self.assertIn('Переход года',msg)
+        self.assertIn('по отдельному запросу',msg)
+        self.assertNotIn('вручную',msg)
+
     def test_all_sources_one_run(self):
         c=self.check()
         self.assertEqual((c['before'],c['after']),(h.point(V0),h.point(V1)))

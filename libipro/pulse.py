@@ -151,6 +151,52 @@ def ru_date(s):return '.'.join(reversed(s.split('-')))
 def key_for_code(s):
     return "'sha256-"+base64.b64encode(hashlib.sha256(s.encode('utf-8')).digest()).decode('ascii')+"'"
 
+def bulletin_month(iso):
+    year, month = iso.split('-')
+    names = ('январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+             'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь')
+    return names[int(month)-1]+' '+year
+
+
+def classification_dates(v, state):
+    """The call time, month of the FTS file and register stamp are independent."""
+    if not v or state not in ('ok', 'error'):
+        return ''
+    scope = v.get('ftsScope') if state == 'ok' else None
+    check = v.get('comparison')
+    lines = []
+    if scope:
+        lines.append('Последний полученный файл ФТС — '+bulletin_month(scope['month'])+
+                     '. Строк в нём — '+number(scope['newestRows'])+'.')
+    if check:
+        # A current EEC read is compared with a specific archived FTS inventory.
+        # A newer FTS release must never inherit this comparison.
+        same_month = scope and scope['month'] == check['month']
+        stamp = (v.get('nsiTime') or {}).get('updated')
+        if stamp:
+            lines.append('Дата обновления общего сборника ЕАЭС — '+ru_date(stamp)+'.')
+        if same_month:
+            target = 'с этим файлом ФТС'
+        else:
+            target = 'с архивом ФТС за '+bulletin_month(check['month'])
+        lines.append('Российские записи ЕАЭС сверены '+target+'. '+
+                     ('Данные совпали.' if check['equal'] else 'Есть расхождения.'))
+        lines.append('Новые решения ФТС могут появиться в общем сборнике позже.')
+    return ' '.join(lines)
+
+
+def tax_print_note(v):
+    """A pinned copy is only one document. Do not infer a complete current index."""
+    prints = v.get('taxCopies')
+    if not prints:
+        return ''
+    matches = sum(x == ['same', 'same', 'same'] for x in prints.values())
+    s = ' Сверка с «Парламентской газетой» по HTTPS. Совпали реквизиты и файлы PDF — '+number(matches)+' из '+number(len(prints))+'.'
+    if (v.get('federal') or {}).get('gaps'):
+        s += ' В перечне законов есть пропуски.'
+    return s
+
+
 def reserve(v,k,state):
     if not v or k not in v['levels'] or state!='error':return '',False
     port=(v.get('portal')or{}).get(k)
@@ -159,31 +205,202 @@ def reserve(v,k,state):
             body=f"Совпало с архивом {number(port['equal'])} из {number(port['total'])} файлов. Отличаются {number(port['changed'])}, без ответа {number(port['unread'])}."
         else:
             body=f"В указателе {number(port['count'])} записей. Новых {number(port['added'])}, изменено {number(port['modified'])}, отсутствует {number(port['missing'])}."
+        if k == 'tax':
+            body += tax_print_note(v)
         return 'Резерв по HTTP. '+body+' Используйте для поиска документов. На сумму это не влияет.',True
     if k=='classification'and v.get('comparison'):
-        return 'Резерв по HTTPS. Сверка с НСИ ЕАЭС '+('совпала по выбранной выборке.'if v['comparison']['equal']else'выявила расхождения.')+' Новые решения ФТС могут отсутствовать.',True
+        return 'Резерв по HTTPS. '+classification_dates(v, state),True
     if v['levels'][k]=='archive':
         return 'Доступны только архивные сведения. Сегодняшнюю редакцию они не подтверждают.',False
     return 'Есть дополнительные сведения по HTTPS. Они не заменяют проверку основного источника.',True
 
-def row_html(k,r,v):
+def contact_notes(sync, backup):
+    """Only attribute probes made after the last full scan to the current outage.
+
+    The receipt records completion of a group, not an individual connection.
+    payload() already checked the full schema and continuity of the attempts.
+    """
+    if backup is None:
+        return {}
+    from .standby import check_outage
+    messages = {'dns':'не удалось определить адрес сайта',
+                'timeout':'истекло время ожидания', 'connection':'нет соединения'}
+    contacts = {}
+    for probe in decode(backup)['probes']:
+        if probe['attempt'] <= sync['attempt']:
+            continue
+        check_outage(sync, probe)
+        clock = dl.canonical_time(probe['at']).astimezone(MSK).strftime('%H:%M')
+        for k, cause in probe['outcomes'].items():
+            contacts.setdefault(k, []).append(clock+' — '+messages[cause])
+    return contacts
+
+
+def extra_detail(k,v):
+    if not v:return ''
+    if k=='classification' and v.get('ftsMatch'):
+        from .fts_alignment import describe
+        return '<p>'+html.escape(describe(v['ftsMatch']))+'</p>'
+    modes=v.get('portalFormats',{}).get(k)
+    if modes:
+        pair=' + '.join(label.upper() for label in modes[-2:])
+        return ('<p>Две полные сверки по HTTP · '+html.escape(pair)+
+                '. Обе сверки относятся к одному порталу. В расчёте эти данные не используются.</p>')
+    return ''
+
+
+def source_action(key,row):
+    # A calendar, a reserve and an HTTP mirror cannot authorize a calculation.
+    from .evidence import register
+    sources=register()
+    link=sources['links'].get(sources['linksBySource'].get(key))
+    label=html.escape(dl.TITLES[key])
+    if key=='fx':
+        link=sources['bank']+ru_date(dl.at_day(row['checked'])).replace('.','/')
+    if link:
+        require(link.startswith('https://'),FAIL)
+        return ('<a class="official104" target="_blank" rel="noreferrer noopener" '
+                'aria-label="Открыть источник · '+label+' (в новой вкладке)" '
+                'href="'+html.escape(link,quote=True)+'">Открыть источник ↗</a>')
+    if row['state']=='ok':return ''
+    return ('<a class="official104" aria-label="Как прошла проверка · '+label+
+            '" href="#clock">Как прошла проверка</a>')
+
+
+def block_dates(sync):
+    if not sync:return ''
+    from . import source_status as api
+    sections={k:api.source(k,sync) for k in dl.STEPS}
+    blocks=api.groups(sections,sync['day'])
+    rows=[]
+    for part in blocks:
+        label=html.escape(part['name'])
+        stamp=part['confirmedFor']
+        value=ru_date(stamp) if stamp else 'Нет полной сверки'
+        rows.append(f'<div><dt>{label}</dt><dd>{value}</dd></div>')
+    scope=api.coverage(sections,sync['day'])
+    reason=('Для НДС не хватает подтверждения налоговых изменений. Полный итог закрыт.'
+            if 'tax' in scope['vat']['pending'] else
+            'Не все обязательные разделы сверены. Проверьте их ниже.' if scope['shipment']['pending']
+            else 'Для суммы дополнительно нужны действующая редакция и проверка товара.')
+    return ('<details class="snapshot104" id="source-dates"><summary>Даты сверки по разделам</summary>'
+            '<p>'+reason+'</p><dl class="checks-dates">'+''.join(rows)+'</dl>'
+            '<p class="muted">Дата означает проверку файлов. Она не меняет дату расчётной базы. '
+            'Справки ФТС и практика помогают определить код. При споре по коду расчёт товара закрыт.</p></details>')
+
+def deadlines(sync):
+    if not sync:return ''
+    from .period_watch import calendar, source, dated_rules, deadline_alert, LABEL
+    stamp=sync['day']
+    watch=calendar(stamp)
+    other=[r for r in dated_rules(stamp)['events'] if r['kind']!='duty']
+    if not watch['upcoming'] and not other:return ''
+    warning=deadline_alert(stamp)
+    alert='<p class="notice" role="status">'+html.escape(warning)+'</p>' if warning else ''
+    groups=[]
+    for group in watch['upcoming']:
+        byNote={}
+        for code in group['codes']:
+            row=source(code)
+            byNote.setdefault(row['note'],[]).append(code)
+        for note,codes in byNote.items():
+            row=source(codes[0])
+            links=' · '.join('<a href="'+ref['url']+'">Решение № '+ref['number']+
+                             ' от '+ru_date(ref['adopted'])+'</a>' for ref in row['decisions'])
+            groups.append('<p><strong>По '+ru_date(group['through'])+' включительно</strong><br>'+
+                          ', '.join(codes)+'<br>Примечание '+note+'С, стр. '+str(row['page'])+'<br>'+links+'</p>')
+    for row in other:
+        end=ru_date(row['through'])
+        sid=row.get('case')
+        info=LABEL[row['kind']].capitalize()+' · условий '+str(row['count'])
+        if sid:
+            codes=row['codes']
+            info=sid+' · '+', '.join(codes[:4])+('…' if len(codes)>4 else '')
+        if 'decision' in row:
+            info+='<br>'+row['name']+'<br><a href="'+row['decision']+'">Решение № '+row['number']+'</a>'
+            info+='<br><a href="'+row['notice']+'">'+row['procedure']+'</a>'
+        groups.append('<p><strong>По '+end+' включительно</strong><br>'+info+'</p>')
+    return (alert+'<details class="snapshot104" id="term-dates"><summary>Сроки на ближайшие 90 дней</summary>'
+            '<p>По журналу за '+ru_date(stamp)+'. Для расчёта после указанного срока нужен документ '
+            'на новую дату. Уведомление о пересмотре само по себе срок меры не продлевает.</p>'+
+            ''.join(groups)+'</details>')
+
+def record_note(key,row,reserve_data):
+    if key=='tariff':
+        from . import code_holds as policy
+        holds=policy.holds_for(dl.at_day(row['checked']))
+        split=[d['code'] for d in holds if d['reason']=='declaration-fee']
+        expired={}
+        for d in holds:
+            if d['reason']=='expired-condition':
+                expired.setdefault(d['through'],[]).append(d['code'])
+        text=''
+        if split:text+='<p>'+', '.join(split)+' — нужно подтвердить российский сбор за декларацию.</p>'
+        for end,keys in sorted(expired.items()):
+            text+='<p>'+', '.join(keys)+' — '+policy.period_watch.expired(end)+'</p>'
+        if any(d['reason']=='annex-conflict' for d in holds):
+            text+='<p>3912398500 — примечание 108С требует сверки с решением ЕЭК № 13. Расчёт закрыт.</p>'
+        return text
+    if key!='trade':return ''
+    from .period_watch import NOTICES
+    from .note_text import FILES
+    stamp=dl.at_day(row['checked'])
+    closed=[]
+    for sid in NOTICES:
+        end,codes,_=FILES['defense'][sid]
+        if stamp>end:
+            closed.append('<p>'+sid+' · '+', '.join(codes)+'. Срок по прежнему решению закончился '+
+                          ru_date(end)+'. Сверьте новое решение ЕЭК до расчёта.</p>')
+    if not reserve_data or not reserve_data.get('watch'):return ''.join(closed)
+    notices=reserve_data['watch']['results']
+    from .advisories import LABELS
+    blocks=closed.copy()
+    for rule,caption in [('cardUpdated','Карточка дополнена, PDF совпал'),
+                         ('cardReview','Нужно сверить карточку, PDF не проверен'),
+                         ('fileReview','Изменился PDF, сверьте текст и дату действия')]:
+        names=[html.escape(LABELS[k].split(' · ')[0]) for k in sorted(notices) if notices[k]==rule]
+        if names:blocks.append('<p>'+caption+' — '+', '.join(names)+'.</p>')
+    if len(blocks)>len(closed):blocks.append('<p>Проверка файлов не меняет платежи.</p>')
+    return ''.join(blocks)
+
+def row_html(k,r,v,retries=()):
     state=r['state'];seen=state=='ok'
     status='Файлы сверены' if seen else 'Нет ответа' if r['reason']=='network' else 'На проверке' if state=='review' else 'Сбой проверки'
     more=dl.REASONS.get(r['reason'],'')
+    action=source_action(k,r)
     note,extra=reserve(v,k,state)
-    main='Сверка по HTTPS. '
+    label=html.escape(dl.TITLES[k])
     summary=('Записей по журналу — '+number(r['count'])+'.' if seen else
-             'Нужно '+more+'.' if more and more!='нет ответа'else'Источник не ответил.')
+             'Сведений для проверки недостаточно.' if r['reason']=='missing' else
+             'Нужно '+more+'.' if more and more!='нет ответа' else 'Источник не ответил.')
     info='Последняя успешная сверка — '+reading_time(r['last'])+'.'
-    backup='<p><strong>'+note+'</strong></p>' if note else ''
-    caption=reading_time(r['checked'])+' · HTTPS'
+    backup='<p>'+html.escape(note)+'</p>' if note else ''
+    if k == 'classification' and seen:
+        scope = (v or {}).get('ftsScope')
+        if scope:
+            # Only published for a verified set of files. The newest file may
+            # have repeated rows and does not contain every historical card.
+            summary = ('Файлов ФТС — '+number(scope['files'])+'. Разных пар «код и описание» — '+
+                       number(r['count'])+'.')
+        dates = classification_dates(v, state)
+        if dates:
+            backup = '<p>'+html.escape(dates)+'</p>'
+    caption=reading_time(r['checked'])
+    contacts=''
+    if retries:
+        caption='Общий обход · '+caption
+        contacts=('<p><strong>Повторы без ответа</strong><br>'
+                  'Время завершения группы запросов по Москве<br>'+
+                  '<br>'.join(html.escape(x) for x in retries)+'</p>')
     if extra:caption+=' · '+('резерв HTTP'if 'по HTTP.'in note else'резерв HTTPS')
     elif note:caption+=' · только архив'
-    return (f'<li data-key="{k}" data-state="{state}" data-extra="{int(extra)}" class="{state}"><details><summary>'
-            f'<span class="title"><b>{html.escape(dl.TITLES[k])}</b><small>{caption}</small></span>'
-            f'<span class="flag">{status}</span></summary><div class="detail"><p>{main}{summary}</p>'
-            f'<p>{info} Получено ответов — {number(r["seen"])}. Повторно подтверждено — {number(r["reused"])}.</p>'
-            f'{backup}<div>SHA-256 списка квитанций<code>{r["evidence"]}</code></div></div></details></li>')
+    return (f'<li data-key="{k}" data-state="{state}" data-extra="{int(extra)}" class="{state}"><details><summary id="source-{k}">'
+            f'<span class="title"><b>{label}</b><small>{caption}</small></span>'
+            f'<span class="flag">{status}</span></summary><div class="detail">'
+            f'<p>{summary} {info}</p>{record_note(k,r,v)}{backup}{action}{contacts}'
+            f'<details class="receipt"><summary aria-label="Технические сведения · {label}">Технические сведения</summary>'
+            f'<p>Ответов при общем обходе — {number(r["seen"])}. Повторно подтверждено — {number(r["reused"])}.</p>'
+            f'{extra_detail(k,v)}<div>SHA-256 списка квитанций<code>{r["evidence"]}</code></div></details></div></details></li>')
 
 def guide_html(x):
     if not x:return ''
@@ -230,6 +447,25 @@ def register_html(ip):
 <p>Отдельный справочник. Не входит в 15 проверок расчётной базы. Совпадение не доказывает нарушение. Отсутствие совпадения не разрешает ввоз.</p>
 <div class="bar"><a href="{PORTAL}" rel="noreferrer noopener">Паспорт ФТС</a><a href="{url(d)}" rel="noreferrer noopener">Исходный CSV</a><a href="./trois.json">Сведения о сверке</a></div>
 <details><summary>Контрольные суммы</summary><div>CSV ФТС<code>{data['sourceHash']}</code></div><div>Поисковый файл<code>{data['sha256']}</code></div></details></section>"""
+
+def inventory_html(eac):
+    entry=eac.get('inventory')
+    if entry is None:return ''
+    from .archive_index import confirm
+    confirm(entry,eac['attempted'])
+    item=entry['last']
+    if entry['result']=='read':
+        intro='Сверена опись полной выгрузки ЕАЭС.'
+    else:
+        intro={'limited':'Для сверки описи ЕАЭС не хватило времени.',
+               'review':'Содержимое описи ЕАЭС требует проверки.',
+               'unavailable':'Не удалось получить опись ЕАЭС.'}[entry['result']]
+    s=f'<p>{reading_time(entry["attempt"])} МСК. {intro}'
+    if item:
+        s+=(f' Последняя сверенная опись за {ru_date(item["day"])}. '
+            f'Заявлено записей — {number(item["records"])}, файлов с записями — {number(item["files"])}.')
+    return s+(' Опись показывает объём архива на начало дня. Онлайн-таблица может измениться позже.'
+              ' Для проверки номера откройте реестр.</p>')
 
 def conform_html(eac):
     if eac is None:return ''
@@ -287,7 +523,7 @@ def conform_html(eac):
 <p>Проверка источника — {reading_time(eac['attempted'])} МСК. Записей в сохранённых выпусках — {number(s['rows'])}.</p>
 <p>Это только изменения. Документы без недавних изменений ищите в полном реестре. Период отсчитывается до начала указанной даты.</p>
 <div class="bar"><a href="{REG}" rel="noreferrer noopener">Полный реестр</a><a href="{CARD}" rel="noreferrer noopener">Карточка ЕЭК</a><a href="./eac.json">Сведения о файлах</a></div>
-<details><summary>Доступность источников и даты</summary>{issuer_label}{census}<ul>{months}</ul></details>{earlier}</section>"""
+<details><summary>Доступность источников и даты</summary>{issuer_label}{census}{inventory_html(eac)}<ul>{months}</ul></details>{earlier}</section>"""
 
 def last_contact(sync,reserve):
     if not sync:
@@ -317,6 +553,8 @@ def offline_box(pin,date,stamp):
 
 def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=None):
     from .status_view import STYLE,LOGO
+    from . import presentation
+    STYLE+=presentation.STATUS
     a=sb.payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     run=a['source']
     issued=run['event']=='schedule'
@@ -332,7 +570,8 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
     if sync:
         seq=sorted(dl.STEPS,key=lambda k:('error','review','ok').index(sync['steps'][k]['state']))
         steps=sync['steps']
-        rows=''.join(row_html(k,steps[k],a['reserve'])for k in seq)
+        contacts=contact_notes(sync,backup)
+        rows=''.join(row_html(k,steps[k],a['reserve'],contacts.get(k))for k in seq)
         meter='<div class="meter" aria-hidden="true">'+''.join('<i class="'+steps[k]['state']+'"></i>' for k in seq)+'</div>'
         n=a['passed']
         errs=sum(steps[k]['state']=='error' for k in seq)
@@ -346,11 +585,17 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
     date=ru_date(a['date'])
     view=('<div class="filters" role="group" aria-label="Выбрать источники" hidden>'+buttons+'</div>'
          '<p id="display" role="status"></p><ul id="items">'+rows+'</ul>')if rows else '<p>'+summary+'</p>'
-    caption='По расписанию'if issued else'Ручной запуск'
+    caption='По расписанию'if issued else'<span title="Ручной запуск или автоматический повтор по запросу GitHub">По запросу</span>'
     schedule_hint='План — ежедневно в 06:00 МСК.'
     script=P(__file__).with_name('pulse.js')
     require(script.is_file()and not script.is_symlink()and 0<script.stat().st_size<20000,FAIL)
     pins=dict(manifest=a['manifest'],backup=a['backup'],day=a['day'],edition=a['date'],at=a['at'],origin=run)
+    pins['complete']=presentation.sections_ok(sync,date,dl.TITLES)
+    # Redeployments, partial probes and view time cannot renew this clock.
+    pins['scan']=sync['started'] if sync else None
+    reasons=presentation.register()['blockers']
+    pins['messages']={key:' '.join(reasons[key][2:]) for key in ('clock','other','missing')}
+    pins['messages']['year']='Ставки прошлого года нельзя переносить автоматически. Дождитесь проверки за новый год.'
     for k in ('troisMeta','eacMeta','printedMeta','guideMeta'):
         if k in a:pins[k]=a[k]
     section=extra_js=offline_link=''
@@ -360,6 +605,8 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
         STYLE+='\n#offline-state:is(.alarm,.hold){padding:10px 12px;border-radius:10px}#offline [hidden]{display:none}#validation>a{display:inline-flex;align-items:center;padding:7px 4px;min-height:44px;font-size:15px}'
         pins['portable']=offline
         offline_link='<a href="#offline">Копия без сети</a>'
+    STYLE+='.checks-dates{margin:12px 0}.checks-dates div{display:flex;justify-content:space-between;gap:4px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:8px 0}.checks-dates dd{margin:0;font-variant-numeric:tabular-nums;font-weight:630}.checks-dates dt{overflow-wrap:anywhere}'
+    STYLE+='\n#edition-age{padding:10px 14px;margin:0 0 12px;border-radius:10px;font-size:16px;line-height:1.4}#edition-age[hidden]{display:none}'
     js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+extra_js+'\n})();'
     require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
     csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
@@ -370,19 +617,20 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
 <title>Состояние источников · Импорт PRO</title><style>{STYLE}</style></head>
 <body><a class="skip" href="#sources">К источникам</a>
 <header><div class="wrap"><div class="brand">{LOGO}Импорт PRO</div><a href="./index.html">К калькулятору →</a></div></header>
-<main class="wrap"><div class="line"><h1>Состояние источников</h1><span class="tag {'hold' if a['outcome']not in ('published','unchanged') else 'info'}">{state}</span></div>
-<p class="lead">Дата расчётной базы и время проверки могут различаться. Всё время указано по Москве.</p>
-<div id="snapshot"><div class="metrics">
-<div class="metric"><span class="meta">База для расчёта</span><strong>{date}</strong><p class="muted">{number(a['codes'])} кодов · № {a['release']}</p></div>
-<div class="metric"><span class="meta">Проверка источников</span><strong>{reading_time(contact)}</strong><p class="muted">{attempt_text}</p></div>
-<div class="metric"><span class="meta">Сверено разделов</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div>
+<main class="wrap"><h1>Состояние источников</h1>
+{presentation.summary(sync,date,dl.TITLES)}
+<div id="snapshot"><details class="snapshot104"><summary>Редакция базы и время проверки</summary><p><span class="tag {'hold' if a['outcome']not in ('published','unchanged') else 'info'}">{state}</span></p><p id="edition-age" class="muted" hidden></p><div class="metrics">
+<div class="metric"><span id="edition-title" class="meta">{'Архивная база' if sync and a['date']<sync['day'] else 'Редакция базы'}</span><strong>{date}</strong><p class="muted">{number(a['codes'])} кодов · № {a['release']}</p></div>
+<div class="metric"><span class="meta">Проверка, МСК</span><strong>{reading_time(contact)}</strong><p class="muted">{attempt_text}</p></div>
+<div class="metric"><span class="meta">Сверено разделов</span><strong>{status}</strong>{meter}<p class="muted">{summary}</p></div></div></details>
 <div id="validation"><p id="verified" class="hold" role="status">Снимок страницы. Текущий выпуск ещё не подтверждён.</p>
 <button type="button" id="reread" hidden>Сверить с сайтом</button>{offline_link}</div></div>
 <section class="block run" aria-labelledby="clock"><div class="line"><h2 id="clock">Об этом отчёте</h2><span class="tag info">{caption}</span></div>
 <p>{op.capitalize()} · начало {reading_time(run['start'])}.</p>
 <div class="bar"><a href="{ACTIONS}/runs/{run['run']}" rel="noreferrer noopener" target="_blank">Запуск № {run['run']} ↗</a>
-<span class="muted">Попытка № {run['attempt']}</span></div>
+<span class="muted">Попытка задания № {run['attempt']}</span></div>
 <h3>Проверка по расписанию</h3>
+<p class="alarm" id="scan-age" role="status" hidden>С начала проверки в этом отчёте прошло не менее 26 часов. Проверьте, был ли новый запуск.</p>
 <div class="notice"><p id="schedule" role="status">{schedule_hint}</p><p id="schedule-note">GitHub может задержать запуск. Чтобы увидеть последнее событие, проверьте расписание.</p></div>
 <div class="bar"><button type="button" class="primary" id="probe" hidden>Проверить расписание</button>
 <a href="{WORKFLOW}?query=event%3Aschedule" target="_blank" rel="noopener noreferrer">Журнал GitHub ↗</a></div>
@@ -390,14 +638,14 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
 <p class="muted" id="day-info"></p><ol id="day-list" aria-label="Дни проверки по Москве"></ol></details>
 <p class="muted">Проверка разовая. Браузер запрашивает у GitHub только сведения о задании и плановых запусках. Данные поставок не передаются. Если к 08:00 МСК нового события нет, появится предупреждение.</p>
 <noscript>Для повторной сверки в браузере включите JavaScript или откройте журнал GitHub.</noscript></section>
-<section aria-labelledby="sources"><h2 id="sources" tabindex="-1">Источники по разделам</h2><p class="lead">Откройте строку, чтобы увидеть последнюю успешную сверку и контрольную сумму. Резерв помогает заметить изменения. Для расчёта его недостаточно.</p>
-{view}</section>{printed_html(table)}{register_html(ip)}{conform_html(eac)}{guide_html(guide)}
+<section aria-labelledby="sources"><h2 id="sources" tabindex="-1">Источники по разделам</h2><p class="lead">Откройте раздел, чтобы узнать дату последней успешной сверки. Резервные данные в расчёте не используются.</p>
+{block_dates(sync)}{deadlines(sync)}{view}</section>{printed_html(table)}{register_html(ip)}{conform_html(eac)}{guide_html(guide)}
 {section}<section class="block foot" aria-labelledby="verify"><h2 id="verify">Как проверить выпуск</h2>
 <p>Основные файлы загружаются по HTTPS. Данные резервного канала HTTP требуют сверки с первоисточником. Если основной источник недоступен, новая сумма на основании резерва не появляется.</p>
 <div>Идентификатор расчётной базы<code>{a['edition']}</code></div>
 <div>Тип события в GitHub<code>{run['event']}</code></div>
 <div>SHA-256 манифеста сайта<code>{a['manifest']['sha256']}</code></div>
-<div class="bar"><a href="./data/manifest.json">Манифест выпуска</a><a href="./SHA256SUMS.txt">Контрольные суммы файлов</a></div>
+<div class="bar"><a href="./status.json">Статус разделов в JSON</a><a href="./data/manifest.json">Манифест выпуска</a><a href="./SHA256SUMS.txt">Контрольные суммы файлов</a></div>
 <p class="muted">Результат калькулятора предварительный. Проверка файлов не подтверждает применимость ставок, льгот или мер по вашей декларации.</p></section>
 </main><script>{js}</script></body></html>""".encode('utf8')
 

@@ -180,9 +180,50 @@ def _file_window(key):
     if key not in ANCHORS or ANCHORS[key][6]<10_000_000:return 40
     return min(160,(ANCHORS[key][6]+124_999)//125_000+12)
 
-def read(at,steps,first,fetch,pause,diagnose,budget=375,clock=time.monotonic):
+# Several current facsimiles took over two minutes to finish on a slow
+# connection. Preserve the 40-second first pass and its existing queue.
+# Only a repeat of a known large print can spend extra runner time.
+FIRST_PASS = 375
+SLOW_PRINT = 165
+MAX_REPEATS = 2
+AFTER_PRINTS = 15*60
+
+def print_budget(reading_end, *, clock=time.monotonic):
+    """Leave time for the later sources and the independent publication steps."""
+    if reading_end is None:
+        return FIRST_PASS
+    remaining = max(0, int(reading_end-clock())-AFTER_PRINTS)
+    return min(remaining, FIRST_PASS + MAX_REPEATS*SLOW_PRINT)
+
+def _second_window(key, current):
+    from . import tax_watch
+    if key in current and tax_watch.locked()[key][1] >= 1_000_000:
+        return SLOW_PRINT
+    return _file_window(key)
+
+def _archive_windows(tail, remaining, spare):
+    """Spend existing unused repeat time on two pinned facsimiles, once.
+
+    Avoid throwing away a long transfer and downloading the same bytes
+    again. Never infer file sizes from the response, a title or user input.
+    """
+    keys=[k for k,num in tail if k in ANCHORS and num==ANCHORS[k][3] and ANCHORS[k][6]>=10_000_000]
+    if (len(tail)!=2 or len(set(keys))!=2 or LAW_425 not in keys or
+            remaining<5 or spare<5):
+        return {}
+    # Account for two courtesy pauses. Keep the original per-document
+    # windows as a floor. The shared hard deadline is checked on each read.
+    available=int(remaining+spare)-4
+    weights={k:ANCHORS[k][6] for k in keys}
+    return {k:max(_file_window(k),min(_file_window(k)+SLOW_PRINT,
+            available*weights[k]//sum(weights.values()))) for k in keys}
+
+
+def read(at,steps,first,fetch,pause,diagnose,budget=FIRST_PASS,clock=time.monotonic):
     import http.client,urllib.error
-    deadline=clock()+budget
+    begin=clock()
+    deadline=begin+min(FIRST_PASS,budget)
+    hard_stop=begin+min(FIRST_PASS+MAX_REPEATS*SLOW_PRINT,budget)
     hold=None
     def request(url,timeout,cap):
         nonlocal hold
@@ -218,13 +259,15 @@ def read(at,steps,first,fetch,pause,diagnose,budget=375,clock=time.monotonic):
     # A delayed archive must not consume the time needed for recent material.
     order=list(extra.items())+sorted(queue.items(),key=lambda x:ANCHORS[x[0]][6])
     dropped=[]
+    longer={}
     def get_file(k,num,*,again=False):
         mark={'sha256':None,'fault':None}
         try:
             if hold:mark['fault']='http'
             elif clock()+4>=deadline:mark['fault']='budget'
             else:
-                data=request(BASE+'download/'+str(num)+'/',_file_window(k),22_000_000)
+                window=_second_window(k,extra) if again else longer.get(k,_file_window(k))
+                data=request(BASE+'download/'+str(num)+'/',window,22_000_000)
                 require(0<len(data)<=22_000_000 and data.startswith(b'%PDF-')and b'%%EOF'in data[-512:],
                         'Получен неполный документ')
                 mark['sha256']=sha(data)
@@ -236,10 +279,22 @@ def read(at,steps,first,fetch,pause,diagnose,budget=375,clock=time.monotonic):
                                   http.client.IncompleteRead,http.client.RemoteDisconnected))):
                 dropped.append((k,num))
         result['prints' if k in extra else 'files'][k]=mark
-    for k,num in order:get_file(k,num)
+    for i,(k,num) in enumerate(order):
+        # Recent laws and small files always go first. If one was interrupted,
+        # keep its existing second chance. Never extend a stopped collection.
+        if i==len(order)-2 and not hold and not dropped and hard_stop>deadline:
+            longer=_archive_windows(order[i:],deadline-clock(),hard_stop-deadline)
+            if longer:deadline=hard_stop
+        get_file(k,num)
     # One retry per interrupted file, at most two additional reads in the same window.
-    for k,num in dropped[:2]:
-        if hold or deadline-clock()<12:break
+    for k,num in dropped[:MAX_REPEATS]:
+        if hold:break
+        repeat=_second_window(k,extra)
+        if repeat==SLOW_PRINT:
+            # No new collection or fresh budget. Unlock only one bounded
+            # interval per interrupted long file within the same hard stop.
+            deadline=min(hard_stop,deadline+SLOW_PRINT)
+        if deadline-clock()<12:break
         pause(3)
         if deadline-clock()<5:break
         print('Подборка законов · повтор прерванной загрузки PDF · '+str(num),flush=True)

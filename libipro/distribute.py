@@ -4,14 +4,14 @@ Only names emitted by the release store are permitted in the publication diff.
 from __future__ import annotations
 from .core import *
 import subprocess,sys,base64
-from . import sitebadge, pulse
+from . import sitebadge, pulse, source_status
 
 SLICE=18_000_000
 H=r'[a-f0-9]{64}'
 OBJ=r'(?:snapshots|deltas|diff)/\d{4}-\d\d-\d\d-'+H+r'\.json\.gz'
 FOLDER=H+r'-[a-f0-9]{12}'
 NAMES=re.compile(r'state/(?:'
-    r'SHA256SUMS\.txt|trois\.json\.gz|fts-guide\.json\.gz|ett-table\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|eac-log-[0-5][0-9]\.bin|(?:joblog|daily-index|health)\.json'
+    r'SHA256SUMS\.txt|trois\.json\.gz|fts-guide\.json\.gz|ett-table\.json\.gz|eac\.json|eac-[0-7]\.json\.gz|eac-log-[0-5][0-9]\.bin|(?:joblog|daily-index|health|pdf-pool)\.json'
     r'|history/(?:releases|entries|pending|declined)/'+H+r'\.json'
     r'|public/(?:changelog\.md|manifest\.json)'
     r'|(?:history|public)/'+OBJ+
@@ -36,6 +36,7 @@ def restore_web(folder,pin):
         return m[1]+base64.b64encode(f.read_bytes())+m[4]
     seal_files(root,verify=True)
     published=homepage.read_bytes()
+    source_status.local(root,published)
     published=pulse.local(root,published)
     b=TAG.sub(inject,published)
     require(tuple(found)==PARTS and sha(b)==pin,'Сайт не соответствует целой автономной копии')
@@ -81,6 +82,7 @@ def webify(folder,pin):
         dest=root/portable.FILE
         require(not dest.is_symlink()and not dest.exists(),portable.FAIL)
         if archive is not None:put(dest,archive,immutable=True)
+        put(root/source_status.FILE,source_status.build(event,site_inputs[0]),immutable=True)
         put(root/'status.html',pulse.render(event,*site_inputs,ip=ip,eac=docs,table=table,
             guide=guide,offline=portable.info(archive)),immutable=True)
     put(homepage,b)
@@ -116,7 +118,7 @@ def program(where):
             'Изменена программа')
     return target,meta['sha256']
 
-PUBLIC=re.compile(r'(?:import-pro\.zip|index\.html|status\.html|reserve\.json|fts-guide\.json(?:\.gz)?|ett-table\.json(?:\.gz)?|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|eac-log-[0-5][0-9]\.bin|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
+PUBLIC=re.compile(r'(?:import-pro\.zip|index\.html|status\.html|status\.json|reserve\.json|fts-guide\.json(?:\.gz)?|ett-table\.json(?:\.gz)?|trois\.json(?:\.gz)?|eac\.json|eac-[0-7]\.json\.gz|eac-log-[0-5][0-9]\.bin|assets/'+H+r'\.bin|data/(?:manifest\.json|changelog\.md|'+OBJ+
                   r'|supplements/(?:exchange|practice|quotas|acts|sugar|checks)-'+H+r'\.json\.gz))')
 CHECK='SHA256SUMS.txt'
 def seal_files(folder,*,state=False,verify=False):

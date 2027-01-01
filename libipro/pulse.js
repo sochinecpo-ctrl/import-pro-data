@@ -16,7 +16,7 @@ if(filters){
    if(show)count++
   }
   for(const x of buttons)x.setAttribute('aria-pressed',x===b?'true':'false')
-  by('display').textContent='Показано '+count+' из '+rows.length+' · время последней попытки'
+  by('display').textContent='Показано '+count+' из '+rows.length+' · время по Москве'
  }
  for(const b of buttons)b.addEventListener('click',()=>change(b))
  filters.hidden=false
@@ -63,29 +63,87 @@ function early(now){
  return pins.edition>utcDay(now)||pins.day>utcDay(now)||Date.parse(pins.origin.start)>now+300000||
   !!(pins.day&&!(Date.parse(pins.at)<=now+300000))
 }
+// A schedule, an offline download, or a fresh error receipt must never
+// extend the time allowed to refresh the actual financial edition.
+function editionAge94(now){
+ const today=utcDay(now)
+ const age=(Date.parse(today+'T00:00:00+03:00')-Date.parse(pins.edition+'T00:00:00+03:00'))/86400000
+ if(early(now)||!Number.isInteger(age)||age<0)return ['alarm','Проверьте дату и время устройства.']
+ if(age===0)return ['muted','Дата этой редакции совпадает с сегодняшней.']
+ const next=pins.edition.slice(0,4)<today.slice(0,4)&&pins.messages?.year
+ if(age===1)return ['hold','Вчерашняя редакция. '+(next||'Нужна проверка на сегодня.')]
+ const n=age%100
+ const unit=n>=11&&n<=14?'дней':age%10===1?'день':age%10>=2&&age%10<=4?'дня':'дней'
+ return ['alarm','Базе '+age+' '+unit+'. От начала дня этой редакции прошло не менее 48 ч. '+(next||'Для сегодняшнего расчёта нужна новая редакция.')]
+}
+function current112(now,verified){
+ const day=utcDay(now),date=day.split('-').reverse().join('.')
+ if(early(now))return ['error','Дата не подтверждена',pins.messages.clock]
+ if(pins.day===day&&pins.edition===day&&pins.complete===true){
+  if(verified)return ['ok','Разделы за '+date+' сверены','Проверьте дату декларации и курс в калькуляторе.']
+  return ['attention','Выпуск на '+date+' не подтверждён','Перед расчётом сверьте файлы с сайтом.']
+ }
+ return ['closed','Итог на '+date+' закрыт',pins.messages[pins.day===day&&pins.edition===day?'missing':'other']]
+}
+// A local warning about this snapshot never claims that a cloud run was missed.
+function lateScan(now){
+ const start=Date.parse(pins.scan)
+ return Boolean(pins.day)&&!early(now)&&Number.isFinite(start)&&
+  start<=Date.parse(pins.at)&&utcDay(start)===pins.day&&now-start>=93600000
+}
+function paintAge94(){
+ const tag=by('edition-age')
+ if(!tag)return
+ const now=Date.now(),[tone,caption]=editionAge94(now)
+ const notice=by('scan-age')
+ if(notice)notice.hidden=!lateScan(now)
+ if(tag.textContent!==caption||tag.className!==tone)text('edition-age',caption,tone)
+ tag.hidden=false
+ const label=by('edition-title')
+ const name=pins.edition<utcDay(now)?'Архивная база':'Редакция базы'
+ if(label&&label.textContent!==name)label.textContent=name
+ const head=by('daily96'),box=head?.closest('.update96')
+ if(!box)return
+ const [level,title,note]=current112(now,box.classList.contains('verified104'))
+ if(level!=='ok')box.classList.remove('verified104')
+ const tip=box.querySelector('.tip96')
+ if(level!==box.dataset.signal96)box.dataset.signal96=level
+ if(tip.textContent!==note)tip.textContent=note
+ if(head.textContent!==title)head.textContent=title
+}
+const receipt104=ok=>{
+ const tag=by('daily96')?.closest('.update96')
+ if(tag)tag.classList.toggle('verified104',ok===true&&pins.complete===true)
+ paintAge94()
+}
 const check=async()=>{
  const b=by('reread')
  if(b.disabled)return
  b.disabled=true
  visibleDay=null
- text('verified','Сверяем манифест с выпуском сайта…','info')
+ receipt104(false)
+ text('verified','Сверяем файлы с сайтом…','info')
  try{
   await verify('./data/manifest.json',pins.manifest)
-  if(pins.backup)await verify('./reserve.json',pins.backup)
-  if(pins.troisMeta)await verify('./trois.json',pins.troisMeta)
-  if(pins.eacMeta)await verify('./eac.json',pins.eacMeta)
-  if(pins.printedMeta)await verify('./ett-table.json',pins.printedMeta)
-  if(pins.guideMeta)await verify('./fts-guide.json',pins.guideMeta)
-  if(pins.backup||pins.troisMeta||pins.eacMeta||pins.printedMeta||pins.guideMeta)await verify('./data/manifest.json',pins.manifest)
+  // Do not mix releases or let a slow optional response hide a mismatch.
+  const refs=[['reserve',pins.backup],['trois',pins.troisMeta],['eac',pins.eacMeta],
+    ['ett-table',pins.printedMeta],['fts-guide',pins.guideMeta]].filter(([,pin])=>pin)
+  if(refs.length){
+   const results=await Promise.allSettled(refs.map(([name,pin])=>verify('./'+name+'.json',pin)))
+   const failures=results.filter(x=>x.status==='rejected')
+   if(failures.length)throw failures.find(x=>x.reason?.message==='site')?.reason||failures[0].reason
+   await verify('./data/manifest.json',pins.manifest)
+  }
   const now=Date.now(),today=utcDay(now)
   visibleDay=today
   earlyClock=early(now)
   if(earlyClock){
    text('verified','Время на устройстве раньше проверки. Проверьте часы и часовой пояс.','alarm')
-  }else if(!pins.day||pins.edition!==today||pins.day!==today){
+  }else if(pins.complete!==true||!pins.day||pins.edition!==today||pins.day!==today){
    text('verified','Файлы совпали с сайтом. База на сегодня не подтверждена.','hold')
   }else{
-   text('verified','Файлы совпали с сайтом. Дата базы — сегодня. Сверьте состояние каждого раздела.','info')
+   receipt104(true)
+   text('verified','Файлы совпали с сайтом. Разделы сверены за сегодня.','info')
   }
  }catch(e){
   text('verified',e.message==='site'?'На сайте другие данные. Обновите страницу. Ниже показан предыдущий снимок.':'Выпуск сайта не подтверждён. Ниже показана копия сведений на дату публикации.','alarm')
@@ -248,6 +306,7 @@ const probe=async()=>{
  }finally{if(call===requestId)b.disabled=false}
 }
 by('probe').hidden=false
+paintAge94()
 by('probe').addEventListener('click',probe)
 if(location.protocol==='https:'||location.protocol==='http:'){
  by('reread').hidden=false
@@ -258,7 +317,9 @@ if(location.protocol==='https:'||location.protocol==='http:'){
 }
 function stale(){
  if(document.hidden)return
+ paintAge94()
  const now=Date.now()
+ if(visibleDay&&(visibleDay!==utcDay(now)||earlyClock!==early(now)))receipt104(false)
  if(visibleDay&&visibleDay!==utcDay(now)){
   visibleDay=null
   text('verified','Дата изменилась. Сверьте сведения с сайтом повторно.','hold')
@@ -277,6 +338,7 @@ setInterval(stale,30000)
 document.addEventListener('visibilitychange',stale)
 window.addEventListener('focus',stale)
 window.addEventListener('pageshow',e=>{
+ paintAge94()
  if(!e.persisted)return
  requestId++
  by('probe').disabled=false

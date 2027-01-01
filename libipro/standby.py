@@ -59,6 +59,17 @@ def levels(row,log):
         raise ValueError('Неизвестный раздел')
     return {k:value(k)for k in PRIMARY}
 
+def check_outage(log, probe):
+    """A narrow probe is not evidence of a successful full data scan."""
+    failed = {k for k, step in log['steps'].items() if step['state']=='error'}
+    require(probe['at'] >= log['started'] and log['status']=='error'
+            and set(probe['outcomes']) == failed and failed <= set(PRIMARY)
+            and all(log['steps'][k]['reason']=='network' and not log['steps'][k]['seen']
+                    and outcome in ('dns','timeout','connection')
+                    for k, outcome in probe['outcomes'].items()),
+            'После ответа необходимо заново проверить все источники')
+
+
 def check(row, log):
     dl.valid(log)
     keys='format head day report primary probes sources comparison archive officialRelease taxBackup weekly levels'
@@ -78,6 +89,10 @@ def check(row, log):
         from . import bulletin_watch
         bulletin_watch.check(row['readingWatch'],log,row.get('portal'))
         keys+=' readingWatch'
+    if type(row)is dict and 'ftsMatch'in row:
+        from . import fts_alignment
+        fts_alignment.check(row['ftsMatch'],log,row.get('comparison'))
+        keys+=' ftsMatch'
     if type(row)is dict and 'ftsScope'in row:
         from . import fts_scope
         fts_scope.validate(row['ftsScope'],log)
@@ -158,6 +173,9 @@ def summary(row, log):
     header=ettcheck.summary(row.get('tariff'))
     lines=['','### Резервные сведения по России','',
         'Справочные данные. Они не дают разрешения на обновление ставок.','']
+    if 'ftsMatch'in row:
+        from . import fts_alignment
+        lines+=['',fts_alignment.describe(row['ftsMatch']),'']
     if 'ftsScope'in row:
         from . import fts_scope
         lines.extend(fts_scope.lines(row['ftsScope']))

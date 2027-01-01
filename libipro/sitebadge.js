@@ -478,6 +478,9 @@
   for(const [k,triple]of Object.entries(links)){
    const [text,url,name]=triple,result=record.results[k]
    const state=result==='same'?(k==='tech'?'Реквизиты на странице ФНС совпали. Текст приказа по ссылке не проверен.':'Совпали поля карточки и файл PDF.'):
+      result==='cardUpdated'?'Карточка дополнена. PDF акта совпал.':
+      result==='cardReview'?'Сверьте карточку. Файл акта не проверен.':
+      result==='fileReview'?'PDF изменился. Сверьте текст и дату действия.':
       result==='noData'?'Источник не ответил. Требуется проверка.':'Подтвердить совпадение не удалось. Откройте источник для сверки.'
    const annotation=topics.includes(k)?' Отметок в указателях — '+record.group.pairs[k].length+'.':''
    line(text+annotation+' '+state)
@@ -499,16 +502,17 @@
   const head=kind==='loading'?'Сверяем журнал сайта…':mismatch?'Публикация изменилась · сверить версию':
     kind==='clock'?'Проверьте дату и время устройства':kind!=='valid'?'Журнал сайта сейчас недоступен':
     r.passed===null?'Отчёт о проверке не получен':
+    box.classList.contains('iprCode')?'Изменения в выпусках сайта':
     box.classList.contains('iprFront')?
      (v?.tariff?.case150?.status==='verified'&&v.tariff.gone&&v.tariff.new?'Тариф изменился. Что проверить?':
       complete&&fresh?'Какие данные проверены?':'Что проверить перед расчётом?'):
-    r.at&&box.dataset.when46===r.day+' '+r.at&&r.passed<15?'Сверено '+r.passed+' из 15 разделов':
-    'Проверка за '+d(r.day)+' · '+r.passed+' из 15 разделов'+(r.passed!==15?' · требуют проверки '+(15-r.passed):!complete?' · нужна сверка':!fresh?' · архив':'')
+    r.passed<15?'Сверено '+r.passed+' из 15 разделов':!complete?'Требуется сверка':fresh?'Проверены все 15 разделов':'Архив проверок'
   if(summary.textContent!==head)summary.textContent=head
   box.dataset.tone=tone
   if(kind==='valid'){
    p('На сайте — расчётная база от '+d(r.date)+', редакция № '+r.release+'. Для сохранённой поставки проверьте её собственную дату.')
    if(r.day){
+    if(r.deadlineAlert)p(r.deadlineAlert,true)
     p('Проверка источников · '+stamp(r.at)+' · '+decision[r.outcome]+'.'+(fresh?'':' Данные за сегодня не подтверждены.'))
     if(v?.tariff){
      const a=v.tariff
@@ -585,7 +589,7 @@
    }
    p('Предварительный расчёт, не окончательное обязательство по ДТ. Сверьте применимость правил на дату подачи декларации.',true)
    const g=r.source
-   p((g.event==='schedule'?'По расписанию':'Вручную')+' · '+modes[g.operation]+' · начало '+stamp(g.start)+'. Файлы сайта сверены '+stamp(checked)+'.',true)
+   p((g.event==='schedule'?'По расписанию':'По запросу')+' · '+modes[g.operation]+' · начало '+stamp(g.start)+'. Файлы сайта сверены '+stamp(checked)+'.',true)
   }else{
    p(kind==='loading'?'Читаем только открытые файлы программы.':
     mismatch?'Журнал и страница относятся к разным публикациям. Сохраните поставку и откройте сайт заново.':
@@ -627,6 +631,7 @@
    if(inline&&x.matches('.cloud-list272')&&x.parentElement.querySelector('#cloudBrief272'))continue
    if(inline?x.nextElementSibling?.hasAttribute('data-ipro-watch'):x.querySelector(':scope > [data-ipro-watch]'))continue
    const box=el('details',null,'iprBox'+(x.matches('.landing58')?' iprFront':''))
+   if(x.matches('.v271card'))box.classList.add('iprCode')
    if(x.id==='cloudBrief272'){
     box.dataset.when46=x.dataset.when46||''
     box.addEventListener('ipro:moment',()=>details(box))
@@ -678,23 +683,27 @@
  function checkClock(){
   if(state==='valid'&&!document.hidden)clockStatus()
  }
- async function check(quiet=false){
+ async function check(quiet=false,retry=true){
   if(busy)return
   busy=true
   if(!quiet){state='loading';draw()}
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),16000)
   try{
-   await validate('data/manifest.json',receipt.manifest,ctrl.signal)
-   if(receipt.backup)await validate('reserve.json',receipt.backup,ctrl.signal)
-   // Check descriptors even when financial data stays unchanged.
-   if(receipt.troisMeta)await validate('trois.json',receipt.troisMeta,ctrl.signal)
-   if(receipt.eacMeta)await validate('eac.json',receipt.eacMeta,ctrl.signal)
-   if(receipt.printedMeta)await validate('ett-table.json',receipt.printedMeta,ctrl.signal)
-   if(receipt.guideMeta)await validate('fts-guide.json',receipt.guideMeta,ctrl.signal)
-   if(receipt.backup||receipt.troisMeta||receipt.eacMeta||receipt.printedMeta||receipt.guideMeta)await validate('data/manifest.json',receipt.manifest,ctrl.signal)
+   const get=(path,pin)=>validate(path,pin,ctrl.signal)
+   const manifest=()=>get('data/manifest.json',receipt.manifest)
+   await manifest()
+   const parts=[['reserve',receipt.backup],['trois',receipt.troisMeta],['eac',receipt.eacMeta],['ett-table',receipt.printedMeta],['fts-guide',receipt.guideMeta]].filter(x=>x[1])
+   if(parts.length){
+    await Promise.all(parts.map(([path,pin])=>get(path+'.json',pin)))
+    await manifest()
+   }
+   if(ctrl.signal.aborted)throw Error()
    state='valid';checked=Date.now()
-  }catch(err){state=err?.message==='different'?'mismatch':'offline'}
-  finally{
+  }catch(err){
+   state=err?.message==='different'?'mismatch':'offline'
+   if(retry&&ctrl.signal.aborted)setTimeout(()=>{if(state==='offline'&&!document.hidden)check(true,false)},1200)
+   ctrl.abort()
+  }finally{
    clearTimeout(timer);busy=false
    clockStatus(true)
   }

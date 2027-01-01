@@ -1,0 +1,164 @@
+@media screen {
+ html body .covered98.covered98,html body #flow53.embedded58 .iprHintMobile.covered98,html body #side8 .notice8.covered98,
+ html body #q18_result .summary19.repeat98 > :is(h2,.reason19,.support96,#next19,small),
+ html body #carReport22 .carScore22.repeat98 > :not(.return98),
+ html body #side8 > .empty98 > :is(h2,.total8,.sums8) {display:none!important}
+ html body #q18_result .summary19.repeat98,html body #carReport22 .carScore22.repeat98,html body #side8 .pane8.empty98 {
+  background:none!important;box-shadow:none!important;border:none!important;min-height:0!important;padding:0!important;margin:0!important
+ }
+ html body :is(#flow53,#stage8,#start19,#carD22) .decision98 {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:var(--u1);width:100%;min-width:0;
+  text-align:left;overflow-wrap:anywhere;letter-spacing:normal;color:var(--ink96);white-space:normal;
+  background-color:transparent;font:400 15px/1.44 var(--ui96);font-variant-numeric:tabular-nums
+ }
+ html body .answer98 {display:flex;gap:var(--u1) var(--u3);align-items:baseline;flex-wrap:wrap}
+ html body .decision98 .answer98>span {margin:0;flex:1 1 350px;color:var(--ink96);font-weight:450}
+ html body .decision98 .answer98 .position98 {font-weight:650;flex-basis:auto}
+ html body :is(#flow53,#stage8,#start19,#carD22) .decision98 .state98 {
+  display:block;font-size:1rem;line-height:1.35;font-weight:710;color:var(--hold96);margin:0
+ }
+ html body :is(#flow53,#stage8,#start19,#carD22) .decision98[data-signal96="error"] .state98 {color:var(--fail96)}
+ html body :is(#start19,#stage8) .staleDay19:has(.decision98),
+ html body :is(#carD22 #carDay56,#flow53 .callout58):has(.decision98) {
+  background:var(--holdbg96)!important;border:1px solid #d4c2e9!important;border-radius:var(--r2);
+  padding:var(--u3) var(--u4)!important;align-items:center;gap:var(--u1) var(--u3);min-width:0;max-width:100%
+ }
+ html body :is(#start19,#stage8) .staleDay19 .decision98 {flex:1 1 350px}
+ html body .options98 {display:flex;flex-wrap:wrap;column-gap:var(--u4);align-items:flex-start;min-width:0;max-width:100%}
+ html body .options98>.history98 {box-sizing:border-box;max-width:100%;min-width:0;width:auto;display:block;background:none;color:var(--ink96);padding:0;margin:0;border:0;box-shadow:none}
+ html body .options98>.history98[open] {flex-basis:100%}
+ html body .decision98>.options98>.history98>summary, html body :is(.decision98,#status58) a.out98,html body :is(#stage8,#start19,#carD22,#side8) button.return98 {
+  display:inline-flex!important;align-items:center;justify-content:flex-start;font:620 14px/1.35 var(--ui96)!important;text-decoration:underline;
+  text-underline-offset:3px;text-align:left;box-sizing:border-box;min-width:44px;min-height:44px!important;
+  border:none!important;box-shadow:none!important;border-radius:var(--r1);padding:var(--u1) 0!important;
+  color:var(--brand96)!important;background:none!important;margin:0!important;white-space:normal;cursor:pointer;max-width:100%;
+ }
+ html body .decision98>.options98>.history98>summary::after {content:"+";font:570 18px/1 var(--ui96);padding-left:var(--u2);background:none;transform:none}
+ html body .decision98>.options98>.history98[open]>summary::after {content:"−"}
+ html body :is(#status58,.decision98) .facts98 {display:grid;gap:var(--u1);line-height:1.45;padding:var(--u2) 0;min-width:0;color:var(--muted96)}
+ html body .decision98 .secondary98 {display:grid;justify-items:start;gap:var(--u1);color:var(--ink96);border-block-start:1px solid #ccbddc;padding-top:var(--u2)}
+ html body #carReport22 .carScore22.repeat98>button.return98 {color:var(--brand96)!important}
+ @media (max-width:540px) {
+  html body :is(#start19,#stage8) .staleDay19:has(.decision98),
+  html body :is(#carD22 #carDay56,#flow53 .callout58):has(.decision98) {padding:var(--u3)!important;gap:var(--u1) var(--u2)}
+  html body :is(#flow53,#stage8,#start19,#carD22) .decision98 {font-size:.875rem}
+  html body .options98 {column-gap:var(--u3)}
+ }
+}
+@media screen and (max-width:540px){
+ html body #flow53 .decision98 .options98 {align-items:center;justify-content:space-between;column-gap:var(--u1)}
+ html body #flow53 .decision98 .options98>.history98 {
+  background:none!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important
+ }
+ html body #flow53 .decision98 .options98>.history98>summary::after {display:none!important}
+ html body #flow53 .decision98 .options98>.history98>summary,html body #flow53 .decision98 a.out98 {
+  font-size:.875rem!important;min-width:0
+ }
+ html body #flow53 .callout58:has(.decision98)>button[data-w58=settings] {width:100%;justify-content:center}
+}
+@media screen {
+ html body :is(#stage8,#start19) .staleDay19:has(.decision98) {
+  display:flex!important;flex-flow:row wrap;
+ }
+ html body :is(#stage8,#start19) .staleDay19:has(.decision98)>button {
+  color:var(--hold96)!important;border:1px solid #baaacf!important;min-height:44px;white-space:normal;
+ }
+ html body #hub58 #flow53.embedded58.blocked58 .f-controls.tx58 {
+  position:static!important;box-shadow:none;bottom:auto!important
+ }
+ html body #flow53 .callout58:has(.decision98) .decision98 .options98>details>summary {
+  padding:0 var(--u1)!important;min-width:44px!important
+ }
+ html body #flow53 .callout58:has(.decision98)>div {flex-grow:1}
+ html body #flow53 .callout58:has(.decision98) .position98 {text-transform:none}
+ html body #flow53 .callout58:has(.decision98) .position98::first-letter {text-transform:uppercase}
+ @media(max-width:680px){
+  html body :is(#stage8,#start19) .staleDay19:has(.decision98) {
+   display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:var(--u1) var(--u2)!important
+  }
+  html body :is(#stage8,#start19) .staleDay19 .decision98 {grid-column:1/-1}
+  html body :is(#stage8,#start19) .staleDay19:has(.decision98)>.out8 {grid-column:auto;font-size:.875rem;line-height:1.25;align-self:stretch;width:100%;min-width:0;padding:var(--u2)!important}
+  html body #stage8 .staleDay19:has(.decision98)>.out8 {grid-column:1/-1}
+  html body #flow53 .callout58:has(.decision98)>button {justify-content:center;margin:0!important;flex-basis:100%}
+ }
+}
+ html body .iprChoice .clarify98 {max-width:100%;min-width:0;overflow-wrap:anywhere}
+ html body .iprChoice .clarify98 summary {min-height:44px;line-height:1.46;padding:12px 0 8px;cursor:pointer;font-weight:650;color:var(--brand96)}
+ html body .iprChoice .clarify98 summary:focus-visible {outline:3px solid #065887;outline-offset:1px;border-radius:4px}
+
+@media screen {
+ html body #window58 #v271body.archive100 :is([data-w58="v271export"],[data-w58="v271allresults"],[data-w58^="v271f272"]){display:none!important}
+ html body #window58 #v271body .v271summary{flex-wrap:wrap;align-items:center;gap:var(--u2);white-space:normal}
+ html body #window58 #v271note100{background:var(--holdbg96);color:var(--hold96);border-radius:var(--r1);padding:var(--u3);margin:var(--u1) 0 var(--u2);line-height:1.4;font-size:.9375rem}
+ html body #window58 .v100doc{max-width:100%;min-width:0;color:var(--muted96)}
+ html body #window58 .v100doc[open]{flex:1 1 100%}
+ html body #window58 .v100doc summary{cursor:pointer;min-height:44px;padding:var(--u3) 0;color:var(--brand96);font-size:.9375rem}
+ html body #window58 .v100doc p{white-space:normal;line-height:1.45;margin:0 0 var(--u2)}
+ html body #window58 .steps100{display:grid;gap:var(--u4);padding-inline-start:var(--u4);margin:0;color:var(--muted96);line-height:1.45}
+ html body #window58 .steps100 li::marker{color:var(--brand96);font-weight:700}
+ html body #window58 .steps100 li{padding-inline:var(--u2) 0}
+ html body #window58 .steps100 strong{display:block;color:var(--ink96);margin-bottom:var(--u1)}
+}
+@media screen and (max-width:767px) {
+ /* The column labels remain in the accessibility tree when rows are cards. */
+ #window58 #v271body .v271head>[role="columnheader"]{display:block;white-space:normal;overflow-wrap:anywhere}
+}
+@media screen {
+ html body #window58 #v271body .reason101 {display:block;text-align:left;line-height:1.45;border-radius:var(--r1);font-size:.9375rem;overflow-wrap:anywhere;padding:var(--u3);background:var(--holdbg96);color:var(--hold96)}
+ #window58 #v271body .reason101 strong {font-size:1rem}
+ #window58 #v271body .reason101 p {margin:var(--u2) 0 0;color:inherit}
+ #window58 #v271body .reason101 a {display:inline-flex;color:inherit;text-decoration:underline;align-items:center;min-height:44px}
+ html body #window58 details.stock101 .editions272 {margin-block:var(--u2)}
+}
+
+@media screen {
+ #guide8 #inside8 #stage8 .sums8>div:not(.headline96){display:flex;align-items:baseline;gap:var(--u1) var(--u2);flex-wrap:wrap}
+ #guide8 #inside8 #stage8 .sums8>div:not(.headline96)>span{flex:1 1 8rem;min-width:0}
+ #guide8 #inside8 #stage8 .sums8>div:not(.headline96)>b{flex:0 0 auto;width:auto;max-width:100%;margin-inline-start:auto;overflow-wrap:anywhere;text-wrap:balance}
+ #guide8 #stage8 .sums8>.read96,#start19 #q18_result .summary19 .read96{font-variant-numeric:tabular-nums;line-height:1.45;text-wrap:pretty}
+}
+@media screen {
+ /* System popup styling can force 42 px in WebKit. Keep the native
+    select semantics and let CSS size the closed control. */
+ html body #window58 :is(#marksMode23,.docGrid24 select),
+ html body #start19 #tech23 .tsInputs23 select,
+ html body :is(select#fullMark24,select#fullOk25) {
+  -webkit-appearance:none!important;appearance:none!important;
+  padding:var(--u2) var(--u8) var(--u2) var(--u3)!important;box-sizing:border-box;
+  max-width:100%;min-height:var(--tap96)!important;min-width:var(--tap96);line-height:1.4;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 51%),linear-gradient(135deg,currentColor 50%,transparent 51%)!important;
+  background-size:6px 6px,6px 6px!important;background-repeat:no-repeat!important;
+  background-position:right 18px center,right 12px center!important
+ }
+}
+@media(forced-colors:active) {
+ html body #window58 :is(#marksMode23,.docGrid24 select),
+ html body #start19 #tech23 .tsInputs23 select,
+ html body :is(select#fullMark24,select#fullOk25){
+  appearance:auto!important;-webkit-appearance:auto!important;background-image:none!important;border:1px solid ButtonText!important
+ }
+}
+@media screen {
+ html body #window58 .rateField34:has(.shown70) [data-date-words] {
+  position:absolute!important;inline-size:1px!important;block-size:1px!important;margin:0!important;
+  white-space:nowrap;overflow:hidden;clip-path:inset(50%);padding:0!important
+ }
+ html body #window58 .ipPanel23 .ipDate23[data-observed104]{background:var(--page96);color:var(--ink96)}
+ html body #start19 #cvHint19{display:flex;align-items:center;flex-wrap:wrap;gap:0 var(--u1)}
+ html body #start19 #cvHint19 .term29{display:inline-flex;align-items:center}
+ html body #start19 #answer19:has(#q18_result>.repeat98){
+  background:transparent!important;min-height:0!important;box-shadow:none!important;
+  border:none!important;padding:0!important
+ }
+ html body #start19 #q18_result:has(>.repeat98),html body #start19 #q18_result>.repeat98{
+  padding:0!important;min-height:0!important;margin:0!important
+ }
+ html body #start19 #q18_result>.repeat98 button.return98 {
+   width:100%;justify-content:center;align-items:center;gap:var(--u2);border:1px solid var(--line96)!important;
+   border-radius:var(--r2);padding:var(--u2) var(--u3)!important;background:var(--paper96)!important
+ }
+ html body #start19 #q18_result>.repeat98 button.return98:before{
+  content:"";width:.52em;height:.52em;border-top:2px solid currentColor;
+  border-left:2px solid currentColor;transform:translateY(.15em) rotate(45deg)
+ }
+}

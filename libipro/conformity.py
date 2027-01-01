@@ -282,7 +282,7 @@ def proof(a,b,clock,elapsed):
 
 def verify(m):
     from . import issuers
-    require(type(m)is dict and set(m)-{'past','retained'}=={'format','attempted','target','days','tried','observed','org','orgStatus'} and
+    require(type(m)is dict and set(m)-{'past','retained','inventory'}=={'format','attempted','target','days','tried','observed','org','orgStatus'} and
         m['format']==V and type(m['days'])is list and len(m['days'])<=WINDOW,BAD)
     at=utc(m['attempted'])
     require(day(m['target'])==at.astimezone(MSK).date().isoformat(),BAD)
@@ -312,6 +312,9 @@ def verify(m):
         require(type(view)is dict and set(view)=={'eaeu','rf'}and check_ui(view['eaeu']) and
          type(view['rf'])is dict and set(view['rf'])==set(FSA) and
          all(x in ('unknown','unavailable','page')for x in view['rf'].values()),BAD)
+    if 'inventory' in m:
+        from . import archive_index
+        archive_index.confirm(m['inventory'],m['attempted'])
     daily_history.listing(m)
     daily_history.check_retained(m)
     return m
@@ -364,7 +367,18 @@ def _pause_archive(err):
     # Both extracts are provided by the same host. Respect rate limits and refusals.
     return err.code in (401,403,429,451) or bool(err.headers and err.headers.get('Retry-After'))
 
-def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe):
+def _registry_deadline(until,shared_until=None,*,clock=time.monotonic):
+    start=clock()
+    normal=start+590
+    if shared_until is not None:
+        require(type(shared_until) in (int,float) and shared_until<=until,BAD)
+        # Only unused time from the previous registry. No new retries or
+        # additional requests, and no extension of any parent deadline.
+        normal=max(normal,min(shared_until,start+1180))
+    return min(until,normal)
+
+
+def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe,catalogue=None,shared_until=None):
     state=P(state);dest=P(dest)
     from . import issuers
     prev=local(state)
@@ -376,6 +390,7 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
     org=(prev or {}).get('org')
     if org is not None:packets[issuers.FILE]=(state/issuers.FILE).read_bytes()
     orgstatus='skipped'
+    inventory=(prev or {}).get('inventory')
     # A reissued or unavailable day is never silently promoted when it ages
     # past the two most recent rechecks, or during an unrelated redeployment.
     unresolved={d:v for d,v in (prev or {}).get('tried',{}).items()
@@ -384,7 +399,7 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
     if operation!='update':
         tried.update(unresolved)
     if operation=='update':
-        deadline=min(until,time.monotonic()+590)
+        deadline=_registry_deadline(until,shared_until,clock=time.monotonic)
         # Process both recent days, missing days, pending checks and issuers first.
         # Add fields to older slots only when matched against the archived source.
         hold=False
@@ -485,10 +500,21 @@ def stage(state,dest,history,operation,until,*,get=fetch,clock=now,probe=observe
             except (OSError,ValueError,http.client.HTTPException,KeyError,TypeError):
                 observed={'eaeu':{'csv':'unavailable'},'rf':dict.fromkeys(FSA,'unknown')}
         for d in pending:check_day(d)
+        # Optional inventory at the very end. A failed CSV sample cannot be
+        # rescued by this metadata, nor can it certify a particular number.
+        if catalogue is not None:
+            inventory=catalogue(inventory,deadline,blocked=hold,clock=clock)
+            result=inventory['result']
+            if result=='read':
+                z=inventory['last']
+                print('ЕАЭС · опись полной выгрузки от '+z['day']+' · записей по описи '+
+                    str(z['records'])+'. Проверены только метаданные.',flush=True)
+            else:
+                print('ЕАЭС · опись полной выгрузки не сверена. Документы требуют отдельной проверки.',flush=True)
     attempted=clock()
     report=verify(dict(format=V,target=utc(attempted).astimezone(MSK).date().isoformat(),attempted=attempted,
                        days=sorted(ready.values(),key=lambda o:o['stamp'],reverse=True),tried=tried,observed=observed,
-                       org=org,orgStatus=orgstatus))
+                       org=org,orgStatus=orgstatus,**({'inventory':inventory} if inventory is not None else {})))
     packets.update(daily_history.retain(state,prev,report,operation,path,unpack))
     check_files(raw(report),packets)
     for k,b in packets.items():

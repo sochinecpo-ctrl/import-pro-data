@@ -32,6 +32,16 @@ def stable_document(prev,f):
     return note_document(prev,f)
 def changed_fields(a,b):
     return sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
+def _chapter_pool(client,workers):
+    # The live registry reader may be waiting on HTTPS in a different thread.
+    # Start clean interpreters rather than inheriting locks or open connections
+    # from the current scan. Each PDF worker still receives only a group and path.
+    if type(client) is Download and not client.custom and client.until is not None:
+        from multiprocessing import get_context
+        return cf.ProcessPoolExecutor(workers,mp_context=get_context('spawn'))
+    return cf.ProcessPoolExecutor(workers)
+
+
 def chapter_job(arg):
     g,p=arg
     return g,chapter(g,p)
@@ -82,12 +92,13 @@ class Collector:
         directory=c.get(TARIFF)
         groups,links=index(directory.read())
         base_docs=self.docs
-        pending=[];force=False;manifest={}
+        pending=[];force=False;manifest={};ett_lines=None
         now=c.batch([*links.values(),*groups.values()])
         for k,u in links.items():
             f=now[u];check_pdf(f.path);before=self.docs[k]
             if before['sha256']!=f.sha:
                 new=notes(f.path,k)
+                if k=='ett':ett_lines=new
                 if k=='tn':
                     self.alert(k,'Новая классификационная сноска','Изменён документ примечаний к ТН ВЭД',[k])
                 else:
@@ -109,7 +120,7 @@ class Collector:
             manifest[g]=f.sha
         changed=[]
         if pending:
-            with cf.ProcessPoolExecutor(self.workers)as pool:
+            with _chapter_pool(c,self.workers)as pool:
                 for g,out in pool.map(chapter_job,pending):
                     keys=rebuild_group(self.db,g,out)
                     changed.extend(keys)
@@ -122,9 +133,20 @@ class Collector:
         from . import annex13, fee_scope
         fees=fee_scope.audit(self.db, self.prior, self.alert)
         held=annex13.audit(self.db['items'], self.date, self.alert)
+        # A file that did not change can still cross a deadline. Compare
+        # against the reviewed inventory even after a verified HTTP 304.
+        from . import period_watch, note_text
+        # The same trusted object may be returned with a conditional 304.
+        # In either case read the verified PDF and check each code binding.
+        if ett_lines is None:ett_lines=notes(now[links['ett']].path,'ett')
+        proof=note_text.verify(self.db,ett_lines)
+        if self.date>=period_watch.CUT:
+            for code,item in self.db['items'].items():
+                if period_watch.changed(code,item):
+                    self.alert('period-'+code,period_watch.GAP,'Условие ЕТТ для '+code,['ett','gr'+code[:2]])
         self.stats['tariff']={'groups':len(groups),'reparsed':len(pending),'unchanged':len(groups)-len(pending),
             'files':digest(manifest),'codes':len(self.db['items']),'changedRows':len(changed),
-            'radioFee':fees, 'annex13':{'checked':len(annex13.REMOVED),'hold':held}}
+            'noteText':proof,'radioFee':fees, 'annex13':{'checked':len(annex13.REMOVED),'hold':held}}
     def trade(self):
         c=self.client
         # The department bulletin and act files are distinct from the portal's visible table.
@@ -195,6 +217,9 @@ class Collector:
     def classification(self):
         old=self.prior.get('classification',{})
         idx,records=refs_fts(self.client,asof=self.date,earliest=max(old.get('sources',{}),default=None))
+        self.accept_fts(idx,records)
+    def accept_fts(self,idx,records):
+        old=self.prior.get('classification',{})
         unchanged=all(old.get('sources',{}).get(k,{}).get('sha')==records[u].sha for k,u in idx.items())and set(old.get('sources',{}))==set(idx)
         if not unchanged:
             from .fts_links import locations

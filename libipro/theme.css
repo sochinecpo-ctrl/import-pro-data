@@ -1,0 +1,57 @@
+:root {
+ --paper96:#fff;
+ --page96:#f3f6f8;
+ --ink96:#102f40;
+ --muted96:#3f5b6d;
+ --line96:#d1dfe4;
+ --field96:#6a818b;
+ --brand96:#006854;
+ --active96:#004d40;
+ --focus96:#155ac3;
+ --ok96:#005740;
+ --okbg96:#e1f5ee;
+ --warn96:#744000;
+ --warnbg96:#fff4de;
+ --hold96:#523577;
+ --holdbg96:#f3eefb;
+ --fail96:#942326;
+ --failbg96:#fff0ee;
+ --u1:4px;
+ --u2:8px;
+ --u3:12px;
+ --u4:16px;
+ --u6:24px;
+ --u8:32px;
+ --r1:8px;
+ --r2:12px;
+ --r3:16px;
+ --elevate96:0 4px 16px rgb(21 63 79 / .055);
+ --panel96:0 16px 40px rgb(18 44 63 / .18);
+ --ui96:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+ --tap96:44px;
+}
+@media screen {
+ html body {font-family:var(--ui96);background-color:var(--page96);color:var(--ink96)}
+ html body :where(button,input,select,textarea,summary,table) {font-family:inherit}
+ html body,html body *:not(svg,svg *) {font-variant-numeric:lining-nums tabular-nums}
+ html body :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {
+  outline:3px solid var(--focus96)!important;outline-offset:2px!important;
+  box-shadow:0 0 0 2px white,0 0 0 6px white!important
+ }
+ html body :where(button,summary,input,select,textarea,[role=button],a[href]) {scroll-margin-block:92px}
+ html body [data-signal96="ok"]{--tone96:var(--ok96);--wash96:var(--okbg96)}
+ html body [data-signal96="attention"]{--tone96:var(--warn96);--wash96:var(--warnbg96)}
+ html body [data-signal96="closed"]{--tone96:var(--hold96);--wash96:var(--holdbg96)}
+ html body [data-signal96="error"]{--tone96:var(--fail96);--wash96:var(--failbg96)}
+ html body :where(button,summary,[role=button],a[href]) {touch-action:manipulation}
+ html body a[href]:not(.skip){text-underline-offset:.2em}
+ html body dialog:modal{box-shadow:var(--panel96)}
+ html body :where(.amount96,td.num,.numCell,td.number,td.money){text-align:end;white-space:normal}
+}
+@media (prefers-reduced-motion:reduce) {
+ html:root,html:root * {scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:.001ms!important;animation-iteration-count:1!important}
+}
+@media (forced-colors:active) {
+ html body :is(a,button,summary,input,select,textarea,[tabindex]):focus-visible {outline-color:Highlight!important}
+ html body :is(button,summary,[data-signal96]) {border:1px solid ButtonText!important}
+}

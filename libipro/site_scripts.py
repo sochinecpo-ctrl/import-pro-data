@@ -130,8 +130,8 @@ def verify(root,pin,update):
     if update:
         q=check_browser(root,pin)
         amounts=' / '.join(v.replace('.',',') for v in q['totals'])
-        title+=f" В Chromium на ширинах 375 и 1280 проверены {q['goods']} товаров и журнал. Суммы в рублях в порядке «платежи / бюджет / себестоимость» · {amounts}."
+        title+=f" В Chromium при ширине 375 и 1280 проверены доступность итога и журнал. Эталон на {q['goods']} товаров проверен отдельно на неизменной контрольной сборке. Платежи, бюджет и себестоимость в рублях · {amounts}."
         if (site/'import-pro.zip').is_file():
-            title+=' Проверены загрузка ZIP, автономный запуск и три итога без сети.'
+            title+=' Проверены загрузка ZIP, запуск без сети и запрет итогов в автономной копии.'
     require(pin==seal_files(site,verify=True)['sha256'],FAIL)
     return title

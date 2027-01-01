@@ -1,0 +1,39 @@
+
+ html body .inspect99.bt58 {min-height:44px;min-width:44px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+ #source99 {color:var(--ink96);font-variant-numeric:tabular-nums lining-nums;line-height:1.5;overflow-wrap:anywhere}
+ #source99 :where(h3,p,dl) {margin:0 0 12px}
+ #source99 .reason99 {background:#fff2df;color:#673808;border-radius:12px;padding:16px;margin-bottom:16px}
+ #source99 .reason99 p {margin:4px 0}
+ #source99 dd,#source99 dt {margin:0;min-width:0}
+ #source99 dd {text-align:right;font-weight:650}
+ #source99 .pair99,#source99 summary {display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;padding:12px 0;border-bottom:1px solid #d3dfe1;min-width:0}
+ #source99 .pair99 {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #source99 summary {color:var(--brand96);cursor:pointer;min-height:48px;font-weight:650}
+ #source99 summary:after {content:"";height:8px;width:8px;margin-right:4px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);flex:none;align-self:center}
+ #source99 summary::-webkit-details-marker{display:none}
+ #source99 summary b {color:var(--ink96);text-align:right;margin-left:auto;min-width:0}
+ #source99 details[open]>summary:after {transform:rotate(225deg)}
+ #source99 details[open]>summary {margin-bottom:8px}
+ #source99 ol {list-style:none;margin:0;padding:0}
+ #source99 li {display:grid;gap:4px;border-bottom:1px solid #d3dfe1;padding:12px 0}
+ #source99 time,#source99 li span {color:var(--muted96)}
+ #source99 a {display:inline-flex;align-items:center;min-height:44px;min-width:44px;color:var(--brand96);font-weight:650}
+ #source99 :is(a,summary):focus-visible {outline:3px solid #065887;outline-offset:1px}
+ @media (max-width:440px){
+  #source99 .pair99 {grid-template-columns:1fr}
+  #source99 .pair99 dd {text-align:left}
+  #source99 .reasonLine99 summary {display:grid;grid-template-columns:minmax(0,1fr) 16px}
+  #source99 .reasonLine99 summary b {grid-column:1;margin-left:0;text-align:left}
+  #source99 .reasonLine99 summary:after {grid-area:1 / 2 / 3 / 3}
+ }
+
+#start19 .before99{display:block;color:#253f4d;background:#f4f7fa;margin:12px 0;border-radius:12px;padding:4px 12px;font-size:1rem;overflow-wrap:anywhere;text-align:left}
+#start19 .before99 p{margin:8px 0;line-height:1.45}
+#start19 .before99 summary{display:list-item;min-height:44px;line-height:1.45;cursor:pointer;padding:12px 0;color:#055e52;font-weight:650}
+#start19 .before99 button{border-radius:8px;padding:12px;min-height:44px;max-width:100%;background:white;color:#06584a;border:1px solid #618d86;margin:4px 0;white-space:normal;overflow-wrap:anywhere;text-align:left;cursor:pointer}
+#start19 .before99 :focus-visible{outline:3px solid #2457ad;outline-offset:2px}
+#studio97 .auditRef109 {display:flex;align-items:center;min-height:var(--tap96);padding:var(--u2) 0;max-width:100%;overflow-wrap:anywhere;font-weight:650;line-height:1.42;text-decoration:underline;text-underline-offset:3px;color:var(--brand96)}
+#studio97[data-view97=audit] :is(h3,p,summary){margin:0;line-height:1.5;overflow-wrap:anywhere}
+#studio97[data-view97=audit] .output97>details {min-inline-size:0;max-width:100%}
+#studio97[data-view97=audit] :is(h3,strong)[tabindex]{color:var(--ink96);scroll-margin-block:80px;outline-offset:3px}
+#studio97[data-view97=audit] :is(h3,strong)[tabindex]:focus-visible{outline:3px solid var(--focus96)}

@@ -52,8 +52,14 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     require(not st.test,'Нельзя разместить модельный прогон')
     bot=bot or Messenger()
     require(checksum(html)==expected_hash,'Изменена программа')
+    from .staged_refs import staging
     # Reserve the final portion for recording, verification, upload and deployment.
     reading_end=time.monotonic()+312*60
+    with staging(st.home,observe and op=='update',reading_end) as references:
+        return _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references)
+
+
+def _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references):
     probes=[] if observe else None
     first=not st.current()
     if first:st.initialize()
@@ -69,7 +75,7 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     elif op=='redeploy':
         d={'state':'unchanged','id':st.current()['head']}
     else:
-        d=job(st,bot=bot,retries=3,wait=300,probes=probes)
+        d=job(st,bot=bot,retries=3,wait=300,probes=probes,references=references)
     # Candidates under review are not part of Pages, nor are temporary source files or logs.
     if d['state']=='review':
         safe_copy(st.home/'candidates',st.home/'review',d['key'])
@@ -95,7 +101,7 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
         if op=='update':
             # A missing or changed official summary does not replace the primary report.
             older=observer.previous_sources(prior,journal)
-            reserve=observer.build(st.home,journal,st.active(),probes,older)
+            reserve=observer.build(st.home,journal,st.active(),probes,older,reading_end=reading_end)
             if reserve and 'portal' in reserve:
                 from . import bulletin_watch
                 checked=bulletin_watch.finish(st.home,journal,reserve['portal'],reading_end)
@@ -112,7 +118,7 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     # The IP reference is an independent layer. It never opens a legal gate
     # for a tariff or converts an unavailable register into an empty list.
     if observe and (deploy or status_only):
-        from . import printed, trois
+        from . import printed, conformity, staged_refs
         table=printed.stage(st.home,path,prior,op,journal)
         if table:
             row['printed']=table
@@ -120,7 +126,11 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
                   ' кодов · '+table['table']['observed']+' · не меняет расчёт',flush=True)
         elif op=='update':
             print('::warning::Нет сверенной таблицы ЕЭК для отдельного просмотра.',flush=True)
-        info=trois.stage(st.home,path,prior,op,reading_end)
+        if references is not None and references.ready:
+            ready=references.install(path,prior)
+        else:
+            ready=staged_refs.collect(st.home,path,prior,op,reading_end)
+        info=ready['trois']
         row['trois']=info
         data=info['stats']
         print('ТРОИС РФ · '+info['status']+' · '+data['ref']['edition']+' · '+
@@ -129,8 +139,7 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
             print('::notice::ТРОИС · Выпуск от '+info['latest']+' на модерации. Поиск по предыдущему файлу.',flush=True)
         if info['status'] in ('review','unavailable'):
             print('::warning::Сведения ТРОИС требуют сверки. Оставлена прежняя выгрузка ФТС.',flush=True)
-        from . import conformity
-        docs=conformity.stage(st.home,path,prior,op,reading_end)
+        docs=ready['eac']
         row['eac']=docs
         print('Сертификаты и декларации · последовательных выпусков · '+str(docs['n'])+
               ' · записей об изменениях в сохранённых выпусках · '+str(docs['rows']),flush=True)
@@ -141,8 +150,7 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
             print('::warning::Не подтверждена новая выгрузка реестра органов. Сверьте состояние органа отдельно.',flush=True)
         # Optional, contact-free public reference. A failed registry fetch cannot approve
         # a payment, erase the other two indexes or prolong the mandatory source checks.
-        from . import fts_guide
-        guide=fts_guide.stage(st.home,path,prior,op,reading_end)
+        guide=ready['guide']
         row['guide']=guide
         for k,label in [('svh','СВХ'),('port','Места хранения'),('doc','Графа 44')]:
             part=guide['parts'][k]

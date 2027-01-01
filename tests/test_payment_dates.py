@@ -70,7 +70,14 @@ failed='rate changed';closed(s)
     def test_links_follow_actual_font_metrics(self):
         text=self.view
         i=text.index('    const references45=')
-        js=text[i:text.index("    put('SHA-256 редакции",i)]
+        # The edition now lives in the document properties and the human-readable footer.
+        stop=text.index('    if(brief)return await doc.save(',i)
+        js=text[i:stop]
+        self.assertNotIn("put('SHA-256 редакции",text)
+        self.assertIn("doc.setSubject('Импорт PRO · редакция '+Feed27.active())",text)
+        self.assertIn("if(Chain99.release())put(Chain99.release(),R,819",text)
+        self.assertIn("put(stamp45.dates+",text)
+        self.assertIn("stamp45.disclaimer:stamp45.text",text)
         self.js(r"""
 function layout(widths){
  const L=35,R=560.28,strong={},seen=[]

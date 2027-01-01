@@ -59,7 +59,7 @@ def addresses(k,d,p=1):
 
 def wait_for_entry(path,limit):
     # Full-text search can spend much longer preparing headers than a PDF.
-    return min(27 if path.startswith('/search/') else 12,limit)
+    return min(32 if path.startswith('/api/Documents?') else 27 if path.startswith('/search/') else 12,limit)
 
 def issue(ex):
     """Use a fixed vocabulary. Never log a URL, body or server message."""
@@ -94,6 +94,10 @@ def get(path,cap,end):
                 require(law,BAD)
                 expected=law[1]
         require(cap==expected and num(cap,1,HARD),BAD)
+    elif path.startswith('/api/Documents?'):
+        from . import portal_json as channel
+        require(cap==LIMIT, BAD)
+        channel.allowed(path)
     else:
         require(cap==LIMIT and path.startswith('/search/'),BAD)
         params=urllib.parse.parse_qs(urllib.parse.urlsplit(path).query,keep_blank_values=True,strict_parsing=True,max_num_fields=12)
@@ -113,8 +117,13 @@ def get(path,cap,end):
         rawsize=rx.headers.get_all('Content-Length')or[]
         require(not rawsize or len(rawsize)==1 and rawsize[0].isdigit()and num(int(rawsize[0]),1,cap),BAD)
         body=bytearray()
-        while time.monotonic()<=deadline:
+        sock=getattr(getattr(getattr(rx,'fp',None),'raw',None),'_sock',None)
+        while time.monotonic()<deadline:
+            left=deadline-time.monotonic()
+            if left<=0:raise TimeoutError()
+            if sock is not None and getattr(rx,'fp',None)is not None:sock.settimeout(min(30,left))
             block=rx.read1(min(131072,cap+1-len(body)))
+            if time.monotonic()>deadline:raise TimeoutError()
             if not block:
                 require(body and(not rawsize or len(body)==int(rawsize[0])),BAD)
                 return bytes(body)
@@ -244,6 +253,13 @@ def stable_read(k,d,first,obtain):
         prior=current
     raise Refuse('Список публикаций меняется во время чтения')
 
+def valid_path(path):
+    # Start with HTML. A timeout permits only one switch to the remaining
+    # format, on the first or second pass, never after two unequal lists.
+    return type(path)is list and path in (['html','json'],['json','json'],['html','html'],
+                                          ['html','json','html'],['html']*3,['json']*3)
+
+
 def check_pairs(record):
     # Older privately archived observations have one scan. They can still be
     # checked against their original receipt, never described as a double read.
@@ -252,7 +268,10 @@ def check_pairs(record):
     ok={k for k,v in record['sections'].items() if k in ('tax','gov') and v is not None}
     require(type(pairs)is dict and set(pairs)==ok,BAD)
     for k,stamp in pairs.items():
-        fields(stamp,'scans previous matched')
+        fields(stamp,'scans previous matched'+(' formats' if 'formats' in stamp else ''))
+        if 'formats' in stamp:
+            formats=stamp['formats']
+            require(valid_path(formats) and len(formats)==stamp['scans'], BAD)
         item=record['sections'][k]
         proof=stamp['previous']
         require(num(stamp['scans'],2,3) and type(proof)is list
@@ -275,6 +294,8 @@ def reconcile(record,log,ref,old):
     check_pairs(record)
     obj=dict(format=FORMAT,method='http',authority=False,link=record['link'],begin=record['begin'],at=record['at'],
              sections=view,receipt=digest(record))
+    channels={k:proof['formats'] for k,proof in record.get('pairs',{}).items() if 'formats' in proof}
+    if channels:obj['formats']=channels
     if 'taxCopies' in record:
         from . import tax_watch as tw
         require('tax' in record.get('pairs',{}) and view.get('tax'),BAD)
@@ -285,13 +306,17 @@ def reconcile(record,log,ref,old):
 
 def check(obj,log):
     """Validate only a bounded display receipt. Also runs on the standard-library-only Pages job."""
-    fields(obj,'format method authority link begin at sections receipt'+(' taxCopies'if 'taxCopies'in obj else ''))
+    fields(obj,'format method authority link begin at sections receipt'+(' taxCopies'if 'taxCopies'in obj else '')+(' formats'if 'formats'in obj else ''))
     require(obj['method']=='http' and obj['format']==FORMAT and obj['authority']is False
             and obj['link']==identity(log) and valid_hash(obj['receipt']) and log['status']=='error'
             and at_day(obj['begin'])==at_day(obj['at'])==log['day']
             and canonical_time(log['started'])<=canonical_time(obj['begin'])<=canonical_time(obj['at']),BAD)
     view=obj['sections']
     require(type(view)is dict and view and set(view)<=set(scope(log)),BAD)
+    if 'formats' in obj:
+        paths=obj['formats']
+        require(type(paths)is dict and paths and set(paths)=={k for k in ('gov','tax') if view.get(k)},BAD)
+        require(all(valid_path(v) for v in paths.values()),BAD)
     for k,v in view.items():
         if k=='documents':
             fields(v,'total equal changed unread pages bytes body')
@@ -328,7 +353,7 @@ def check(obj,log):
         tw.compare(obj['taxCopies'],view['tax'])
     return obj
 
-def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,current=now,announce=None,budget=720,spare=0):
+def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,current=now,announce=None,budget=720,spare=0,dual=False):
     from .crosscheck import reference
     if log['status']!='error' or not scope(log):return None
     ref=reference()
@@ -355,8 +380,26 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
         failures=0
         return result
     announce('Портал РФ · HTTPS не ответил. Сверяем открытые указатели и ранее подтверждённые файлы отдельно от расчёта.')
+    if dual:
+        from . import portal_json
+        record['pairs']={}
     for k in which:
         if k=='documents':pieces[k]={}
+        elif dual:
+            label=portal_json.LABEL[k]
+            try:
+                part,pair=portal_json.compare(k, log['day'], obtain, announce,
+                    lambda:failures<3 and clock()+70<end)
+            except Exception as exc:
+                pieces[k]=None
+                why,_=issue(exc)
+                announce(label+' · '+why+'. Не получены два совпадающих списка.')
+            else:
+                pieces[k]=part
+                record['pairs'][k]=pair
+                modes=' + '.join(a.upper()for a in pair['formats'][-2:])
+                announce(label+' · '+modes+' · совпали номера и заголовки, записей '+
+                         str(len(part['titles']))+'. Только для сверки по HTTP.')
         else:
             label='Налоговые законы'if k=='tax'else'Акты Правительства'
             pieces[k]=None
@@ -372,8 +415,8 @@ def capture(home,log,events,*,reader=get,clock=time.monotonic,pause=time.sleep,c
                               else '. Раздел оставлен непроверенным.'))
                     if not again:break
                     pause(5)
-    record['pairs']={}
-    for k in ('tax','gov'):
+    if not dual:record['pairs']={}
+    for k in (() if dual else ('tax','gov')):
         first=pieces.get(k)
         if first is None:continue
         label='Налоговые законы'if k=='tax'else'Акты Правительства'
@@ -427,6 +470,9 @@ def lines(obj):
     result=['Сверка по HTTP. Подтверждаем только совпадение с архивом. Новые записи требуют проверки по защищённому каналу.']
     for k,z in obj['sections'].items():
         label={'gov':'Акты Правительства','tax':'Налоговые законы','documents':'Документы по платежам'}[k]
+        formats=obj.get('formats',{}).get(k)
+        if formats:
+            label+=' ('+' + '.join(v.upper()for v in formats[-2:])+')'
         if z is None:
             result.append(label+' · не удалось прочитать весь список.')
         elif k=='documents':

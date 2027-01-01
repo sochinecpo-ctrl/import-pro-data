@@ -61,6 +61,9 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
         issues=[dict(key=k,title=dl.TITLES[k],state=log['steps'][k]['state'],reason=dl.REASONS[log['steps'][k]['reason']])
                 for k in dl.STEPS if log['steps'][k]['state']!='ok']
         out.update(day=log['day'],at=log['at'],outcome=log['status'],passed=len(dl.STEPS)-len(issues),issues=issues)
+        from .period_watch import deadline_alert
+        warning=deadline_alert(log['day'])
+        if warning:out['deadlineAlert']=warning
     if backup is not None:
         require(type(backup)is bytes and 0<len(backup)<=24000 and log and
                 who['operation']in ('update','redeploy'),BAD)
@@ -83,6 +86,8 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
         detail=retry_rounds(log,record['probes'])
         if detail:out['reserve']['rounds']=detail
         if 'tariff'in record:out['reserve']['tariff']=record['tariff']
+        if 'ftsMatch'in record:
+            out['reserve']['ftsMatch']=pick(record['ftsMatch'],'same eecOnly ftsOnly affected exampleCodes gaps excluded month')
         if 'ftsScope'in record:
             out['reserve']['ftsScope']=pick(record['ftsScope'],'cards files rows month newestRows newestCards codes')
         if 'nsiTime'in record:
@@ -91,6 +96,8 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
             if 'countries'in data:out['reserve']['nsiTime']['ru']=data['countries']['RU']
         if 'portal'in record:
             out['reserve']['portal']=record['portal']['sections']
+            if 'formats'in record['portal']:
+                out['reserve']['portalFormats']=record['portal']['formats']
             if 'taxCopies'in record['portal']:
                 from . import tax_watch
                 out['reserve']['taxCopies']=tax_watch.summary(record['portal'],record['taxBackup'])
@@ -293,7 +300,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1474231,'fa2231d38316ee3437bebf412ce0688a145dae9942c4da4fd6af0e91381b6326']
+DISPLAY_NEW=[1634225,'703eec2c48cef2bc31efc4dcf6bf9207daf533b5637d9a502725a9f1f563cb92']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -373,6 +380,13 @@ LABELS+=(
   'Ввод и цены. Для Excel также имена файла и листа'),
 )
 
+from .presentation import RULES as PRESENTATION
+LABELS+=PRESENTATION
+from .evidence import CORE as CHECK_98, DISPLAY as PROOF_98, compose
+ORIGINAL_LABELS_98=LABELS
+ANNEX_CORE=compose(ANNEX_CORE,CHECK_98)
+LABELS=compose(LABELS,PROOF_98)
+
 # Only abbreviate repetitive directory names in the original list of PDF
 # attachments. Both the source and inverse are checked byte for byte. No
 # DOM, JavaScript imports, expressions, network inputs or invoice data.
@@ -440,7 +454,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6569397,'b6f6f5496e2154ecd691a5ba9684b0c6dc53066d84ef095ba108f67d99ee4973']
+DAY_NEW=[6628848,'b0a53c6e110b58f2f923f4c86d9e94b6ffe1d9a71fa2fcaffefe93c7aeb53a40']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
@@ -511,11 +525,48 @@ def local_day(html,reverse=False):
     require(replaced.count(old_note)==1 and new_note not in replaced,BAD)
     return replaced.replace(old_note,new_note,1)
 
+# A separately pinned, reversible restriction. DAY_OLD and DAY_NEW remain
+# mandatory on the way to and from this additional stop. A changed formula
+# or modified warning in either script must abort the build.
+PERIOD_STOP=[6629099,'8fb591c4955d9ff8663e1d8d373f39ba3f8811ce6c7e9ddcd094e42abdc03c95']
+
+ALL_EXPIRIES=[6637160,'2780cd5cb40ec64066b148872b1e313360c8252cb104653041209118e72724d7']
+
+def restrict_periods(html,reverse=False):
+    from .code_holds import EDITS
+    return _apply_periods(html,reverse,EDITS,DAY_NEW,PERIOD_STOP)
+
+def restrict_calendar(html,reverse=False):
+    from .period_watch import EDITS
+    return _apply_periods(html,reverse,EDITS,PERIOD_STOP,ALL_EXPIRIES)
+
+def _apply_periods(html,reverse,edits,prior,target):
+    if DAY_START not in html and b'id="check58"' not in html and START not in html:
+        return html
+    matches=PIN.findall(html)
+    require(len(matches)==1 and html.count(DAY_START)==1,BAD)
+    pins=decode(matches[0])
+    old,new=(target,prior) if reverse else (prior,target)
+    require(len(pins)==6 and pins[2]==old,BAD)
+    start=html.index(DAY_START)+len(b'<script>')
+    end=html.find(b'</script>',start)
+    require(end>start,BAD)
+    before=after=html[start:end]
+    for a,b in (reversed(edits) if reverse else edits):
+        x,y=(b.encode(),a.encode()) if reverse else (a.encode(),b.encode())
+        require(after.count(x)==1 and y not in after,BAD)
+        after=after.replace(x,y,1)
+    for code,expected in ((before,old),(after,new)):
+        require(sha(code)==expected[1] and len(code.decode().encode('utf-16-le'))==expected[0]*2,BAD)
+    pins[2]=new
+    return (html[:start]+after+html[end:]).replace(b'const expected='+matches[0]+b'\n',
+                                                   b'const expected='+raw(pins)+b'\n',1)
+
 def insert(html,who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     require(html.count(END)==1 and not html.split(END)[1].strip() and
             OPEN not in html and CLOSE not in html and LOAD not in html,BAD)
     addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
-    return boot(display_units(local_day(html)),addition).replace(END,addition+END)
+    return boot(display_units(restrict_calendar(restrict_periods(local_day(html)))),addition).replace(END,addition+END)
 
 def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     """Restore the original core after verifying both web display adjustments."""
@@ -530,7 +581,7 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     require(type(r)is dict and 'source'in r,BAD)
     original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     core=display_units(boot(prefix+tail.partition(CLOSE)[2],original,reverse=True),reverse=True)
-    core=local_day(core,reverse=True)
+    core=local_day(restrict_periods(restrict_calendar(core,reverse=True),reverse=True),reverse=True)
     require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)==html,BAD)
     return core
 

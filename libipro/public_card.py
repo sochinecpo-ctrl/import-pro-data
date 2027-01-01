@@ -140,10 +140,13 @@ class Catalogue:
                             status=info['status'], published=info['published'],
                             effective=info['effective'], oldCode=ettcheck.LEGACY,
                             options=list(ettcheck.NEW), automatic=False)
-        from . import fee_scope
+        from . import fee_scope, code_holds
+        if not advisory and item and code_holds.term_hold(key,self.data['asOf']):
+            status,ref='hold',None
+            advisory=dict(code_holds.term_record(key),reason=code_holds.term_hold(key,self.data['asOf']))
         fee_issue = fee_scope.hold(key, self.data['asOf'])
         if fee_issue and item:
-            status = 'hold'
+            status, ref = 'hold', None
             advisory = dict(advisory or {}, decision=ettcheck.CARD, automatic=False,
                             reason=fee_issue, feeReference=fee_scope.LIST_PAGE, fee=None)
         seen = None

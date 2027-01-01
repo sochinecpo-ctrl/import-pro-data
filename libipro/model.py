@@ -2,7 +2,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, asdict
 from typing import Optional
-from . import annex13
+from . import annex13, tariff_notes
 from .core import day, code, digest, official, require, Refuse, SCHEMA, one, shift, number
 import re
 
@@ -50,8 +50,10 @@ def tariff(db, key, date, origin, *, known_on=None, verified_only=True):
     require(isinstance(origin,str) and origin.strip() not in ('','?','Не знаю','Неизвестно'),'Не указано происхождение')
     item = db['items'].get(key)
     require(item is not None, 'Код не найден в выбранной редакции')
-    warning = annex13.reason(key, date, item)
+    from . import code_holds
+    warning = code_holds.reason(key, date, item)
     require(not warning, warning)
+    tariff_notes.verify(key,item,db)
     require(not item.get('hold'),item.get('hold') or 'Нужно заключение')
     known=day(known_on or db['asOf'])
     require(known>=db['asOf'], 'Снимок ещё не был доступен на дату знания')

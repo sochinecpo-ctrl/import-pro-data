@@ -3,6 +3,7 @@ from __future__ import annotations
 from .core import *
 from .ledger import view, contrast
 from .model import check_period
+from . import tariff_notes
 import collections,functools
 from dataclasses import dataclass
 
@@ -68,6 +69,7 @@ def item_check(k,item,db,policy):
     docs=db['documents'];rules=item['rates'];notes=item.get('notes',[])
     require(nonrepeating(notes)and all(j in db['notes']for j in notes),'Неизвестная сноска '+k)
     if not policy.test:
+        tariff_notes.verify(k,item,db)
         require('gr'+k[:2]in docs and docs['gr'+k[:2]]['verification']=='file','Нет подтверждения группы '+k[:2])
         require(type(item.get('page'))is int and item['page']>0,'Страница ЕТТ '+k)
     count=0

@@ -75,15 +75,19 @@ def validate(db):
     require(db['coverage']['registry']=='partial','Проверка строк не подтверждает полную применимость')
     return True
 class BrowserSetup(Refuse):pass
-def _single():
+class TableTimeout(TimeoutError):pass
+
+def _single(timeout):
     # An ephemeral profile, no account, token or git variables, no protocol downgrades.
     env={k:os.environ[k]for k in ('PATH','HOME','USER','LANG','TMPDIR','PLAYWRIGHT_BROWSERS_PATH','IMPORT_CHROME','IMPORT_PLAYWRIGHT_CORE','SystemRoot','TEMP')if k in os.environ}
     try:
-        job=subprocess.run(['node',str(ROOT/'ci/read-register.cjs')],capture_output=True,env=env,cwd=ROOT,timeout=185)
+        job=subprocess.run(['node',str(ROOT/'ci/read-register.cjs')],capture_output=True,env=env,cwd=ROOT,timeout=timeout)
     except OSError as e:
         raise BrowserSetup('Установите Node.js и выполните npm ci --prefix ci --ignore-scripts.')from e
     except subprocess.TimeoutExpired as e:
-        raise Refuse('Не удалось запустить чтение таблицы ЕЭК. Проверьте Node.js и Chromium.')from e
+        raise Refuse('Чтение таблицы ЕЭК не завершено за отведённое время.')from e
+    if job.returncode==3:
+        raise TableTimeout('Страница реестра ЕЭК не загрузилась за отведённое время.')
     if job.returncode:
         # Never pass local paths, private environment or remote scripting errors to notices.
         log=getattr(job,'stderr',b'')[:2500]
@@ -93,11 +97,16 @@ def _single():
     return decode(job.stdout)
 def capture():
     import time
-    try:return _single()
+    # reserve(...,380) in sweep. Keep the previous two-session budget
+    # (185 s each + one 2.5 s pause) even when only one page is slow.
+    deadline=time.monotonic()+372.5
+    try:return _single(300)
     except BrowserSetup:raise
-    except Refuse:
+    except (Refuse,TableTimeout):
         time.sleep(2.5)
-        return _single()
+        remaining=deadline-time.monotonic()
+        if remaining<1:raise
+        return _single(min(300,remaining))
 if __name__=='__main__':
     import sys
     from .collect import seed
