@@ -163,7 +163,11 @@ def process(j,job,steps,*,elapsed=None,early_nsi=False,independent=None,acts=Non
         except Exception as exc:
             if k in j.body['steps']:raise
             events=client.events[pos:]
-            j.record(k,'error',events,why=status.reason(events,exc))
+            why=status.reason(events,exc)
+            j.record(k,'error',events,why=why)
+            if not getattr(client,'custom',True):
+                from .service_health import failed_section
+                failed_section(events,exc,why)
             if elapsed is not None:
                 elapsed[k]=tick()
                 if opening is not None and k in PRIMARY:

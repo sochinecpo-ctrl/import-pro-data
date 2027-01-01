@@ -2,6 +2,8 @@ name: Импорт PRO · проверка расписания
 on:
   schedule:
     - cron: '17 9 * * *'
+    # Check a sealed failure receipt every half hour. At most three retries, never earlier than +1h.
+    - cron: '23,53 4-14 * * *'
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -19,6 +21,7 @@ jobs:
       retry: ${{ steps.check.outputs.retry }}
       alert: ${{ steps.check.outputs.alert }}
       last: ${{ steps.check.outputs.last }}
+      reference: ${{ steps.check.outputs.reference }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +48,8 @@ jobs:
           gh api "$api/runs?branch=main&per_page=100" > "$RUNNER_TEMP/runs.json"
       - id: check
         name: Сопоставить событие, все разделы, расчётную дату и сайт
+        env:
+          IMPORTPRO_SCHEDULE: ${{ github.event.schedule }}
         run: python3 -B -S -m libipro.daily_guard "$RUNNER_TEMP"
   recover:
     needs: inspect
@@ -58,9 +63,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           LAST: ${{ needs.inspect.outputs.last }}
+          NEXT: ${{ needs.inspect.outputs.reference }}
         run: |
           set -euo pipefail
-          case "$(date -u +%H)" in 06|07|08|09|10|11|12) ;; *) exit 0 ;; esac
+          request='{"ref":"main","inputs":{"action":"update"}}'
+          if [ -n "$NEXT" ]; then
+            [[ "$NEXT" =~ ^retry-[1-9][0-9]{0,18}-[234]$ ]]
+            [[ "$NEXT" == "retry-$LAST-"[234] ]]
+            case "$(date -u +%H)" in 04|05|06|07|08|09|10|11|12|13|14) ;; *) exit 0 ;; esac
+            request=$(jq --arg ref "$NEXT" '.inputs.reference=$ref' <<<"$request")
+          else
+            case "$(date -u +%H)" in 06|07|08|09|10|11|12) ;; *) exit 0 ;; esac
+          fi
           api='repos/sochinecpo-ctrl/import-pro-data/actions/workflows/daily.yml'
           test "$(gh api "$api" --jq '.state')" = active
           gh api "$api/runs?branch=main&per_page=100" > "$RUNNER_TEMP/latest.json"
@@ -68,7 +82,7 @@ jobs:
             echo "::notice::История изменилась. Дополнительная проверка не запущена."
             exit 0
           fi
-          gh api --method POST "$api/dispatches" --input - --silent <<<'{"ref":"main","inputs":{"action":"update"}}'
+          gh api --method POST "$api/dispatches" --input - --silent <<<"$request"
           echo "::notice::Запрошен обычный запуск проверки всех источников. Дождитесь его результата."
   alert:
     needs: [inspect, recover]

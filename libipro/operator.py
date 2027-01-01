@@ -47,7 +47,7 @@ def cache_bound(st,max_bytes=450_000_000,*,protect=frozenset()):
         if h not in ids:ids.add(h);size+=obj.stat().st_size
     for obj in (path/'objects').glob('*'):
         if obj.name not in ids and re.fullmatch('[a-f0-9]{64}',obj.name):obj.unlink()
-def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
+def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False,source_ordinal=0):
     require(op in ('rollback','review','update','redeploy'),'Операция недоступна')
     require(not st.test,'Нельзя разместить модельный прогон')
     bot=bot or Messenger()
@@ -56,10 +56,10 @@ def runner(st,op,ref,html,path,expected_hash,*,bot=None,observe=False):
     # Reserve the final portion for recording, verification, upload and deployment.
     reading_end=time.monotonic()+312*60
     with staging(st.home,observe and op=='update',reading_end) as references:
-        return _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references)
+        return _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references,source_ordinal)
 
 
-def _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references):
+def _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references,source_ordinal=0):
     probes=[] if observe else None
     first=not st.current()
     if first:st.initialize()
@@ -75,7 +75,8 @@ def _run(st,op,ref,html,path,expected_hash,bot,observe,reading_end,references):
     elif op=='redeploy':
         d={'state':'unchanged','id':st.current()['head']}
     else:
-        d=job(st,bot=bot,retries=3,wait=300,probes=probes,references=references)
+        d=job(st,bot=bot,retries=0 if source_ordinal else 3,wait=300,probes=probes,
+              references=references,source_ordinal=source_ordinal)
     # Candidates under review are not part of Pages, nor are temporary source files or logs.
     if d['state']=='review':
         safe_copy(st.home/'candidates',st.home/'review',d['key'])
@@ -172,7 +173,12 @@ def cli():
     ref=os.environ.get('REFERENCE','');op=os.environ.get('REQUEST','update')
     from .distribute import program
     page,pin=program(ROOT/'dist')
-    row,failed=runner(Store(ROOT/'state'),op,ref,page,ROOT/'site',pin,observe=True)
+    ordinal=0
+    if op=='update' and os.environ.get('GITHUB_ACTIONS')=='true':
+        from . import hosted, retry_clock
+        meta=hosted.verified_runner(os.environ)
+        ordinal=retry_clock.attempt(ROOT/'state',ref,meta['event'],dt.datetime.now(dt.timezone.utc))
+    row,failed=runner(Store(ROOT/'state'),op,ref,page,ROOT/'site',pin,observe=True,source_ordinal=ordinal)
     print(text(row))
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'],'a')as f:

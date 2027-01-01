@@ -93,6 +93,28 @@ def delivered(row, log, manifest, today, run, get):
             and checks == get('SHA256SUMS.txt'))
 
 
+def placement_only(runs, journal, manifest, dates, now):
+    """A verified redeploy leaves the source scan outstanding. No other dispatch is ignored."""
+    if not runs or not manifest or len(runs)>len(journal):
+        return False
+    point = dict(id=manifest['head'], date=manifest['date'], release=manifest['release'], codes=manifest['codes'])
+    for run,entry in zip(runs,reversed(journal)):
+        c=entry.get('cloud',{})
+        if not (run['event']==c.get('event')=='workflow_dispatch'
+                and run['conclusion'] in ('success','failure')
+                and c.get('version')=='importpro-hosted/1'
+                and run['id']==c.get('run') and run['head_sha']==c.get('revision')
+                and run['run_attempt']==c.get('attempt')==1
+                and entry.get('action')==c.get('operation')=='redeploy'
+                and entry.get('state')=='unchanged' and entry.get('exported') is True
+                and entry.get('active')==point['id'] and c.get('before')==c.get('after')==point
+                and c.get('checked',False) is None and c.get('changed') is False and c.get('full') is False
+                and re.fullmatch('[a-f0-9]{64}',c.get('site',''))
+                and dates[run['id']]<=dailylog.canonical_time(c['start'])<=dailylog.canonical_time(c['finished'])<=now):
+            return False
+    return True
+
+
 def assess(workflow, page, journal, log, manifest, now, get, *, scheduled=False):
     """Fail closed on partial history. The recovery window leaves time for all normal gates before midnight."""
     require(now.tzinfo is not None and type(scheduled) is bool, 'Требуется точное время')
@@ -138,6 +160,14 @@ def assess(workflow, page, journal, log, manifest, now, get, *, scheduled=False)
         problem = 'Журнал и выпуск сайта не подтверждают актуальную базу.'
     if rows and rows[0]['conclusion'] == 'cancelled':
         return outcome(True, problem+' Отменённое задание не перезапускается.')
+    if manual and missed and not current and not retried and (not log or log.get('day')!=today):
+        # Ignore only a contiguous, fully matched sequence of today's site placements.
+        # A missing timer can then be recovered once. Never replay an intervening cancellation.
+        placements=[r for r in rows if on_date(r)]
+        earlier=rows[len(placements):]
+        if (earlier and earlier[0]['conclusion']!='cancelled'
+                and placement_only(placements,journal,manifest,dates,now)):
+            return outcome(True,problem+' Повторное размещение сайта не проверяет источники. '+NOT_READY,True)
     if manual or retried:
         return outcome(True, problem+' Сегодня уже был отдельный запуск. '+NOT_READY)
     # Do not auto-repeat an explicit cancellation, a legal hold or an invalid release.
@@ -188,18 +218,38 @@ def monitor_site(decision, journal, get, now):
 
 
 def main(folder, out, event):
+    from . import retry_clock
     require(event in TRIGGER, 'Неподходящее событие')
     state = ROOT/'state'
     journal=read(state/'joblog.json')
-    decision = assess(read(folder/'workflow.json'),read(folder/'runs.json'),journal,
-                      read(state/'health.json'),read(state/'public/manifest.json'),dt.datetime.now(UTC),
-                      public, scheduled=event=='schedule')
-    decision = monitor_site(decision,journal,public,dt.datetime.now(UTC))
+    clock=dt.datetime.now(UTC)
+    workflow, page=read(folder/'workflow.json'),read(folder/'runs.json')
+    log, manifest=read(state/'health.json'),read(state/'public/manifest.json')
+    tick=event=='schedule' and os.environ.get('IMPORTPRO_SCHEDULE')==retry_clock.CRON
+    reference=''
+    if tick:
+        reference=retry_clock.scheduled(workflow,page,journal,log,manifest,clock) or ''
+        if reference:
+            decision=Decision(False,True,'Нужна повторная проверка всех источников. Попытка '+reference[-1]+' из 4.',
+                              journal[-1]['cloud']['run'])
+        else:
+            decision=Decision(False,False,'Срок повтора не наступил или новый обход не требуется.',0)
+    else:
+        decision = assess(workflow,page,journal,log,manifest,clock,public,scheduled=event=='schedule')
+        decision = monitor_site(decision,journal,public,dt.datetime.now(UTC))
+        if (decision.recover and journal and journal[-1].get('action')=='update'
+                and journal[-1].get('cloud',{}).get('run')==decision.latest
+                and log.get('day')==clock.astimezone(MSK).date().isoformat()
+                and journal[-1].get('attempt') in (1,2,3,4)):
+            # The normal 12:17 watchdog must not race the network retry queue or reset its limit.
+            reference=retry_clock.scheduled(workflow,page,journal,log,manifest,clock) or ''
+            decision=decision._replace(recover=bool(reference))
     print(('::error::' if decision.alert else '::notice::')+decision.message,flush=True)
     with out.open('a',encoding='utf-8') as f:
         f.write('retry='+('yes' if decision.recover else 'no')+'\n')
         f.write('alert='+('yes' if decision.alert else 'no')+'\n')
         f.write('last='+str(decision.latest)+'\n')
+        f.write('reference='+reference+'\n')
 
 
 if __name__=='__main__':

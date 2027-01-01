@@ -1,7 +1,7 @@
 """GET only, public HTTPS with strict redirect validation. Zero API keys, cookies or forms."""
 from __future__ import annotations
 from .core import *
-from . import connection
+from . import connection, service_health
 import concurrent.futures as cf
 import zlib
 import dataclasses, threading, time, urllib.error, urllib.request, email.utils, random, io, http.client, ssl
@@ -121,7 +121,14 @@ class Download:
         try:
             with op.open(request,timeout=timeout if timeout is not None else self.timeout)as fp:
                 official(fp.geturl())
-                return self._read(fp,url,limit)
+                try:
+                    return self._read(fp,url,limit)
+                except ValueError:
+                    if not self.custom:service_health.note(url,'content')
+                    raise
+                except (OSError,http.client.HTTPException,EOFError) as exc:
+                    exc.importpro_health=service_health.classify(exc,reading=True)
+                    raise
         except urllib.error.HTTPError as ex:
             ex.close()
             return ex.code,ex.headers,b''
@@ -144,7 +151,10 @@ class Download:
                 require(headersafe(v),'Ошибка условного заголовка')
                 args.extend(['--header',k+': '+v])
             proc=subprocess.run([*args,'--url',official(url)],capture_output=True,timeout=self.timeout+4)
-            if proc.returncode:raise OSError('TLS curl · код '+str(proc.returncode))
+            if proc.returncode:
+                error=OSError('TLS curl · код '+str(proc.returncode))
+                error.importpro_health=service_health.CURL_CODES.get(proc.returncode,'internal')
+                raise error
             st=int(proc.stdout);packet=head.read_bytes().strip().split(b'HTTP/')[-1].split(b'\n',1)
             rsp=email.parser.BytesHeaderParser().parsebytes(packet[-1])
             require(not body.exists()or body.stat().st_size<=limit,'Размер ответа')
@@ -231,6 +241,8 @@ class Download:
                     require(checksum(cached)==prev['sha'],'Искажение кэша 304')
                     row=Fetch(url,cached,prev['sha'],prev['receivedAt'],now(),304,False,cached.stat().st_size)
                 elif status==200:
+                    if not self.custom and not (isinstance(b,bytes) and 0<len(b)<=limit):
+                        service_health.note(url,'content')
                     require(isinstance(b,bytes)and 0<len(b)<=limit,'Пустой или слишком длинный документ')
                     key=sha(b);f=self.dir/'objects'/key
                     if f.exists():
@@ -243,6 +255,7 @@ class Download:
                     if (resp.get('Content-Encoding')or'identity').lower()=='identity':
                         prev.update(etag=resp.get('ETag'),modified=resp.get('Last-Modified'))
                 else:
+                    if not self.custom:service_health.note(url,'http',status)
                     reason='HTTP '+str(status)
                     other_failure=True
                     if status not in (408,425,429,500,502,503,504):break
@@ -258,6 +271,8 @@ class Download:
                 with self.lock:events.append({**row.proof(),'attempts':attempt+1})
                 return row
             except (TimeoutError,ConnectionError,OSError,http.client.HTTPException,urllib.error.URLError,EOFError) as exc:
+                if not self.custom:
+                    service_health.note(url,getattr(exc,'importpro_health',None) or service_health.classify(exc))
                 reason=type(exc).__name__+' '+str(exc)[:155]
                 slow=isinstance(getattr(exc,'reason',exc),TimeoutError)
                 if not slow:other_failure=True

@@ -71,7 +71,10 @@ def answer(st,bot,review,seconds,sleeper=time.sleep):
         else:out=st.publish(review['key'],approved=review['request'],by='telegram-reviewer')
         return tell(st,bot,out)
     return review
-def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=None,references=None):
+def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=None,references=None,source_ordinal=0):
+    require(type(source_ordinal) is int and (source_ordinal==0 or
+            1<=source_ordinal<=4 and not st.test and retries==0 and task is None),
+            'За один запуск GitHub выполняется один полный обход')
     require(0<=retries<=3 and 0<=wait<=1800,'Недопустимый интервал')
     bot=bot or Messenger()
     require(st.test==(task is not None),'Производственный запуск требует настоящего источника')
@@ -83,7 +86,7 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=N
     began=now()
     st.event({'state':'started','date':when,'parent':previous['head']})
     if not st.test:
-        print(f'Проверка за {when} · попытка 1 из {retries+1}. Обход всех разделов.',flush=True)
+        print(f'Проверка за {when} · попытка {source_ordinal or 1} из {4 if source_ordinal else retries+1}. Обход всех разделов.',flush=True)
     for i in range(retries+1):
         try:
             if i and not st.test and probes is not None:
@@ -91,16 +94,16 @@ def job(st,*,bot=None,when=None,retries=3,wait=0,task=None,sleeper=None,probes=N
                 if later(st.home,began,when,i+1,probes,st.active()['documents']):
                     raise Refuse('Обязательные источники РФ по-прежнему не отвечают. Редакция сохранена.')
             # Publication is deliberately outside this retry loop.
-            candidate=task(st,when)if st.test else task(st,when,attempt=i+1)
+            candidate=task(st,when)if st.test else task(st,when,attempt=source_ordinal or i+1)
             d=st.examine(candidate)[0]
             require(d['date']==when,'Источник не соответствует расчётному дню')
             require(st.current()==previous,'За время загрузки уже сменилась редакция')
             break
         except Exception as exc:
             pause=GAP if st.test else retry_interval(exc)
-            err=st.event({'state':'error','date':when,'attempt':i+1,'remaining':retries-i,
+            err=st.event({'state':'error','date':when,'attempt':source_ordinal or i+1,'remaining':retries-i,
                     'retryIn':pause if i<retries else None,'parent':previous['head'],'failures':[str(exc)[:188]]})
-            if i==0 or i==retries:err=tell(st,bot,err,'Попытка '+str(i+1)+' из '+str(retries+1)+'.\n')
+            if i==0 or i==retries:err=tell(st,bot,err,'Попытка '+str(source_ordinal or i+1)+' из '+str(4 if source_ordinal else retries+1)+'.\n')
             if i==retries:
                 if not st.test:
                     from . import dailylog
