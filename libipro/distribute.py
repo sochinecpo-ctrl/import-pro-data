@@ -36,6 +36,9 @@ def restore_web(folder,pin):
         return m[1]+base64.b64encode(f.read_bytes())+m[4]
     seal_files(root,verify=True)
     published=homepage.read_bytes()
+    if sitebadge.OPEN in published and sitebadge.START in published:
+        from . import workpack
+        workpack.local(root)
     source_status.local(root,published)
     published=pulse.local(root,published)
     b=TAG.sub(inject,published)
@@ -76,8 +79,12 @@ def webify(folder,pin):
         site_inputs=sitebadge.read_files(root)
         ip=trois.check_pair(*trois.local_files(root))
         docs=conformity.local(root)
+        if sitebadge.START in b:
+            from . import workpack
+            put(root/workpack.path(),workpack.bundle(),immutable=True)
         b=sitebadge.insert(b,event,*site_inputs,ip=ip,eac=docs,table=table,guide=guide)
-        from . import portable
+        from . import portable,officepack
+        if sitebadge.START in b:b=officepack.build(b,root)
         archive=portable.prepare(root,homepage.read_bytes(),event,*site_inputs,ip=ip,eac=docs,table=table,guide=guide)
         dest=root/portable.FILE
         require(not dest.is_symlink()and not dest.exists(),portable.FAIL)

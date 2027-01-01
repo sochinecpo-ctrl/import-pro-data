@@ -163,6 +163,11 @@ async function test(){
    check(!bad&&await fits())
    stage='invoice'
    await page.waitForFunction(()=>!Feed27.live.loading&&!Feed27.live.busy&&!Feed27.live.cloud.reading&&Feed27.live.cloud.log)
+   if(width===widths[0]&&process.argv[4]==='--training-books'){
+    stage='books'
+    await require('./preflight/book_cases.cjs').checkBooks(page)
+    stage='invoice'
+   }
    const verdict=await current98(page)
    check(verdict.denied||verdict.credible)
    await openExample(page)
@@ -204,6 +209,8 @@ async function test(){
     await result.delete()
     check(await fits())
    }
+   stage='documents'
+   await require('./preflight/pages.cjs').checkDocuments(ctx,origin,width===375?320:width)
    await ctx.close()
    check(!bad)
    complete++

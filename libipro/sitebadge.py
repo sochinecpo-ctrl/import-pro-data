@@ -300,7 +300,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1634225,'703eec2c48cef2bc31efc4dcf6bf9207daf533b5637d9a502725a9f1f563cb92']
+DISPLAY_NEW=[1887406,'e2bb6fdae72e4a79e3749fa702cbb89f794dac3de85c7c915e8936411dea13d9']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -381,11 +381,14 @@ LABELS+=(
 )
 
 from .presentation import RULES as PRESENTATION
-LABELS+=PRESENTATION
 from .evidence import CORE as CHECK_98, DISPLAY as PROOF_98, compose
+# A review-only reader is inserted within the previously sealed trade-mark
+# viewer. Compose the nested anchor before testing that every pair is unique.
+LABELS=compose(LABELS,PRESENTATION)
 ORIGINAL_LABELS_98=LABELS
 ANNEX_CORE=compose(ANNEX_CORE,CHECK_98)
 LABELS=compose(LABELS,PROOF_98)
+from . import efficiency
 
 # Only abbreviate repetitive directory names in the original list of PDF
 # attachments. Both the source and inverse are checked byte for byte. No
@@ -454,7 +457,7 @@ def display_units(html,reverse=False):
 # Use a single civil day for the daily report, calendar and date confirmation.
 # Pinned input, reversible clock change and bounded selection of the starting edition.
 DAY_OLD=[6515560,'ea979d3a7217f4caeaaa2f6b456a3860202d5c798cbc46309b7d7618a10fe7db']
-DAY_NEW=[6628848,'b0a53c6e110b58f2f923f4c86d9e94b6ffe1d9a71fa2fcaffefe93c7aeb53a40']
+DAY_NEW=[6628902,'5334f0ecb4c2b8be14a5d0218fa9b95ee2c85b533c06de215c726212f5167877']
 DAY_FROM=b"today=()=>new Date().toLocaleDateString('sv-SE')"
 DAY_TO=b"today=()=>Feed27.cloud.dayMSK(Date.now())"
 PATH_FROM="  let j=i\n  while(j>0&&m.versions[j].delta&&!dbs.has(m.versions[j].id)){\n   const x=m.versions[j]\n   if(x.full&&i-j>=6)break\n   j--\n  }".encode()
@@ -528,19 +531,24 @@ def local_day(html,reverse=False):
 # A separately pinned, reversible restriction. DAY_OLD and DAY_NEW remain
 # mandatory on the way to and from this additional stop. A changed formula
 # or modified warning in either script must abort the build.
-PERIOD_STOP=[6629099,'8fb591c4955d9ff8663e1d8d373f39ba3f8811ce6c7e9ddcd094e42abdc03c95']
+PERIOD_STOP=[6629153,'8526f250364dd20e45e375c2e14178beaa6880b9c7c3fe22518c1f00ce2dbbfd']
 
-ALL_EXPIRIES=[6637160,'2780cd5cb40ec64066b148872b1e313360c8252cb104653041209118e72724d7']
+ALL_EXPIRIES=[6637214,'475ecd390fa5ba989c1de65c87143518e7209a7315ac62c260788b82c19283dd']
+
+SHARE_128=[6646081,'8f9685f534a0e85f82d22bef104e89692f67cf472de6d3bc9c6c828ed9ade75e']
+
+INPUT_129=[6648125,'d7772880f2252b7c680f38db7003722d1b3398c7c7bc5e8ab6751c5be4c23543']
+
+def price_proof(html,reverse=False):
+    from .price_proof import EDITS
+    return _apply_periods(html,reverse,EDITS,SHARE_128,INPUT_129)
+
+def fast_share(html,reverse=False):
+    return _apply_periods(html,reverse,efficiency.CORE,ALL_EXPIRIES,SHARE_128)
 
 def restrict_periods(html,reverse=False):
     from .code_holds import EDITS
     return _apply_periods(html,reverse,EDITS,DAY_NEW,PERIOD_STOP)
-
-INPUT_129=[6638671,'7b344269076fc50ceb033b0db219914075d2f5bcc6f6e898d3e311b059902843']
-
-def price_proof(html,reverse=False):
-    from .price_proof import EDITS
-    return _apply_periods(html,reverse,EDITS,ALL_EXPIRIES,INPUT_129)
 
 def restrict_calendar(html,reverse=False):
     from .period_watch import EDITS
@@ -572,7 +580,7 @@ def insert(html,who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     require(html.count(END)==1 and not html.split(END)[1].strip() and
             OPEN not in html and CLOSE not in html and LOAD not in html,BAD)
     addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
-    return boot(display_units(price_proof(restrict_calendar(restrict_periods(local_day(html))))),addition).replace(END,addition+END)
+    return boot(display_units(price_proof(fast_share(restrict_calendar(restrict_periods(local_day(html)))))),addition).replace(END,addition+END)
 
 def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     """Restore the original core after verifying both web display adjustments."""
@@ -587,7 +595,7 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     require(type(r)is dict and 'source'in r,BAD)
     original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     core=display_units(boot(prefix+tail.partition(CLOSE)[2],original,reverse=True),reverse=True)
-    core=local_day(restrict_periods(restrict_calendar(price_proof(core,reverse=True),reverse=True),reverse=True),reverse=True)
+    core=local_day(restrict_periods(restrict_calendar(fast_share(price_proof(core,True),True),reverse=True),reverse=True),reverse=True)
     require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)==html,BAD)
     return core
 

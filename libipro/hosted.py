@@ -296,11 +296,15 @@ def web_read(expected,reader,tag):
     # Check the ordinary path too. A new cache-busted feed alone is insufficient.
     table=reader(CHECK,1_000_000,tag)
     files=remote_map(table,expected)
+    from . import officepack
     size=0; desc=None; lengths={}; badge_files={}; offline=None
+    modules={}; required_modules=[]
     for k in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
         b=reader(k,LIMIT,tag)
         require(type(b)is bytes and 0<len(b)<LIMIT and sha(b)==files[k],'На сайте осталась другая версия файла')
         if k in ('index.html','data/manifest.json','reserve.json','status.html',source_status.FILE,'trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz')or k.startswith('eac-'):badge_files[k]=b
+        if k=='index.html':required_modules=officepack.paths(b)
+        if k in required_modules:modules[k]=b
         if k=='import-pro.zip':
             from . import portable
             offline=portable.info(b)
@@ -312,6 +316,9 @@ def web_read(expected,reader,tag):
             m=decode(b);desc=point(m)
             lengths=verify_data_files(m,files)
     html=badge_files['index.html']
+    from . import workpack,sitebadge
+    if sitebadge.OPEN in html and sitebadge.START in html:
+        workpack.check(files)
     from . import trois
     ip=trois.check_pair(badge_files.get('trois.json'),badge_files.get('trois.json.gz'))
     from . import conformity
@@ -320,7 +327,8 @@ def web_read(expected,reader,tag):
     from . import printed, fts_guide
     guide=fts_guide.check_pair(badge_files.get(fts_guide.META),badge_files.get(fts_guide.FILE))
     table_meta=printed.check_pair(badge_files.get(printed.META),badge_files.get(printed.FILE))
-    pulse.confirm(html,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),
+    restored=officepack.restore(html,modules.get)
+    pulse.confirm(restored,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),
                   ip=ip,eac=eac,table=table_meta,guide=guide,offline=offline)
     source_status.verify(badge_files.get(source_status.FILE),html,badge_files['data/manifest.json'])
     for key in ('data/manifest.json','index.html','reserve.json','status.html',source_status.FILE,'import-pro.zip','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz',*sorted(packets)):

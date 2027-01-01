@@ -36,7 +36,7 @@ function createContract98(dictionary) {
   if(!iso(f.now)||!iso(f.base)||f.base>f.now||f.check&&(!iso(f.check)||f.check>f.now))return 'clock'
   if(!iso(f.day))return 'invalid'
   if(f.day>f.now)return 'future'
-  if(f.invalid)return 'integrity'
+  if(f.invalid)return f.clockMismatch?'clock':'integrity'
   if(f.loading)return 'loading'
   if(!f.web)return 'offline'
   if(!f.online)return 'network'

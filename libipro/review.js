@@ -19,7 +19,7 @@ const review97=(()=>{
    if(typeof raw!=='string'||raw.length>256)return empty
    const values=JSON.parse(raw)
    if(!values||Object.getPrototypeOf(values)!==Object.prototype)return empty
-   const names=Object.hasOwn(values,'audit')?[...keys,'audit']:keys
+   const names=[...keys,...['audit','desk'].filter(k=>Object.hasOwn(values,k))]
    if(names.length!==Object.keys(values).length||names.some(k=>!Object.hasOwn(values,k)||typeof values[k]!=='boolean'))return empty
    return {...empty,...values}
   }catch{return empty}

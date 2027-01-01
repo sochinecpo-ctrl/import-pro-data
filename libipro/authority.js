@@ -46,7 +46,7 @@
   }catch{verified=false}
   // A form pins its edition ID. The shipped edition has a distinct feed
   // snapshot ID. Compare within each namespace, never across the two.
-  return {day:d,now,base:current,check:r?.day,revisionId,editionId:Editions27.current()?.id,installed,pin,loading,invalid,
+  return {day:d,now,base:current,check:r?.day,revisionId,editionId:Editions27.current()?.id,installed,pin,loading,invalid,clockMismatch:stamp==='clock',
    pending:!!z.pending,web:z.web,online,failed,review,verified,conflict,bankDay,
    checkId:log&&r.at&&r.trace?.sha256?r.at+'/'+r.trace.sha256:null}
  }

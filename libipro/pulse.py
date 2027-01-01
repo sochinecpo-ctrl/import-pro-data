@@ -325,7 +325,34 @@ def deadlines(sync):
             'на новую дату. Уведомление о пересмотре само по себе срок меры не продлевает.</p>'+
             ''.join(groups)+'</details>')
 
+def restriction_dates(row):
+    """Show the reviewed calendar separately from the result of today's download."""
+    from . import calendar_nt
+    from .core import ROOT, read, shift
+    stamp=dl.at_day(row['checked'])
+    locks=read(ROOT/'data/published-locks.json.gz')
+    notes=[]
+    for section,entry in sorted(calendar_nt.verified(stamp,locks).items(),key=lambda item:item[1]['from']):
+        starts=entry['from']
+        if starts>shift(stamp,14) or (starts<=stamp and row['state']=='ok'):
+            continue
+        uid=entry['id']
+        act=locks['acts'][uid]
+        # Use the pinned card from the existing source inventory. A date alone
+        # never identifies the cause of a failed scan or approves a new rule.
+        require(act['url']=='https://docs.eaeunion.org/documents/463/'+uid+'/' and uid.isdigit(),FAIL)
+        topic={'11058':'Дикая фауна и флора (СИТЕС)','11088':'Изменения в списках I и II'}.get(uid,'Разрешительный порядок')
+        when=('Предстоят изменения с ' if starts>stamp else 'Изменения с ')+ru_date(starts)
+        action=('Сверьте условия перед оформлением.' if starts>stamp else
+                'Проверьте новую редакцию и исключения для вашего товара.')
+        notes.append('<p><strong>'+html.escape(topic)+'</strong> · раздел '+html.escape(section)+
+                     '. '+when+'. '+action+'</p><a class="official104" target="_blank" rel="noreferrer noopener" href="'+
+                     html.escape(act['url'],quote=True)+'">Решение ЕЭК № '+html.escape(act['number'])+' ↗</a>')
+    if not notes:return ''
+    return '<p><strong>Календарь раздела</strong> · даты из опубликованных решений</p>'+''.join(notes)
+
 def record_note(key,row,reserve_data):
+    if key=='restrictions':return restriction_dates(row)
     if key=='tariff':
         from . import code_holds as policy
         holds=policy.holds_for(dl.at_day(row['checked']))
@@ -675,6 +702,8 @@ def local(folder,doc,expected=None):
     if sb.OPEN not in doc:
         require(offline is None and not p.exists()and expected is None and ip is None and eac is None and table is None and guide is None,FAIL)
         return doc
-    return confirm(doc,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac,table=table,guide=guide,offline=offline)
+    from . import officepack
+    restored=officepack.local(folder,doc)
+    return confirm(restored,p.read_bytes()if p.is_file()else None,*sb.read_files(folder),expected,ip=ip,eac=eac,table=table,guide=guide,offline=offline)
 
 if __name__=='__main__':raise SystemExit(cli())

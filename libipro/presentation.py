@@ -1,5 +1,6 @@
 """Presentation-only transformations of the pinned sixth script. No values in the ledger are set here."""
-from .core import P, require, raw
+from .core import P, require, raw, sha, decode
+from . import workpack
 from .annex13 import INK_DOC
 
 def asset(name, cap):
@@ -13,6 +14,7 @@ def asset(name, cap):
 
 THEME=asset('theme.css',7500)
 STYLE=THEME+asset('layout.css',40000)+asset('extras.css',12000)+asset('decision.css',18000)+asset('source.css',9000)
+STYLE+=asset('work.css',28000)
 ENTRY=asset('presentation.js',34000)
 require(ENTRY.count('/*THEME*/')==1,'Проверьте подключение стилей')
 ENTRY=ENTRY.replace('/*THEME*/',raw(STYLE).decode('utf-8'))
@@ -27,7 +29,28 @@ EXTRA=asset('studio.js',54000)
 require(EXTRA.count('/*SURVEY109*/')==1,'Проверьте подключение сверки XML')
 EXTRA=EXTRA.replace('/*SURVEY109*/',asset('customs_audit.js',30000))
 require(EXTRA.count('/*MODEL97*/')==1,'Проверьте загрузку инструментов')
-ENTRY+='\n'+EXTRA.replace('/*MODEL97*/',MODEL)+'\n'+asset('decision.js',30000)+'\n'+asset('journal.js',18000)
+def local_review():
+    group=('model','boot','extract','compare','rank','ref','analogues','freight','marks','match','finance',
+           'xml','files','risk','history','ui')
+    panels=('documents','review','opinion','ledger','monitor')
+    def collect(names):
+        return '\n'.join(asset('work_'+key+'.js',43000) for key in names)
+    javascript=collect(group)
+    code=sha(asset('work_rank.js',14000).encode())
+    inserts={'/*PANELS127*/':collect(panels),'/*READER_PIN*/null':raw(workpack.meta()).decode(),
+             '/*INK127*/null':raw(INK_DOC).decode()}
+    for name in ('pairs','trials'):
+        index=decode(asset('work_'+name+'.json',34000))
+        require(index['algorithm']==code,'Указатель практики собран другим алгоритмом')
+        inserts['/*'+name.upper()+'127*/null']=raw(index).decode()
+    for marker,value in inserts.items():
+        require(javascript.count(marker)==1 and '</script' not in value.lower(),
+                'Проверьте структуру модуля сверки')
+        javascript=javascript.replace(marker,value)
+    return javascript
+
+WORK=local_review()
+ENTRY+='\n'+WORK+'\n'+EXTRA.replace('/*MODEL97*/',MODEL)+'\n'+asset('decision.js',30000)+'\n'+asset('journal.js',18000)
 
 # Insert at unique anchors inside the desk. display_units checks both
 # directions, the script boundaries and the exact bytes in both builds.
@@ -66,6 +89,12 @@ RULES=(
     ("    modal58('№ '+n+' · '+p.name,caption+'<div>'+fees",
      "    modal58('№ '+n+' · '+p.name,caption+surface96.context(q,true)+'<div>'+fees"),
 )
+
+# Keep both adapters reversible along with the view that consumes them. The original
+# trademark UI and the independent pre-design checksum remain byte-for-byte intact.
+from . import efficiency
+_MARKS='    return {open,action,bytesFor,bounded,linkOut,validDay,nfmt,notice,conflict}'
+RULES+=((_MARKS,asset('work_brand.js',1800)+_MARKS[:-1]+',review127}'),)+efficiency.DISPLAY
 
 STATUS=THEME+"""
 @media screen {

@@ -123,6 +123,25 @@ setup()
 delete r.trace;strict('missing')
 """)
 
+    def test_receipt_clock_is_not_file_corruption(self):
+        self.check("""
+for(const [stamp,id,cause] of [['clock','clock',/Дата устройства/],
+                               ['mismatch','integrity',/Файлы выпуска/]]) {
+ setup()
+ doc.dataset.iprEdition=stamp
+ strict(id)
+ assert.match(D.block98(d,g),cause)
+ assert.ok(D.guard({date:d}))
+ assert.equal(D.bank(d),null)
+ assert.equal(D.reference98(d),null)
+ assert.equal(D.sections98(d).some(t=>t.status==='OK'),false)
+ strict('tariff',code('3912398500'))
+ assert.equal(read(code('3912398500')).blockers.some(t=>t.blockerId===id),true)
+}
+setup()
+assert.equal(read().confirmed,true)
+""")
+
     def test_rate_data_cannot_beat_a_changed_shipment_or_pin(self):
         self.check("""
 strict('exchange',{rateDate:y})

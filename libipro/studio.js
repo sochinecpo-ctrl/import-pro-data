@@ -3,6 +3,7 @@
 const studio97=(()=>{
  /*MODEL97*/
  const labels={
+  desk:['Проверить поставку перед подачей ДТ','Сверить документы, коды, маркировку и перевозку на этом устройстве.'],
   watch:['Коды и меры','Сверять список «Мои коды» при открытии. Подготовить текст для Telegram.'],
   packing:['Сверка с упаковочным листом','Сравнить артикулы, количество и вес нетто из двух таблиц.'],
   case:['Что если','Сравнить бюджет с дополнительными расходами после выпуска.'],
@@ -74,6 +75,7 @@ const studio97=(()=>{
   const task={body,k,live,message}
   if(k==='settings'){settings(task);return}
   try{
+   if(k==='desk')preflight127.open({...task,fileRows,dataReady,currentDay})
    if(k==='watch')watch(task)
    if(k==='packing')packing(task)
    if(k==='case'||k==='client')ledger(task)
@@ -88,7 +90,8 @@ const studio97=(()=>{
   body.append(note('Включите нужные инструменты в меню «Ещё». Сверки не меняют поставку. Браузер запомнит ваш выбор.'))
   for(const k of all){
    const {field,x}=tick(...labels[k],active[k])
-   if(k==='audit')x.dataset.enable109=k
+   if(k==='desk')x.dataset.enable127=k
+   else if(k==='audit')x.dataset.enable109=k
    else x.dataset.enable97=k
    choices.set(k,x)
    body.append(field)
@@ -97,6 +100,7 @@ const studio97=(()=>{
    if(!live())return
    const picked=Object.fromEntries(all.map(k=>[k,choices.get(k).checked]))
    if(!picked.audit)delete picked.audit
+   if(!picked.desk)delete picked.desk
    const raw=JSON.stringify(picked)
    temporary=write58('localStorage',key97,raw)?null:raw
    refresh()
@@ -240,13 +244,13 @@ const studio97=(()=>{
  }
 
  function hard(msg){throw new RangeError(msg)}
- function table(text){
+ function table(text,extended=false){
   if(text.length>1000000||new TextEncoder().encode(text).length>1000000||!text.trim()||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffd]/.test(text))hard('Нужна таблица в UTF-8 до 1 МБ с заголовками и строками товаров.')
   const clean=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/\n$/,'')
-  if(clean.split('\n').length>501)hard('Сравнивайте не более 500 строк за раз.')
+  if(clean.split('\n').length>(extended?5001:501))hard(extended?'Доступна сверка до 5 000 позиций.':'Сравнивайте не более 500 строк за раз.')
   try{return delimitedRows27(clean)}catch{hard('Не удалось разделить таблицу на строки. Скопируйте столбцы из Excel вместе с заголовками.')}
  }
- async function fileRows(file){
+ async function fileRows(file,extended=false){
   const excel=/\.xlsx$/i.test(file.name)
   if(!excel&&!/\.(csv|tsv)$/i.test(file.name))hard('Выберите файл XLSX, CSV или TSV.')
   if(!file.size||file.size>(excel?12000000:1000000))hard('Выберите непустой файл. Лимит XLSX — 12 МБ, CSV и TSV — 1 МБ.')
@@ -256,10 +260,15 @@ const studio97=(()=>{
    let txt
    try{txt=new TextDecoder('utf-8',{fatal:true}).decode(data)}
    catch{hard('Не удалось прочитать текст. Сохраните копию в UTF-8.')}
-   return table(txt)
+   if(extended&&!/[\t,;|]/u.test(txt)){
+    const lines=txt.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trimEnd().split('\n')
+    if(!lines.length||lines.length>5001||lines.some(x=>x.length>1000||/[\0\ufffd]/.test(x)))hard('Проверьте строки списка и сохраните в UTF-8.')
+    return lines.map(x=>[x])
+   }
+   return table(txt,extended)
   }
   let book
-  try{book=await loadBook18(data)}catch{hard('Книга не прошла проверку. Скопируйте значения на один чистый лист.')}
+  try{book=await loadBook18(data,extended?'proof271':true)}catch{hard('Книга не прошла проверку. Скопируйте значения на один чистый лист.')}
   // The shared sparse reader only needs cell values. A matching label in
   // a linked cell is not sufficient evidence for a packing-list comparison.
   // Re-read only small relationship files from the already checked archive.
@@ -289,17 +298,22 @@ const studio97=(()=>{
   if(book.external||!sheets||sheets.length!==1||sheets[0].state==='hidden'||sheets[0].state==='veryHidden')
    hard('Нужен один видимый лист без внешних связей. Сохраните отдельную копию.')
   const sh=sheets[0],n=sh.columnCount,m=sh.rowCount
-  if(n>80||m>501||n<2||m<2||sh.hasMerges||sh.spans44?.length)hard('Уберите объединения. Нужны заголовки в первой строке, до 80 столбцов и 500 товаров.')
+  if(extended&&(n>80||m>5001||n<1||m<2||n*m>65000||sh.hasMerges||sh.spans44?.length))
+   hard('Нужен один лист без объединений. До 5 000 позиций, 80 столбцов и 65 000 ячеек.')
+  if(!extended&&(n>80||m>501||n<2||m<2||sh.hasMerges||sh.spans44?.length))hard('Уберите объединения. Нужны заголовки в первой строке, до 80 столбцов и 500 товаров.')
   const dataRows=[]
+  if(extended)Object.defineProperty(dataRows,'sheet127',{value:sh.name})
   for(let c=1;c<=n;c++)if(sh.getColumn(c).hidden)hard('Проверьте скрытые столбцы. Сделайте их видимыми или удалите в копии.')
   for(let j=1;j<=m;j++){
    const r=sh.getRow(j)
    if(r.hidden)hard('Строка '+j+' скрыта. Проверьте её содержимое и сделайте видимой в копии.')
    const arr=[]
+   if(extended)Object.defineProperty(arr,'numbers127',{value:new Set()})
    for(let i=1;i<=n;i++){
     const field=r.getCell(i),v=field.value
     if(v==null){arr.push('');continue}
     if(typeof v==='number'&&Number.isFinite(v)){
+     if(extended)arr.numbers127.add(i-1)
      if(!Number.isSafeInteger(v)&&Number.isInteger(v))hard('Строка '+j+'. Сохраните длинные артикулы текстом.')
      const digits=String(field.numFmt||'')
      if(field.issue67||field.money67||field.day61)hard('Строка '+j+'. Число требует проверки. Сохраните значения без расчётных и специальных форматов.')

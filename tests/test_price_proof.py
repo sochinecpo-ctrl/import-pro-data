@@ -63,6 +63,26 @@ for(const key of ['model43','brand43','maker17','sku43','kg','origin','code','gr
 }
 compare([row('  32\u00a0  GB')],[row('32 GB')],false)
 compare([row('Café')],[row('Cafe\u0301')],false)
+// A rejected sheet must not consume any rows from a later comparison.
+// Exact product names also include JS object member names and separators.
+const duplicate=row('__proto__'), unique=row('a;["b"]')
+const mult=(...items)=>({ok:{cur:'USD',sum:120,qty:6,rows:items}})
+const sameRows=mult(duplicate,duplicate,unique)
+const alt=mult(unique,unique,duplicate)
+const many={list:[sameRows,alt,mult(duplicate,unique,duplicate),mult(unique,duplicate,duplicate)],packing:[]}
+for(const i of [0,1,2,3]){
+ const r=compareInv18(many,many.list[i].ok,i)
+ assert.equal(r.same,i===1?0:2)
+ assert.equal(r.different,i===1?3:1)
+ assert.equal(r.stop,true)
+}
+many.list.splice(1,1)
+assert.equal(compareInv18(many,sameRows.ok,0).stop,false)
+for(const field of ['sum','qty','cur']){
+ const copy=structuredClone(sameRows)
+ copy.ok[field]=field==='cur'?'CNY':1
+ assert.equal(compareInv18({list:[copy,sameRows],packing:[]},copy.ok,0).stop,true)
+}
 const detectInv18=x=>({kind:x.kind}),parseInv18=x=>x.value
 const sheet={value:{cur:'USD',sum:12,qty:2,rows:[row('A',6)]},rowCount:1,kind:'goods'}
 for(const state of ['hidden','veryHidden']){

@@ -24,17 +24,36 @@ function textPrice129(raw,cell){
 LINE="const qty=invNumber18(get('qty'),0,invCol18(map,'qty',j)),price=invNumber18(get('price'),8,invCol18(map,'price',j))"
 # Keep the whole row together. Case, punctuation and compatibility
 # characters are significant in technical specifications and SKUs.
-# Default sorting of serialized strings has a total order, unlike localeCompare.
+# Exact counts keep duplicate positions separate on each sheet.
 OLD_ROWS="const sig=z=>JSON.stringify([z.cur,z.sum,z.qty,z.rows.map(x=>[x.p.code,x.p.qty,+dec(x.p.price).round(8,1),x.value,x.p.origin,x.p.kg,x.p.gross8,x.p.l,x.p.m2,...['brand43','model43','sku43','maker17'].map(k=>normalize17(x.p[k]))]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))])"
-ROWS=r"""const token129=v=>String(v??'').normalize('NFC').trim().replace(/\s+/gu,' ')
- const sig=z=>JSON.stringify([z.cur,z.sum,z.qty,z.rows.map(x=>JSON.stringify([
-  x.p.code,x.p.qty,+dec(x.p.price).round(8,1),x.value,x.p.origin,x.p.kg,x.p.gross8,x.p.l,x.p.m2,
-  ...['name','brand43','model43','sku43','maker17'].map(k=>token129(x.p[k]))
- ])).sort()])
- let selected129"""
+ROWS=r"""const token129=v=>v==null||v===''?'':String(v).normalize('NFC').trim().replace(/\s+/gu,' ')
+ const key129=({p,value})=>JSON.stringify([
+  p.code,p.qty,dec(p.price).round(8,1).toString(),value,p.origin,p.kg,p.gross8,p.l,p.m2,
+  token129(p.name),token129(p.brand43),token129(p.model43),token129(p.sku43),token129(p.maker17)
+ ])
+ let selected129
+ function matches129(z){
+  if(z.cur!==a.cur||z.sum!==a.sum||z.qty!==a.qty||z.rows.length!==a.rows.length)return false
+  if(!selected129){
+   selected129=new Map()
+   for(const x of a.rows){
+    const k=key129(x)
+    selected129.set(k,(selected129.get(k)||0)+1)
+   }
+  }
+  // Each other sheet must account for every occurrence in the selected sheet.
+  const remaining=new Map(selected129)
+  for(const x of z.rows){
+   const k=key129(x),n=remaining.get(k)
+   if(!n)return false
+   if(n===1)remaining.delete(k)
+   else remaining.set(k,n-1)
+  }
+  return !remaining.size
+ }"""
 EDITS=(
     (OLD_ROWS,ROWS),
-    ('else if(sig(a)===sig(ok))same++','else if((selected129??=sig(a))===sig(ok))same++'),
+    ('else if(sig(a)===sig(ok))same++','else if(matches129(ok))same++'),
     # Stop at the parser, before either the simple or advanced import can
     # offer a visible version by default. Leave hidden lookup tables alone.
     ('if(unsafe)hiddenError++',

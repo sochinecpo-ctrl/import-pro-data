@@ -110,6 +110,7 @@ def check_browser(root,pin,timeout=120):
         raise Refuse('Браузерная проверка выпуска прервана')from None
     steps={b'browser':'запуск Chromium и версия Playwright',b'files':'состав файлов',b'load':'запуск страницы',b'invoice':'пример инвойса',
            b'expenses':'расходы и предупреждение о дате',b'totals':'итоги примера',b'status':'журнал проверки',
+           b'documents':'сверка документов и читаемость на узком экране',
            b'download':'скачивание автономной копии',b'offline':'открытие программы без интернета'}
     require(p.returncode==0 and 0<len(p.stdout)<400,
             'Браузерная проверка не пройдена · '+steps.get(p.stderr.strip(),'проверьте запуск Chromium'))

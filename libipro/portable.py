@@ -28,7 +28,6 @@ def supplements(site,manifest):
     require('checks'in files,FAIL)
     return files
 def edits(m):
-    from . import price_proof
     check=c.sha(m)
     # Only the two known modules. Retain the directional check for every replacement.
     day=(
@@ -87,8 +86,8 @@ def edits(m):
       """if(q.format!=='ipro-frozen/1'||q.day!==z.day||q.at!==z.at"""),
     )
     from .code_holds import EDITS
-    from . import period_watch
-    return ((2,sb.DAY_START,sb.DAY_NEW,day+price_proof.EDITS+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
+    from . import period_watch, price_proof
+    return ((2,sb.DAY_START,sb.DAY_NEW,day+sb.efficiency.CORE+price_proof.EDITS+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
 def rewrite(html,m,reverse=False):
     hits=sb.PIN.findall(html)
     require(len(hits)==1,FAIL)
@@ -218,6 +217,10 @@ def frozen(site,original,event,m,backup,ip=None,eac=None,table=None,guide=None):
         additions.append(part)
     marker=sb.OPEN+plain+sb.LOAD+source+sb.CLOSE
     patched=rewrite(sb.display_units(sb.local_day(original)),m)
+    if sb.START in original:
+        from . import workpack
+        require(b'id="kit127"' not in original,FAIL)
+        additions.append(workpack.embedded())
     suffix=b''.join(additions)+marker
     require(patched.count(sb.END)==1 and patched.rstrip(b'\n').endswith(sb.END) and suffix not in patched,FAIL)
     html=sb.boot(patched,marker).replace(sb.END,suffix+sb.END)
