@@ -536,6 +536,12 @@ def restrict_periods(html,reverse=False):
     from .code_holds import EDITS
     return _apply_periods(html,reverse,EDITS,DAY_NEW,PERIOD_STOP)
 
+INPUT_129=[6638671,'7b344269076fc50ceb033b0db219914075d2f5bcc6f6e898d3e311b059902843']
+
+def price_proof(html,reverse=False):
+    from .price_proof import EDITS
+    return _apply_periods(html,reverse,EDITS,ALL_EXPIRIES,INPUT_129)
+
 def restrict_calendar(html,reverse=False):
     from .period_watch import EDITS
     return _apply_periods(html,reverse,EDITS,PERIOD_STOP,ALL_EXPIRIES)
@@ -566,7 +572,7 @@ def insert(html,who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     require(html.count(END)==1 and not html.split(END)[1].strip() and
             OPEN not in html and CLOSE not in html and LOAD not in html,BAD)
     addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
-    return boot(display_units(restrict_calendar(restrict_periods(local_day(html)))),addition).replace(END,addition+END)
+    return boot(display_units(price_proof(restrict_calendar(restrict_periods(local_day(html))))),addition).replace(END,addition+END)
 
 def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     """Restore the original core after verifying both web display adjustments."""
@@ -581,7 +587,7 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     require(type(r)is dict and 'source'in r,BAD)
     original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     core=display_units(boot(prefix+tail.partition(CLOSE)[2],original,reverse=True),reverse=True)
-    core=local_day(restrict_periods(restrict_calendar(core,reverse=True),reverse=True),reverse=True)
+    core=local_day(restrict_periods(restrict_calendar(price_proof(core,reverse=True),reverse=True),reverse=True),reverse=True)
     require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)==html,BAD)
     return core
 

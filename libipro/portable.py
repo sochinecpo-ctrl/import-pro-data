@@ -28,6 +28,7 @@ def supplements(site,manifest):
     require('checks'in files,FAIL)
     return files
 def edits(m):
+    from . import price_proof
     check=c.sha(m)
     # Only the two known modules. Retain the directional check for every replacement.
     day=(
@@ -87,7 +88,7 @@ def edits(m):
     )
     from .code_holds import EDITS
     from . import period_watch
-    return ((2,sb.DAY_START,sb.DAY_NEW,day+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
+    return ((2,sb.DAY_START,sb.DAY_NEW,day+price_proof.EDITS+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
 def rewrite(html,m,reverse=False):
     hits=sb.PIN.findall(html)
     require(len(hits)==1,FAIL)
