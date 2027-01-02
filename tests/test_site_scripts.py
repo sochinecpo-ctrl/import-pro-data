@@ -88,3 +88,31 @@ class PublishScripts(unittest.TestCase):
             with patch.object(guard.subprocess,'run',return_value=ret):
                 with self.assertRaises(Refuse)as problem:guard.check_browser(ROOT,'0'*64)
             self.assertNotIn('foreign data',str(problem.exception))
+
+
+class ReadbackPreflight(unittest.TestCase):
+    def test_separate_worker_no_package_or_token(self):
+        from libipro import predeploy as stage
+        import os
+        from pathlib import Path
+        pin='a'*64
+        seen=[]
+        def worker(command,**kwargs):
+            self.assertIn('-I',command)
+            self.assertIn('-S',command)
+            self.assertNotIn('GITHUB_TOKEN',kwargs['env'])
+            self.assertNotIn('PYTHONPATH',kwargs['env'])
+            self.assertEqual([p.name for p in Path(kwargs['cwd']).iterdir()],['libipro'])
+            seen.append(True)
+            return subprocess.CompletedProcess(command,0,pin.encode()+b'\n')
+        with patch.dict(os.environ,{'GITHUB_TOKEN':'test-only'}),patch.object(stage.subprocess,'run',side_effect=worker):
+            stage.check(ROOT,pin)
+        self.assertEqual(seen,[True])
+
+    def test_other_digest_timeout_or_failure_stops_publication(self):
+        from libipro import predeploy as stage
+        pin='a'*64
+        for value in (subprocess.CompletedProcess([],0,b'b'*64),subprocess.CompletedProcess([],1,pin.encode()),
+                      subprocess.TimeoutExpired(['test'],1)):
+            with patch.object(stage.subprocess,'run',side_effect=[value]), self.assertRaises(Refuse):
+                stage.check(ROOT,pin)

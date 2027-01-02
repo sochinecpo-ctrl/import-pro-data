@@ -135,4 +135,6 @@ def verify(root,pin,update):
         if (site/'import-pro.zip').is_file():
             title+=' Проверены загрузка ZIP, запуск без сети и запрет итогов в автономной копии.'
     require(pin==seal_files(site,verify=True)['sha256'],FAIL)
-    return title
+    from . import predeploy
+    predeploy.check(root,pin)
+    return title+' Повторное чтение сайта и статуса без сторонних библиотек проверено до публикации.'

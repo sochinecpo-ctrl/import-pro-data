@@ -37,3 +37,35 @@ class RestrictionDates(TestCase):
     def test_no_prior_warning_after_verified_update(self):
         self.assertNotIn("СИТЕС", self.note("2027-01-01T21:00:00", "ok"))
         self.assertEqual(self.note("2027-01-09T21:00:00", "ok"), "")
+
+    def test_deploy_projection_matches_all_reviewed_decisions(self):
+        from libipro import calendar_nt as nt
+        locks = nt.read(nt.ROOT/'data/published-locks.json.gz')
+        stamps = nt.read(nt.BOOK)['upcoming']
+        current = nt.verified(max(r['seen'] for r in stamps), locks)
+        want = []
+        for section,entry in current.items():
+            uid = entry['id']
+            act = locks['acts'][uid]
+            want.append((uid, section, entry['seen'], entry['from'], act['number'], act['url']))
+        self.assertEqual(sorted(want), sorted(pulse.restriction_cards()))
+
+    def test_status_render_with_only_deploy_checkout(self):
+        """A local pip install must never hide a missing Pages dependency."""
+        import subprocess, sys, tempfile, shutil
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            repo = Path(pulse.__file__).parent
+            shutil.copytree(repo, Path(root)/'libipro', ignore=shutil.ignore_patterns('__pycache__'))
+            script = """import sys, os
+sys.path.insert(0, os.getcwd())
+from libipro import pulse
+print(pulse.record_note("restrictions",{"checked":"2027-01-01T21:00:00+00:00","state":"error"},None))
+"""
+            cmd = [sys.executable,'-I','-S','-B','-c',script]
+            result = subprocess.run(cmd,cwd=root,capture_output=True,check=True,timeout=25)
+            self.assertEqual(result.stdout.decode().strip(), self.note('2027-01-01T21:00:00','error'))
+            path = Path(root)/'libipro/period-index.json'
+            path.write_bytes(path.read_bytes().replace(b'2027-01-02',b'2027-01-03'))
+            bad = subprocess.run(cmd,cwd=root,capture_output=True,timeout=25)
+            self.assertNotEqual(bad.returncode,0)

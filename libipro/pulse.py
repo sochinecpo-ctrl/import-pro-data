@@ -325,29 +325,35 @@ def deadlines(sync):
             'на новую дату. Уведомление о пересмотре само по себе срок меры не продлевает.</p>'+
             ''.join(groups)+'</details>')
 
+# Pages readback has only libipro and the standard library. Keep section and
+# first observation here, and read the dated cards from the same signed-off
+# index as the calculator. Tests cross-check against the full source inventory.
+RESTRICTION_REFS=(('11058','2.7','2026-12-22'),('11088','2.12','2026-12-22'))
+
+def restriction_cards():
+    cards=decode(sb.period_rows(P(__file__).with_name('period-index.json').read_bytes()))['acts']
+    result=[]
+    for uid,section,seen in RESTRICTION_REFS:
+        path,number,_,published,starts,_=cards[uid]
+        require(path=='463/'+uid and published<=seen<starts,FAIL)
+        result.append((uid,section,seen,starts,number,'https://docs.eaeunion.org/documents/'+path+'/'))
+    return sorted(result,key=lambda row:row[3])
+
 def restriction_dates(row):
     """Show the reviewed calendar separately from the result of today's download."""
-    from . import calendar_nt
-    from .core import ROOT, read, shift
+    from .core import shift
     stamp=dl.at_day(row['checked'])
-    locks=read(ROOT/'data/published-locks.json.gz')
     notes=[]
-    for section,entry in sorted(calendar_nt.verified(stamp,locks).items(),key=lambda item:item[1]['from']):
-        starts=entry['from']
-        if starts>shift(stamp,14) or (starts<=stamp and row['state']=='ok'):
+    for uid,section,seen,starts,number,url in restriction_cards():
+        if stamp<seen or starts>shift(stamp,14) or (starts<=stamp and row['state']=='ok'):
             continue
-        uid=entry['id']
-        act=locks['acts'][uid]
-        # Use the pinned card from the existing source inventory. A date alone
-        # never identifies the cause of a failed scan or approves a new rule.
-        require(act['url']=='https://docs.eaeunion.org/documents/463/'+uid+'/' and uid.isdigit(),FAIL)
         topic={'11058':'Дикая фауна и флора (СИТЕС)','11088':'Изменения в списках I и II'}.get(uid,'Разрешительный порядок')
         when=('Предстоят изменения с ' if starts>stamp else 'Изменения с ')+ru_date(starts)
         action=('Сверьте условия перед оформлением.' if starts>stamp else
                 'Проверьте новую редакцию и исключения для вашего товара.')
         notes.append('<p><strong>'+html.escape(topic)+'</strong> · раздел '+html.escape(section)+
                      '. '+when+'. '+action+'</p><a class="official104" target="_blank" rel="noreferrer noopener" href="'+
-                     html.escape(act['url'],quote=True)+'">Решение ЕЭК № '+html.escape(act['number'])+' ↗</a>')
+                     html.escape(url,quote=True)+'">Решение ЕЭК № '+html.escape(number)+' ↗</a>')
     if not notes:return ''
     return '<p><strong>Календарь раздела</strong> · даты из опубликованных решений</p>'+''.join(notes)
 
