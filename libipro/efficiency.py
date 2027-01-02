@@ -59,6 +59,7 @@ CORE+=(
 DISPLAY+=(
     ("if(accessories&&!numbers.length)return {codes:[],reason:'part'}",
      """const kind131=ItemIntent131.intent(key)
+    if(kind131==='ask')return {codes:[],reason:'ask'}
     if(kind131==='part'||(!kind131&&accessories&&!numbers.length))return {codes:[],reason:'part'}
     if(kind131==='set'&&numbers.length)return {codes:numbers,reason:'set'}"""),
     ("const result={codes,reason}\n    if(lookupCache58.size",
@@ -66,9 +67,20 @@ DISPLAY+=(
     ("'Похоже, речь о принадлежности или запчасти. Код готового устройства для неё может не подойти. Ищите саму деталь по функции и материалу.'",
      'ItemIntent131.tip'),
     ("if(reason==='part')return note58(",
-     "if(reason==='set'&&!n)return note58('Проверьте состав комплекта. Уточните, как поставляются товары, и поищите их отдельно.','caution')\n    if(reason==='part') return note58("),
+     "if(reason==='ask')return note58(ItemIntent131.ask,'caution')\n    if(reason==='set'&&!n)return note58('Проверьте состав комплекта. Уточните, как поставляются товары, и поищите их отдельно.','caution')\n    if(reason==='part') return note58("),
     ("reason==='related'?'Похожие товары':'Подходящие варианты'",
      "reason==='set'?'Позиции для сверки':reason==='related'?'Похожие товары':'Варианты для проверки'"),
     ("(reason==='kettle'?note58(",
      "(reason==='set'?note58('Проверьте состав комплекта. Код основного товара может не охватывать всю поставку.','caution'):reason==='kettle'?note58("),
+)
+
+# Earlier releases must be recoverable as-is. This separate, reversible step
+# only replaces the lexical filter and the two "no suggestions" strings.
+SEARCH_132=(
+    (PARTS, search_part('parts132.js')),
+    ("if(ItemIntent131.intent(q)==='part')return []", "if(ItemIntent131.prompt(q))return []"),
+    ('ItemIntent131.intent(qread18("code"))==="part"?ItemIntent131.tip:',
+     'ItemIntent131.prompt(qread18("code"))||'),
+    ("ItemIntent131.intent(v)==='part'?ItemIntent131.tip:v.length<2?'Введите хотя бы две буквы.':'Нет совпадений. Уточните название или проверьте код.'",
+     "ItemIntent131.prompt(v)||(v.length<2?'Введите хотя бы две буквы.':'Нет совпадений. Уточните название или проверьте код.')"),
 )

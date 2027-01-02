@@ -92,9 +92,9 @@ RULES=(
 
 # Keep both adapters reversible along with the view that consumes them. The original
 # trademark UI and the independent pre-design checksum remain byte-for-byte intact.
-from . import efficiency
+from . import efficiency, file_labels, tariff_disclosure, search_feedback
 _MARKS='    return {open,action,bytesFor,bounded,linkOut,validDay,nfmt,notice,conflict}'
-RULES+=((_MARKS,asset('work_brand.js',1800)+_MARKS[:-1]+',review127}'),)+efficiency.DISPLAY
+RULES+=((_MARKS,asset('work_brand.js',1800)+_MARKS[:-1]+',review127}'),)+efficiency.DISPLAY + tariff_disclosure.DISPLAY + file_labels.DISPLAY + search_feedback.DISPLAY
 
 STATUS=THEME+"""
 @media screen {

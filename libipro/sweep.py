@@ -102,6 +102,7 @@ def inspect_steps(job,when):
 def process(j,job,steps,*,elapsed=None,early_nsi=False,independent=None,acts=None,opening=None):
     require(tuple(steps)==status.STEPS,'Нарушена полнота плана проверки')
     results={}
+    phases={}
     # On the runner, start with four independent domestic entry points. Keep
     # tax and government ahead of documents. No earlier report can skip the other eleven.
     # The aggregate registry has independent public URLs. An initial timeout can
@@ -166,8 +167,10 @@ def process(j,job,steps,*,elapsed=None,early_nsi=False,independent=None,acts=Non
             why=status.reason(events,exc)
             j.record(k,'error',events,why=why)
             if not getattr(client,'custom',True):
-                from .service_health import failed_section
+                from .service_health import failed_section, network_phase
                 failed_section(events,exc,why)
+                if why=='network':
+                    phases[k]=network_phase(events,isinstance(exc,HostPause))
             if elapsed is not None:
                 elapsed[k]=tick()
                 if opening is not None and k in PRIMARY:
@@ -197,6 +200,9 @@ def process(j,job,steps,*,elapsed=None,early_nsi=False,independent=None,acts=Non
                       f"без даты окончания {proof['openCodes']}",flush=True)
             if k=='tariff' and v['state']=='review' and job.stats.get(k):
                 print(f"В источнике {job.stats[k]['codes']} кодов. Изменения ожидают сверки, ставки не заменены.",flush=True)
+    if not getattr(job.client,'custom',True):
+        from .service_health import report_attempt
+        report_attempt(j.body['steps'],phases)
     return results
 
 def execute(store,when,client,attempt):

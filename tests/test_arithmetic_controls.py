@@ -31,4 +31,7 @@ class ReleaseControls(unittest.TestCase):
         self.assertEqual(len(report['found']), report['changed'])
 
     def test_accessory_kit_and_unrelated_queries(self):
-        self.assertEqual(verify('accessories', 20)['checked'], {'part':179, 'set':85, 'other':86})
+        report = verify('accessories', 20)
+        self.assertEqual(report['checked'], {'part':179, 'set':85, 'other':86})
+        self.assertGreaterEqual(report['extended']['phrases'], 333)
+        self.assertGreaterEqual(report['extended']['variants'], 1000)

@@ -93,3 +93,70 @@ class Faults(unittest.TestCase):
         self.assertEqual(self.output.getvalue().strip(),'Источник · customs.gov.ru · '+health.LABEL['content'])
         with patch('builtins.print',side_effect=BrokenPipeError):
             health.note(URL,'read')
+
+
+class AttemptNotes(unittest.TestCase):
+    def setUp(self):
+        from libipro import dailylog
+        self.titles = dailylog.TITLES
+        self.rows = {k: {'state':'ok', 'reason':'', 'note':SECRET} for k in dailylog.STEPS}
+
+    def test_missing_receipts_alone_never_establish_a_server_pause(self):
+        self.assertEqual(health.network_phase([], False),'network')
+        self.assertEqual(health.network_phase([], True),'paused')
+        self.assertEqual(health.network_phase([{'status':200}], True),'paused')
+
+    def test_connect_requires_consistent_failures(self):
+        bad = {'error':SECRET, 'phase':'connect'}
+        self.assertEqual(health.network_phase([bad,bad],False),'tcp')
+        for other in [dict(status=304), dict(error='slow'), dict(bad, mixedFailure=True),
+                      dict(bad, status=500), dict(phase='connect')]:
+            self.assertEqual(health.network_phase([bad,other],False),'network')
+
+    def test_grouping_excludes_values_from_http(self):
+        for k in ('monthly','seasons','tariff','tax'):
+            self.rows[k].update(state='error',reason='network')
+        self.rows['trade'].update(state='review',reason='change')
+        self.rows['documents'].update(state='error',reason='clock')
+        phases={'tariff':SECRET,'tax':'tcp','monthly':'paused','seasons':'paused',
+                'trade':'tcp','practice':'paused','documents':'tcp'}
+        text = health.attempt_summary(self.rows,phases)
+        self.assertNotIn(SECRET,text)
+        self.assertNotIn(self.titles['practice'],text)
+        self.assertEqual(text.count('** — '),5)
+        for name,category in [('tariff','Не получены'),('monthly','Сверка остановлена'),
+                              ('seasons','Сверка остановлена'),('tax','Не удалось установить'),
+                              ('trade','Есть изменения'),('documents','Требуется проверить')]:
+            lines=[s for s in text.splitlines() if self.titles[name] in s]
+            self.assertEqual(len(lines),1)
+            self.assertIn(category,lines[0])
+
+    def test_no_alert_on_clean_or_incomplete_input(self):
+        self.assertFalse(health.attempt_summary(self.rows,{'tax':'paused'}))
+        del self.rows['monthly']
+        self.rows['documents'].update(state='error',reason='network')
+        self.assertFalse(health.attempt_summary(self.rows,{'documents':'tcp'}))
+
+    def test_report_has_no_authority_and_no_effect_on_local_run(self):
+        from copy import deepcopy
+        self.rows['quota'].update(state='error',reason='network')
+        old = deepcopy(self.rows)
+        with tempfile.TemporaryDirectory() as tmp:
+            f=Path(tmp)/'summary.md'
+            env=dict(GITHUB_STEP_SUMMARY=str(f),GITHUB_REPOSITORY='sochinecpo-ctrl/import-pro-data',
+                     GITHUB_ACTIONS='true')
+            with patch.dict(os.environ,dict(env,GITHUB_ACTIONS='false')):
+                health.report_attempt(self.rows,{'quota':'paused'})
+            with patch.dict(os.environ,dict(env,GITHUB_REPOSITORY='unrelated/fork')):
+                health.report_attempt(self.rows,{'quota':'paused'})
+            self.assertFalse(f.exists())
+            with patch.dict(os.environ,dict(env,GITHUB_STEP_SUMMARY=tmp)):
+                health.report_attempt(self.rows,{'quota':'paused'})
+            f.write_text('before\n',encoding='utf-8')
+            with patch.dict(os.environ,env):
+                health.report_attempt(self.rows,{'quota':'paused'})
+            text=f.read_text(encoding='utf-8')
+            self.assertTrue(text.startswith('before\n### '))
+            self.assertNotIn(SECRET,text)
+            self.assertIn(self.titles['quota'],text)
+        self.assertEqual(self.rows,old)

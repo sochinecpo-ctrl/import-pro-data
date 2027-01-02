@@ -440,3 +440,26 @@
    min-height:var(--tap96)!important;min-block-size:var(--tap96)!important;line-height:1.35
  }
 }
+
+/* Each actual option belongs in the listbox. Guidance has its own space. */
+#guide8 #finderHelp133:not(:empty),
+#start19 #q18_name > span:only-child,
+#modal8 #q18_name > span:only-child {
+ display:block; margin-block:8px 4px; padding:12px; border-radius:12px;
+ background:var(--warnbg96,#fff3dd); color:var(--warn96,#6e4100);
+ font-size:1rem; font-weight:500; line-height:1.45; overflow-wrap:anywhere;
+}
+#lookupTools58.tools133 {gap:8px;}
+#lookupTools58.tools133 .row58 {align-items:center;flex-wrap:wrap;gap:4px 8px;}
+#directory58:has(.advice133) + #lookupTools58 .sample58 {display:none!important}
+#directory58:has(.advice133) {gap:8px}
+#directory58 .advice133 {min-width:0}
+#directory58 .advice133 .notice58{margin-block:0}
+@media (max-width:440px){
+ .search133 .lookup58{gap:8px}
+ #directory58:has(.advice133){padding:12px;}
+ #directory58 .advice133 .notice58{gap:8px;padding:12px;}
+}
+@media (forced-colors:active) {
+ #finderHelp133:not(:empty),#q18_name > span:only-child {border:1px solid CanvasText;}
+}

@@ -94,13 +94,18 @@ def scan(titles, end, *, reader=p.get, clock=time.monotonic, pause=time.sleep, a
     priority = sum(row[4] for row in pins.values())
     result = {}
     misses = 0
-    for key in order(titles, pins, cycle):
+    retry = []
+    can_retry = cycle is not None
+
+    def obtain(key, *, repeated=False):
+        nonlocal misses, can_retry
         if misses >= 2 or clock() + 4 >= end:
-            break
+            return False
         size = pins[key][2]
         pause(1.15)
         if clock() + 2 >= end:
-            break
+            return False
+        require(key not in result, BAD)
         try:
             body = reader(p.DOC + key, size, end)
             require(type(body) is bytes and 0 < len(body) <= size and clock() <= end, BAD)
@@ -109,13 +114,34 @@ def scan(titles, end, *, reader=p.get, clock=time.monotonic, pause=time.sleep, a
             misses = 0
         except urllib.error.HTTPError as e:
             e.close()
+            can_retry = False
             if e.code in (401,403,429,503):
-                break
+                return False
             misses += 1
-        except Exception:
+        except Exception as error:
             misses += 1
+            # Only an interrupted transfer may be repeated. Malformed or
+            # changed bytes remain the result of the original observation.
+            if not repeated and can_retry and p.issue(error)[1] and len(retry) < 2:
+                retry.append(key)
         if announce and (len(result) in (4,priority) or (len(result) and len(result) % 20 == 0)) and not misses:
             announce('Подборка Правительства · получено файлов ' + str(len(result)))
+        return misses < 2
+
+    for key in order(titles, pins, cycle):
+        if not obtain(key):
+            return result
+    # This work must never displace the main pass, change its deadline,
+    # re-fetch an answered number or turn an HTTP error into a retry loop.
+    if can_retry and retry and result and clock() + 22 < end:
+        pause(5)
+        for key in retry:
+            if not can_retry or clock() + 17 >= end:
+                break
+            if announce:
+                announce('Подборка Правительства · повтор прерванной загрузки ' + key)
+            if not obtain(key, repeated=True):
+                break
     return result
 
 

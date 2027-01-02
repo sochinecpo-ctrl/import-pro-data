@@ -61,3 +61,62 @@ def failed_section(events,exc,why):
     else:return
     urls={urllib.parse.urlsplit(e['url']).netloc:e['url'] for e in events if e.get('url')}
     if len(urls)==1:note(next(iter(urls.values())),kind)
+
+
+def network_phase(events, stopped):
+    """Distinguish a real stop from no successful response. Never guess from a zero count."""
+    if stopped:
+        return 'paused'
+    if events and all(e.get('error') and e.get('phase') == 'connect'
+                      and not e.get('mixedFailure') and 'status' not in e for e in events):
+        return 'tcp'
+    return 'network'
+
+
+def attempt_summary(steps, phases):
+    """Only local labels. No external strings, dates inferred from the clock or user data."""
+    from .dailylog import STEPS, TITLES
+    if set(steps) != set(STEPS):
+        return ''
+    categories = {
+        'paused': 'Сверка остановлена после нескольких сбоев одного сервера',
+        'tcp': 'Не удалось установить соединение с сервером',
+        'network': 'Не получены все данные раздела',
+        'check': 'Требуется проверить полученные данные',
+        'review': 'Есть изменения для сверки'
+    }
+    groups = {k: [] for k in categories}
+    for k in STEPS:
+        row = steps[k]
+        if row['state'] == 'ok':
+            continue
+        label = 'review' if row['state'] == 'review' else 'check'
+        if row['state'] == 'error' and row['reason'] == 'network':
+            phase = phases.get(k)
+            label = phase if phase in ('tcp', 'paused') else 'network'
+        groups[label].append(TITLES[k])
+    if not any(groups.values()):
+        return ''
+    lines = ['### Что помешало завершить сверку', '']
+    for key, label in categories.items():
+        if groups[key]:
+            lines.append(f"- **{label}** — " + ', '.join(groups[key]) + '.')
+    if groups['paused']:
+        lines += ['', 'Разделы, где проверка остановилась, нужно запросить заново при следующем полном обходе.']
+    return '\n'.join(lines)
+
+
+def report_attempt(steps, phases):
+    """Append a diagnostic only for this repository's Actions step. Never gate release on it."""
+    import os
+    env = os.environ
+    if (env.get('GITHUB_ACTIONS') != 'true' or not env.get('GITHUB_STEP_SUMMARY')
+            or env.get('GITHUB_REPOSITORY') != 'sochinecpo-ctrl/import-pro-data'):
+        return
+    try:
+        body = attempt_summary(steps, phases)
+        if body:
+            with open(env['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as target:
+                target.write(body + '\n\n')
+    except (OSError, KeyError, TypeError, ValueError):
+        return

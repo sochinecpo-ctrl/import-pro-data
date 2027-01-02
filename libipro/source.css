@@ -37,3 +37,19 @@
 #studio97[data-view97=audit] .output97>details {min-inline-size:0;max-width:100%}
 #studio97[data-view97=audit] :is(h3,strong)[tabindex]{color:var(--ink96);scroll-margin-block:80px;outline-offset:3px}
 #studio97[data-view97=audit] :is(h3,strong)[tabindex]:focus-visible{outline:3px solid var(--focus96)}
+
+/* Keep a dated tariff and its corresponding taxes in one disclosure. */
+#hub58 #directory58>.tar58:has(>.guide49:not([data-current])){background:#f6f9fb;border-color:#a7bec7}
+#hub58 #directory58 .tar58>.guide49{min-width:0;width:100%;overflow-wrap:anywhere;margin:0;padding:0;border:0;background:transparent}
+#hub58 #directory58 .guide49 summary{cursor:pointer;box-sizing:border-box;min-height:44px;padding-block:10px}
+#hub58 #directory58 .guide49>summary{line-height:1.4;font-size:16px;font-weight:650;color:#25465a;padding:4px 0;border:0}
+#hub58 #directory58>.tar58 .guide49>summary small{display:block;padding-inline-start:18px;color:#425f72;font-weight:550;font-size:14px}
+#hub58 #directory58 .guide49 summary:focus-visible{outline:3px solid #2457ad;outline-offset:2px;border-radius:6px}
+#hub58 #directory58 .guide49>.rate58>span{display:block;font-size:14px;color:#2f4556;font-weight:550;margin-block-end:4px}
+#hub58 #directory58 .guide49>.rate58{margin-block-start:8px}
+#hub58 #directory58 .guide49[data-current]>.scope49{display:none}
+#hub58 #directory58 .guide49>.scope49{color:#613b03;background:#fff2d9;border-radius:8px;padding:8px 12px;margin:12px 0 8px;line-height:1.45;font-size:14px}
+#hub58 #directory58 .guide49>.rate58{font-size:22px;line-height:1.25;font-weight:700;color:#513413;font-variant-numeric:tabular-nums}
+#hub58 #directory58 .guide49[data-current]>.rate58{color:#005f52}
+#hub58 #directory58 .guide49 .tags23{margin-block:4px}
+#hub58 #directory58 .guide49 .tags23 b{font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}

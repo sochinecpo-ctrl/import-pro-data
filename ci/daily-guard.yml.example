@@ -5,6 +5,11 @@ on:
     # Check a sealed failure receipt every half hour. At most three retries, never earlier than +1h.
     - cron: '23,53 4-14 * * *'
   workflow_dispatch:
+    inputs:
+      check_access:
+        description: Проверить доступ к ФТС и правовому порталу с Linux и macOS
+        type: boolean
+        default: false
 permissions: {}
 concurrency:
   group: import-pro-daily-guard
@@ -51,6 +56,42 @@ jobs:
         env:
           IMPORTPRO_SCHEDULE: ${{ github.event.schedule }}
         run: python3 -B -S -m libipro.daily_guard "$RUNNER_TEMP"
+  access:
+    if: github.event_name == 'workflow_dispatch' && inputs.check_access && github.repository == 'sochinecpo-ctrl/import-pro-data' && github.ref == 'refs/heads/main' && github.event.repository.private == false && !github.event.repository.fork && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /libipro/
+            /requirements.txt
+            /data/origins.json
+            /SHA256SUMS.txt
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Сверить файлы для проверки
+        run: |
+          python -I -B -S - <<'PY'
+          import hashlib, pathlib
+          P=pathlib.Path
+          files=[p for p in P('libipro').rglob('*') if p.is_file()] + [P('requirements.txt'), P('data/origins.json')]
+          pins={name:digest for digest,name in (line.split('  ',1) for line in P('SHA256SUMS.txt').read_text().splitlines())}
+          if not files or any(p.is_symlink() or hashlib.sha256(p.read_bytes()).hexdigest()!=pins.get(str(p)) for p in files):
+              raise SystemExit('Не совпали контрольные суммы')
+          PY
+          python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+      - name: Проверить доступ к ФТС и правовому порталу без записи в базу
+        run: python -B -m libipro.source_access
   recover:
     needs: inspect
     if: github.event_name == 'schedule' && needs.inspect.outputs.retry == 'yes'

@@ -2,7 +2,7 @@
 // Verify short queries for all three search forms. The broad Aho-Corasick experiment
 // runs only in the development checkout. It cannot assign goods codes in the site.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict')
-const file=path.resolve(__dirname,'../../libipro/parts131.js')
+const file=path.resolve(__dirname,'../../libipro/parts132.js')
 const detect=vm.runInNewContext(fs.readFileSync(file,'utf8')+'\n;ItemIntent131.intent',{},{
  timeout:2000,contextCodeGeneration:{strings:false,wasm:false}})
 const pairs=[
@@ -55,6 +55,26 @@ const expand=()=>{
  }
  return matrix
 }
+function phrases(){
+ const catalog=JSON.parse(fs.readFileSync(path.join(__dirname,'phrases.json'),'utf8'))
+ const cards=new Map()
+ for(const [type,group] of Object.entries(catalog)){
+  assert.ok(['part','set','ask','control'].includes(type)&&Array.isArray(group)&&group.length)
+  for(const text of group){
+   assert.ok(typeof text==='string'&&text.length>1&&text.length<=240&&!cards.has(text))
+   cards.set(text,type==='control'?'':type)
+  }
+ }
+ assert.ok(cards.size>=320)
+ let transformed=0
+ for(const [text,tag] of cards){
+  for(const q of new Set([text,'   '+text.trim()+'   ',text.toUpperCase(),text.replaceAll(' ','\u202f')])){
+   assert.equal(detect(q),tag,'query: '+q)
+   transformed++
+  }
+ }
+ return {phrases:cards.size,variants:transformed}
+}
 function exercise(){
  const rows=expand(),counts={part:0,set:0,other:0}
  for(const [q,tag] of rows){
@@ -81,7 +101,7 @@ function compare(){
  return {missed,excess}
 }
 if(require.main===module){
- const checked=exercise()
- console.log(JSON.stringify({checked,...(process.argv.includes('--compare')?{broadOnly:compare()}:{})}))
+ const checked=exercise(),extended=phrases()
+ console.log(JSON.stringify({checked,extended,...(process.argv.includes('--compare')?{broadOnly:compare()}:{})}))
 }
-module.exports={exercise,compare}
+module.exports={exercise,compare,phrases}

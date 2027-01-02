@@ -113,7 +113,7 @@ def rewrite(html,original,spec,reverse=False):
             if not reverse:require(y not in after,FAIL)
             after=after.replace(x,y)
         require((stamp(after) if reverse else stamp(before))==
-                (sb.INPUT_129 if ix==2 else sb.DISPLAY_NEW),FAIL)
+                (sb.FEEDBACK_133 if ix==2 else sb.DISPLAY_NEW),FAIL)
         rows[ix]=stamp(after)
         html=html.replace(TAG+before+END,TAG+after+END,1)
     return html.replace(b'const expected='+p+b'\n',b'const expected='+raw(rows)+b'\n',1)

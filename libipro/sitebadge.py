@@ -317,7 +317,7 @@ def boot(html,addition,reverse=False):
 # A reversible display correction in the sixth script. The tariff parser and
 # proof compare the original source; never replace text in a user's sheet.
 DISPLAY_OLD=[1179869,'e84370748d4217b6096eb44f375e3dafb3658196bf30c0714a9f7112ea402e08']
-DISPLAY_NEW=[1887406,'e2bb6fdae72e4a79e3749fa702cbb89f794dac3de85c7c915e8936411dea13d9']
+DISPLAY_NEW=[1892134,'f2bb4af783f7a4b021d5fd53b37d1f52c1812e2d4238a99007cb64aa0a2f01c2']
 START=b'<script>\n/* Local catalogue'
 STOP=b'</script><span hidden id="complete58">'
 LABELS=(
@@ -556,6 +556,20 @@ SHARE_128=[6646081,'8f9685f534a0e85f82d22bef104e89692f67cf472de6d3bc9c6c828ed9ad
 
 INPUT_129=[6648125,'d7772880f2252b7c680f38db7003722d1b3398c7c7bc5e8ab6751c5be4c23543']
 
+# The search prompts have their own pin. Both original calculation
+# intermediates, SHARE_128 and INPUT_129, still have to match in both directions.
+SEARCH_132=[6649869,'efc2510094dba83c9896033ab03138167eb1fcd6cb6bee3b3fea6c098ec99371']
+
+from . import search_feedback
+
+FEEDBACK_133=[6650302,'5c269488c991aae86534ddf9edac2eff2ff01f2b522ec5d44eb8f8755f02daaa']
+
+def field_feedback(html,reverse=False):
+    return _apply_periods(html,reverse,search_feedback.CORE,SEARCH_132,FEEDBACK_133)
+
+def search_prompts(html,reverse=False):
+    return _apply_periods(html,reverse,efficiency.SEARCH_132,INPUT_129,SEARCH_132)
+
 def price_proof(html,reverse=False):
     from .price_proof import EDITS
     return _apply_periods(html,reverse,EDITS,SHARE_128,INPUT_129)
@@ -597,7 +611,8 @@ def insert(html,who,manifest,backup,ip=None,eac=None,table=None,guide=None):
     require(html.count(END)==1 and not html.split(END)[1].strip() and
             OPEN not in html and CLOSE not in html and LOAD not in html,BAD)
     addition=marker(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
-    return boot(display_units(price_proof(fast_share(restrict_calendar(restrict_periods(local_day(html)))))),addition).replace(END,addition+END)
+    base=price_proof(fast_share(restrict_calendar(restrict_periods(local_day(html)))))
+    return boot(display_units(field_feedback(search_prompts(base))),addition).replace(END,addition+END)
 
 def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     """Restore the original core after verifying both web display adjustments."""
@@ -612,6 +627,7 @@ def strip(html,manifest,backup,who=None,ip=None,eac=None,table=None,guide=None):
     require(type(r)is dict and 'source'in r,BAD)
     original=marker(who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
     core=display_units(boot(prefix+tail.partition(CLOSE)[2],original,reverse=True),reverse=True)
+    core=search_prompts(field_feedback(core,reverse=True),reverse=True)
     core=local_day(restrict_periods(restrict_calendar(fast_share(price_proof(core,True),True),reverse=True),reverse=True),reverse=True)
     require(insert(core,who if who is not None else r['source'],manifest,backup,ip=ip,eac=eac,table=table,guide=guide)==html,BAD)
     return core

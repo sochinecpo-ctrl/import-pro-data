@@ -87,7 +87,7 @@ def edits(m):
     )
     from .code_holds import EDITS
     from . import period_watch, price_proof
-    return ((2,sb.DAY_START,sb.DAY_NEW,day+sb.efficiency.CORE+price_proof.EDITS+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
+    return ((2,sb.DAY_START,sb.DAY_NEW,day+sb.efficiency.CORE+price_proof.EDITS+sb.efficiency.SEARCH_132+sb.search_feedback.CORE+period_watch.EDITS+EDITS),(5,sb.START,sb.DISPLAY_NEW,view))
 def rewrite(html,m,reverse=False):
     hits=sb.PIN.findall(html)
     require(len(hits)==1,FAIL)
