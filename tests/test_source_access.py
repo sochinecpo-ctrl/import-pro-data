@@ -98,9 +98,19 @@ class TestSourceAccess(unittest.TestCase):
         for safe in ("github.event_name == 'workflow_dispatch' && inputs.check_access",
                      "github.event.repository.private == false && !github.event.repository.fork",
                      "github.ref == 'refs/heads/main'",'contents: read','persist-credentials: false',
-                     'os: [ubuntu-latest, macos-15]','--require-hashes','python -B -m libipro.source_access',
+                     'os: [ubuntu-latest, macos-15-intel]','--require-hashes','python -B -m libipro.source_access',
                      '/data/origins.json',"P('data/origins.json')"):
             self.assertIn(safe,job)
         for bad in ('write','POST','actions:','/state','TOKEN','secrets.','self-hosted','upload-artifact','outputs:'):
             self.assertNotIn(bad,job)
         self.assertNotIn('needs: access',text)
+
+    def test_waiting_diagnostic_runner_cannot_reserve_the_scheduled_queue(self):
+        text=(ROOT/'ci/daily-guard.yml.example').read_text()
+        group="import-pro-daily-guard-${{ github.event_name }}-${{ inputs.check_access && 'access' || 'clock' }}"
+        self.assertEqual(text.count('  group: '+group+'\n'),1)
+        self.assertIn('  cancel-in-progress: false\n',text)
+        # Both the half-hour windows and the daily alarm keep the same
+        # scheduled lock. Manual work cannot request an automatic retry.
+        self.assertIn("if: github.event_name == 'schedule' && needs.inspect.outputs.retry == 'yes'",text)
+        self.assertNotIn('needs: [inspect, access',text)
