@@ -6,10 +6,11 @@ Never execute or extract text from incoming PDFs. Keep digests and sizes only.
 """
 from __future__ import annotations
 
+from datetime import date
 import time
 import urllib.error
 from .core import P, decode, digest, now, put, read, require, sha
-from . import dailylog as dl, portal as p
+from . import dailylog as dl, portal as p, december_publications as supplement
 
 LOCK = '8af370ce77d02fe6a537ffd675376d7513ca33c65dc624533fa951b59c8c2c60'
 TOTAL = 154
@@ -24,12 +25,24 @@ BAD = 'Контроль подборки Правительства не свя�
 CODES = 'SDTMU'
 
 
-def locked():
+def locked(*, extended=False):
     file = P(__file__).with_name('reading-lock.json')
     require(file.is_file() and not file.is_symlink() and 0 < file.stat().st_size < 29000, BAD)
     data = file.read_bytes()
     require(sha(data) == LOCK, BAD)
-    return decode(data)
+    pins = decode(data)
+    if extended:
+        addition = supplement.data()[0]
+        require(max(pins) < min(addition) and digest(pins | addition) == supplement.FULL_LOCK, BAD)
+        pins.update(addition)
+    return pins
+
+
+def edition(lock):
+    require(lock in (LOCK, supplement.FULL_LOCK), BAD)
+    if lock == LOCK:
+        return TOTAL, CRITICAL, AS_OF
+    return TOTAL + supplement.EXTRA, CRITICAL + supplement.PRIORITY, supplement.LAST_PUBLICATION
 
 
 def path(home, log):
@@ -49,18 +62,39 @@ def checked_titles(home, log, issue):
     return original['sections']['gov']['titles']
 
 
-def order(titles, pins):
+def order(titles, pins, cycle=None):
     wanted = (key for key,item in pins.items() if key in titles and titles[key][0] == item[0])
     # Check every priority file first. Within each tier, do the smaller files
     # first to retain maximum coverage on a slow connection.
-    return sorted(wanted, key=lambda key: (-pins[key][4], pins[key][2], key))
+    keys = sorted((key for key in wanted if pins[key][2] <= p.HARD),
+                  key=lambda key: (-pins[key][4], pins[key][2], key))
+    if cycle is None:
+        return keys
+    # Keep import-sensitive amendments near the front even without a keyword
+    # in the title. Rotate the rest so a time limit cannot starve the same tail.
+    require(type(cycle) is int and cycle >= 0, BAD)
+    first = [k for k in supplement.HIGHLIGHTS if k in keys]
+    def rotate(items):
+        if not items:
+            return items
+        # Advance by a stride coprime to the current list length.
+        import math
+        stride = 53
+        while math.gcd(len(items), stride) != 1:
+            stride += 1
+        at = (cycle * stride) % len(items)
+        return items[at:] + items[:at]
+    urgent = [k for k in keys if pins[k][4] and k not in first]
+    others = [k for k in keys if not pins[k][4]]
+    return first + rotate(urgent) + rotate(others)
 
 
-def scan(titles, end, *, reader=p.get, clock=time.monotonic, pause=time.sleep, announce=None):
-    pins = locked()
+def scan(titles, end, *, reader=p.get, clock=time.monotonic, pause=time.sleep, announce=None, cycle=None):
+    pins = locked(extended=cycle is not None)
+    priority = sum(row[4] for row in pins.values())
     result = {}
     misses = 0
-    for key in order(titles, pins):
+    for key in order(titles, pins, cycle):
         if misses >= 2 or clock() + 4 >= end:
             break
         size = pins[key][2]
@@ -80,7 +114,7 @@ def scan(titles, end, *, reader=p.get, clock=time.monotonic, pause=time.sleep, a
             misses += 1
         except Exception:
             misses += 1
-        if announce and (len(result) in (4,CRITICAL) or (len(result) and len(result) % 20 == 0)) and not misses:
+        if announce and (len(result) in (4,priority) or (len(result) and len(result) % 20 == 0)) and not misses:
             announce('Подборка Правительства · получено файлов ' + str(len(result)))
     return result
 
@@ -106,11 +140,13 @@ def states(titles, pins, responses):
 
 
 def counts(vector):
-    pins = locked()
-    require(type(vector) is str and len(vector) == TOTAL and set(vector) <= set(CODES), BAD)
+    require(type(vector) is str and len(vector) in (TOTAL, TOTAL + supplement.EXTRA) and set(vector) <= set(CODES), BAD)
+    pins = locked(extended=len(vector) != TOTAL)
+    if supplement.INDEX_ONLY in pins:
+        require(vector[sorted(pins).index(supplement.INDEX_ONLY)] in 'UTM', BAD)
     pairs = list(zip(sorted(pins), vector, strict=True))
     same = [pins[key] for key,value in pairs if value == 'S']
-    return dict(index=TOTAL-vector.count('T')-vector.count('M'), missing=vector.count('M'),
+    return dict(index=len(pins)-vector.count('T')-vector.count('M'), missing=vector.count('M'),
                 modified=vector.count('T'), equal=len(same), changed=vector.count('D'),
                 unread=vector.count('U'), priority=sum(x[4] for x in same),
                 pages=sum(x[3] for x in same), bytes=sum(x[2] for x in same))
@@ -119,20 +155,27 @@ def counts(vector):
 def check(obj, log, issue):
     require(eligible(log, issue), BAD)
     p.fields(obj,'lock source begin at results method authority receipt')
-    require(obj['lock']==LOCK and obj['source']==issue['receipt'] and p.valid_hash(obj['receipt']) and
+    total, _, _ = edition(obj['lock'])
+    require((obj['lock']==LOCK or log['day'] >= supplement.FIRST_DAY) and
+            type(obj['results']) is str and len(obj['results']) == total and
+            obj['source']==issue['receipt'] and p.valid_hash(obj['receipt']) and
             obj['method']=='http' and obj['authority'] is False, BAD)
     require(dl.at_day(obj['begin']) == dl.at_day(obj['at']) == log['day'] and
             dl.canonical_time(issue['at']) <= dl.canonical_time(obj['begin']) <= dl.canonical_time(obj['at']), BAD)
     values = counts(obj['results'])
-    require(TOTAL - values['missing'] <= issue['sections']['gov']['added'], BAD)
+    require(total - values['missing'] <= issue['sections']['gov']['added'], BAD)
     return obj
 
 
 def rebuild(original, log, issue, titles):
-    p.fields(original, 'begin at source bodies')
+    require(type(original) is dict,BAD)
+    extended = 'lock' in original
+    p.fields(original, 'begin at source bodies' + (' lock' if extended else ''))
+    if extended:
+        require(original['lock'] == supplement.FULL_LOCK and log['day'] >= supplement.FIRST_DAY,BAD)
     require(original['source'] == issue['receipt'], BAD)
-    vector = states(titles,locked(),original['bodies'])
-    return check(dict(lock=LOCK, source=original['source'], begin=original['begin'], at=original['at'],
+    vector = states(titles,locked(extended=extended),original['bodies'])
+    return check(dict(lock=original.get('lock',LOCK), source=original['source'], begin=original['begin'], at=original['at'],
                       results=vector, method='http', authority=False, receipt=digest(original)), log, issue)
 
 
@@ -140,8 +183,10 @@ def evidence(home, log, issue):
     f = path(home, log)
     if not f.exists():
         return None
-    require(not f.is_symlink() and f.is_file() and 1 <= f.stat().st_size <= 20000, BAD)
-    return rebuild(read(f),log,issue,checked_titles(home,log,issue))
+    require(not f.is_symlink() and f.is_file() and 1 <= f.stat().st_size <= 32000, BAD)
+    original=read(f)
+    require(type(original) is dict and ('lock' in original or f.stat().st_size <= 20000),BAD)
+    return rebuild(original,log,issue,checked_titles(home,log,issue))
 
 
 def capture(home, log, issue, until, *, reader=p.get, clock=time.monotonic, pause=time.sleep, current=now, announce=None):
@@ -154,12 +199,20 @@ def capture(home, log, issue, until, *, reader=p.get, clock=time.monotonic, paus
     begin = current()
     if dl.at_day(begin) != log['day']:
         return None
-    announce(f'Подборка Правительства · всего документов {TOTAL}. Сначала проверяем приоритетные файлы ({CRITICAL}). Только наблюдение.')
-    bodies = scan(titles,end,reader=reader,clock=clock,pause=pause,announce=announce)
+    extended = log['day'] >= supplement.FIRST_DAY
+    total, priority, _ = edition(supplement.FULL_LOCK if extended else LOCK)
+    cycle = None
+    if extended:
+        elapsed = (date.fromisoformat(log['day']) - date.fromisoformat(supplement.FIRST_DAY)).days
+        cycle = elapsed + 17 * (log['attempt'] - 1)
+    announce(f'Подборка Правительства · всего документов {total}. Сначала проверяем приоритетные файлы ({priority}). Только наблюдение.')
+    bodies = scan(titles,end,reader=reader,clock=clock,pause=pause,announce=announce,cycle=cycle)
     finish = current()
     if dl.at_day(finish) != log['day']:
         return None
     original = dict(source=issue['receipt'],begin=begin,at=finish,bodies=bodies)
+    if extended:
+        original['lock'] = supplement.FULL_LOCK
     verified = rebuild(original,log,issue,titles)
     put(path(home,log),original,immutable=True,private=True)
     for line in lines(verified,issue):
@@ -182,12 +235,13 @@ def finish(home,log,issue,deadline,*,clock=time.monotonic):
 
 def lines(view,issue):
     v = counts(view['results'])
-    other = issue['sections']['gov']['added'] - TOTAL + v['missing']
-    return [f"Подборка Правительства за 21–26 декабря 2026 · совпало записей {v['index']} из {TOTAL}, "
+    total, priority, through = edition(view['lock'])
+    other = issue['sections']['gov']['added'] - total + v['missing']
+    return [f"Подборка Правительства за 21–{through[-2:]} декабря 2026 · совпало записей {v['index']} из {total}, "
             f"изменились реквизиты {v['modified']}, отсутствуют {v['missing']}. "
             f"Ещё записей сверх исходного указателя и этой подборки · {other}.",
-            f"По HTTP совпало {v['equal']} из {TOTAL} файлов ({v['pages']} стр.), "
-            f"из них приоритетных {v['priority']} из {CRITICAL}. "
+            f"По HTTP совпало {v['equal']} из {total} файлов ({v['pages']} стр.), "
+            f"из них приоритетных {v['priority']} из {priority}. "
             f"Отличаются {v['changed']}, не прочитано при совпавших реквизитах {v['unread']}. "
             "Сходство с архивом не устанавливает действие нормы."]
 

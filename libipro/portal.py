@@ -85,7 +85,7 @@ def get(path,cap,end):
             # The pinned reading list belongs to a separate observation. It
             # cannot extend the mandatory 34-file payment inventory.
             from .bulletin_watch import locked
-            other=locked().get(key)
+            other=locked(extended=key.startswith(('000120261229','000120261230','000120261231'))).get(key)
             if other:
                 expected=other[2]
             else:

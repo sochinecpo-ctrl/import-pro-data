@@ -19,6 +19,8 @@ UTC=dt.timezone.utc
 LIMIT=26*3600
 BAD='Не удалось подтвердить расписание по открытым данным GitHub'
 FAIL='Страница состояния и опубликованные данные расходятся'
+BASE_LIMIT = 88_000
+ANNEX_LIMIT = 6_144
 PENDING=('queued','waiting','pending','requested')
 RESULTS=('success','failure','timed_out','cancelled','skipped','neutral','stale','action_required','startup_failure')
 def exact(s):
@@ -357,7 +359,34 @@ def restriction_dates(row):
     if not notes:return ''
     return '<p><strong>Календарь раздела</strong> · даты из опубликованных решений</p>'+''.join(notes)
 
-def record_note(key,row,reserve_data):
+def origin_reference(row, edition):
+    """A dated reading aid. Only the exact reviewed table has these 85 entries."""
+    from . import crosscheck, december_publications as supp
+    if (edition!=crosscheck.ORIGINAL or row['state']=='ok'
+            or dl.at_day(row['checked'])<supp.FIRST_DAY):
+        return ''
+    return origin_table()
+
+
+def origin_table():
+    from . import crosscheck, december_publications as supp
+    _, _, groups=supp.data()
+    pages={}
+    for page, name, codes in groups:
+        pages.setdefault(page,[]).append('<p><strong>'+html.escape(name)+'</strong><br>'+
+                                         ', '.join(codes)+'</p>')
+    def link(page):
+        return ('<a class="official104" target="_blank" rel="noreferrer noopener" href="'+
+                crosscheck.FILES+supp.ANNEX+'#page='+str(page)+'">Постановление № 1807 · стр. '+
+                str(page)+' ↗</a>')
+    return ('<details class="receipt" id="origin-check"><summary>Пошлина по стране происхождения · 85 кодов</summary>'
+            '<p>Для ввоза с 02.01.2027 сверьте код, описание товара, страну и исключения в постановлении Правительства РФ от 26.12.2026 № 1807.</p>'
+            '<p>Список сопоставлен с кодами из базы от 21.12.2026. По копии документа ставки не меняются. Если кода нет в списке, проверьте другие меры.</p>'+
+            ''.join(''.join(block)+link(page) for page,block in sorted(pages.items()))+'</details>')
+
+
+def record_note(key,row,reserve_data,edition=None):
+    if key=='gov':return origin_reference(row,edition)
     if key=='restrictions':return restriction_dates(row)
     if key=='tariff':
         from . import code_holds as policy
@@ -396,7 +425,7 @@ def record_note(key,row,reserve_data):
     if len(blocks)>len(closed):blocks.append('<p>Проверка файлов не меняет платежи.</p>')
     return ''.join(blocks)
 
-def row_html(k,r,v,retries=()):
+def row_html(k,r,v,retries=(),edition=None):
     state=r['state'];seen=state=='ok'
     status='Файлы сверены' if seen else 'Нет ответа' if r['reason']=='network' else 'На проверке' if state=='review' else 'Сбой проверки'
     more=dl.REASONS.get(r['reason'],'')
@@ -430,7 +459,7 @@ def row_html(k,r,v,retries=()):
     return (f'<li data-key="{k}" data-state="{state}" data-extra="{int(extra)}" class="{state}"><details><summary id="source-{k}">'
             f'<span class="title"><b>{label}</b><small>{caption}</small></span>'
             f'<span class="flag">{status}</span></summary><div class="detail">'
-            f'<p>{summary} {info}</p>{record_note(k,r,v)}{backup}{action}{contacts}'
+            f'<p>{summary} {info}</p>{record_note(k,r,v,edition)}{backup}{action}{contacts}'
             f'<details class="receipt"><summary aria-label="Технические сведения · {label}">Технические сведения</summary>'
             f'<p>Ответов при общем обходе — {number(r["seen"])}. Повторно подтверждено — {number(r["reused"])}.</p>'
             f'{extra_detail(k,v)}<div>SHA-256 списка квитанций<code>{r["evidence"]}</code></div></details></div></details></li>')
@@ -604,7 +633,7 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
         seq=sorted(dl.STEPS,key=lambda k:('error','review','ok').index(sync['steps'][k]['state']))
         steps=sync['steps']
         contacts=contact_notes(sync,backup)
-        rows=''.join(row_html(k,steps[k],a['reserve'],contacts.get(k))for k in seq)
+        rows=''.join(row_html(k,steps[k],a['reserve'],contacts.get(k),a['edition'])for k in seq)
         meter='<div class="meter" aria-hidden="true">'+''.join('<i class="'+steps[k]['state']+'"></i>' for k in seq)+'</div>'
         n=a['passed']
         errs=sum(steps[k]['state']=='error' for k in seq)
@@ -643,7 +672,7 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
     js=';(()=>{"use strict";const pins='+json.dumps(pins,ensure_ascii=True,sort_keys=True,separators=(',',':'))+'\n'+script.read_text('utf8')+extra_js+'\n})();'
     require('</script'not in js.lower()and '</style'not in STYLE.lower()and '\r'not in STYLE,FAIL)
     csp="default-src 'none'; script-src "+key_for_code(js)+"; style-src "+key_for_code(STYLE)+"; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'self' https://api.github.com"
-    return f"""<!doctype html>
+    page = f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="{html.escape(csp)}">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0OCIgaGVpZ2h0PSI0OCIgdmlld0JveD0iMCAwIDQ4IDQ4Ij48cmVjdCB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHJ4PSIxNCIgZmlsbD0iIzAwNmY1ZiIvPjxwYXRoIGQ9Ik0yNCA3IDM5IDE1IDM5IDMyIDI0IDQxIDkgMzIgOSAxNVogTTkgMTUgMjQgMjQgMzkgMTUgTTI0IDI0VjQxIE0xNi41IDExIDMxLjUgMTkuNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+">
@@ -681,9 +710,22 @@ def render(who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=No
 <div class="bar"><a href="./status.json">Статус разделов в JSON</a><a href="./data/manifest.json">Манифест выпуска</a><a href="./SHA256SUMS.txt">Контрольные суммы файлов</a></div>
 <p class="muted">Результат калькулятора предварительный. Проверка файлов не подтверждает применимость ставок, льгот или мер по вашей декларации.</p></section>
 </main><script>{js}</script></body></html>""".encode('utf8')
+    require(within_budget(page), FAIL)
+    return page
+
+
+def within_budget(page):
+    """The existing page budget is unchanged. Only the exact local annex gets extra room."""
+    if type(page) is not bytes or not 0 < len(page) < BASE_LIMIT + ANNEX_LIMIT:
+        return False
+    if len(page) < BASE_LIMIT:
+        return True
+    annex = origin_table().encode('utf8')
+    return len(annex) <= ANNEX_LIMIT and page.count(annex) == 1 and len(page) - len(annex) < BASE_LIMIT
+
 
 def check(data,who,manifest,backup,ip=None,eac=None,table=None,guide=None,offline=None):
-    require(type(data)is bytes and 0<len(data)<88000 and data==render(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide,offline=offline),FAIL)
+    require(type(data)is bytes and 0<len(data)<BASE_LIMIT + ANNEX_LIMIT and data==render(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide,offline=offline),FAIL)
     return True
 
 def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None,table=None,guide=None,offline=None):
@@ -698,7 +740,7 @@ def confirm(doc,view,manifest,backup,expected=None,ip=None,eac=None,table=None,g
 
 def local(folder,doc,expected=None):
     p=P(folder)/'status.html'
-    require(not p.is_symlink()and(not p.exists() or p.is_file()and p.stat().st_size<88000),FAIL)
+    require(not p.is_symlink()and(not p.exists() or p.is_file()and p.stat().st_size<BASE_LIMIT + ANNEX_LIMIT),FAIL)
     from . import trois, conformity, printed, fts_guide, portable
     offline=portable.local(folder)
     guide=fts_guide.local(folder)

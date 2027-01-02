@@ -102,10 +102,10 @@ def payload(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
                 from . import tax_watch
                 out['reserve']['taxCopies']=tax_watch.summary(record['portal'],record['taxBackup'])
         if 'readingWatch'in record:
-            from .bulletin_watch import counts, TOTAL
+            from .bulletin_watch import counts
             view=record['readingWatch']
             results=counts(view['results'])
-            extra=record['portal']['sections']['gov']['added']-TOTAL+results['missing']
+            extra=record['portal']['sections']['gov']['added']-len(view['results'])+results['missing']
             out['reserve']['readingWatch']=dict(results,other=extra,at=view['at'],results=view['results'])
         if 'watch'in record:
             w=record['watch']
@@ -239,7 +239,7 @@ def pack_css(js):
         js=before+start+code+right+suffix+stop[len(right):]+tail
     return js
 
-def display_source(*,with_table=False,with_guide=False):
+def display_source(*,with_table=False,with_guide=False,with_december=False):
     def file(name,limit):
         path=P(__file__).with_name(name)
         require(path.is_file()and not path.is_symlink()and 0<path.stat().st_size<limit,BAD)
@@ -260,6 +260,20 @@ def display_source(*,with_table=False,with_guide=False):
     static=reading_rows(file('bulletins.json',37000))
     a=b'/*PUBLIC-READING-GUIDE*/';b=b'/*PUBLIC-READING-ROWS*/'
     require(source.count(a)==guide.count(b)==1,BAD)
+    # Keep the two vintages separate. The original 154 positions remain
+    # byte-identical, including when replaying a receipt from December.
+    supplement = b'/*DECEMBER-PAGES*/'
+    hints = b'/*DECEMBER-NOTES*/'
+    require(guide.count(supplement)==guide.count(hints)==1,BAD)
+    if with_december:
+        from .december_publications import navigation
+        rows=navigation(decode(static))
+        static+=b'.concat(late.rows)'
+        more=b'const late='+rows+b'\n'+file('december_routes.js',3000)
+        notes=b"if(r.no==='1807')return originNote(r)"
+    else:
+        more=notes=b''
+    guide=guide.replace(supplement,more).replace(hints,notes)
     joined=source.replace(a,guide.replace(b,static))
     require(b'</script' not in joined.lower() and END not in joined and b'\r'not in joined,BAD)
     return compact_source(without_notes(pack_css(joined)))
@@ -275,9 +289,12 @@ def receipt_limit(eac,backup=None):
     return 16000+history+reserve
 
 def marker(who,manifest,backup,ip=None,eac=None,table=None,guide=None):
-    info=raw(payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide))
+    from .december_publications import FIRST_DAY
+    record=payload(who,manifest,backup,ip=ip,eac=eac,table=table,guide=guide)
+    info=raw(record)
     require(b'<' not in info and b'>' not in info and len(info)<receipt_limit(eac,backup),BAD)
-    return OPEN+info+LOAD+display_source(with_table=table is not None,with_guide=guide is not None)+CLOSE
+    late=(record.get('day') or '') >= FIRST_DAY
+    return OPEN+info+LOAD+display_source(with_table=table is not None,with_guide=guide is not None,with_december=late)+CLOSE
 
 PIN=re.compile(rb'const expected=(\[\[[0-9]+,"[0-9a-f]{64}"\](?:,\[[0-9]+,"[0-9a-f]{64}"\]){5,7}\])\n')
 

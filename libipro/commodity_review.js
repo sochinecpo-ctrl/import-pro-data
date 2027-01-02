@@ -1,4 +1,4 @@
- // Read-only pointers to pages inspected on 28 and 29 December. A code never determines a quota.
+ // Read-only references for dated acts. A code alone never determines a rate or quota.
  const dossierRefs=[
   ['1813',2,'0201100001 0201202001 0201203001 0201205001 0201209001 0201300004','Свежая или охлаждённая говядина'],
   ['1813',2,'0202100001 0202201001 0202203001 0202205001 0202209001 0202301004 0202305004 0202309004','Замороженная говядина'],
@@ -19,20 +19,22 @@
   ['1786',4,'1005900000','Кукуруза'],
   ['1782',2,'4415202000 4415209000','Деревянные поддоны']
  ]
+ /*DECEMBER-PAGES*/
  const readingSource=/*PUBLIC-READING-ROWS*/
  const refIndex=new Map(),refNames=new Map(),refStates=new Map()
  {
   const byNumber=new Map(readingSource.map(x=>[x[1],x[0]]))
   const watch=receipt.reserve?.readingWatch
-  if(watch)readingSource.map(x=>x[0]).sort().forEach((id,i)=>refStates.set(id,watch.results[i]))
+  if(watch)readingSource.map(x=>x[0]).sort().slice(0,watch.results.length).forEach((id,i)=>refStates.set(id,watch.results[i]))
   for(const [no,page,codes,name]of dossierRefs){
    const id=byNumber.get(no)
    if(!id)continue
    refNames.set(no,(refNames.get(no)||'')+' '+name)
-   for(const code of codes.split(' '))refIndex.set(code,{no,id,page,name})
+   for(const code of codes.split(' '))refIndex.set(code,{no,id,page,name,code})
   }
  }
  function pointerMessage(r){
+  /*DECEMBER-NOTES*/
   if(r.no==='1813')return 'Тарифная квота на 2027 год. Сверьте описание мяса, страну, период, выделенный объём и лицензию. Совпадения кода недостаточно. Ставка не меняется.'
   if(r.no==='1760')return 'Ввоз в 2027 году. Сверьте вид, сорт, страну регистрации оригинатора, цель и выделенный объём. Сопоставьте код и описание.'
   if(r.no==='1782')return 'В документе указана часть группы 4415 20. Уточните, как используется тара и распространяется ли на неё исключение.'
@@ -52,9 +54,10 @@
   box.dataset.iproPointer=r.id
   box.setAttribute('aria-label','Что проверить для кода '+code)
   box.append(el('strong',r.name,'iprh'),el('p',pointerMessage(r),'iprt'))
-  box.append(el('p','Подсказка по копии от '+(r.id.startsWith('000120261228')?'29':'28')+'.12.2026, полученной по HTTP. Сверьте условия в первоисточнике. '+pointerState(r),'iprt'))
-  const doc=outdoor('https://publication.pravo.gov.ru/file/pdf?eoNumber='+r.id+'#page='+r.page,'Постановление № '+r.no+' · PDF, стр. '+r.page)
-  doc.setAttribute('aria-label','Постановление № '+r.no+', страница '+r.page+' в новой вкладке')
+  const copied=r.no==='1807'?'02.01.2027':(r.id.startsWith('000120261228')?'29':'28')+'.12.2026'
+  box.append(el('p','Копия по HTTP от '+copied+'. '+(pointerState(r)||'Сверьте оригинал.'),'iprt'))
+  const doc=outdoor('https://publication.pravo.gov.ru/file/pdf?eoNumber='+r.id+'#page='+r.page,'№ '+r.no+' · PDF, стр. '+r.page)
+  doc.setAttribute('aria-label','Постановление '+doc.textContent+' в новой вкладке')
   const links=el('div',null,'iprLinks')
   links.append(doc)
   box.append(links)

@@ -13,10 +13,10 @@
   box.append(heading)
   function build(){
    if(box.childElementCount>1||!box.open)return
-   const archive=readingSource
+   const archive=readingSource,through=archive.some(x=>x[0]>='0001202612290000')?'31':'28'
    const watch=receipt.reserve?.readingWatch
    const codes=refStates
-   const marks={S:'PDF совпал с сохранённой копией.',D:'Полученный файл отличается. Проверьте оригинал PDF.',T:'Реквизиты изменились. Сверьте акт заново.',M:'В новом указателе записи нет. Проверьте номер акта.',U:'Не удалось заново подтвердить PDF.'}
+   const marks={S:'PDF совпал с сохранённой копией.',D:'Полученный файл отличается. Проверьте оригинал PDF.',T:'Реквизиты изменились. Сверьте акт заново.',M:'В новом указателе записи нет. Проверьте номер акта.',U:'Файл не сверен. Откройте оригинал.'}
    const labels=[
     ['P','Сначала проверить'],['all','Все публикации'],['new','Январь 2027 в тексте'],
     ['none','Ранее без темы'],['edit','Поправки']
@@ -62,8 +62,8 @@
    count.classList.add('iprReadCount')
    const nav=el('div',null,'iprReadControls')
    const back=field('button','Назад','prev','iprReadBtn'),next=field('button','Далее','next','iprReadBtn')
-   back.setAttribute('aria-label','Предыдущие документы')
-   next.setAttribute('aria-label','Следующие документы')
+   back.setAttribute('aria-label','Назад к предыдущим документам')
+   next.setAttribute('aria-label','Далее к следующим документам')
    nav.append(back,next)
    const old=previous?.querySelector('.iprReadForm')
    let start=0
@@ -73,21 +73,23 @@
     start=Number(old.dataset.offset)||0
    }
    const per=4
-   const intro=text('Правительство РФ · 21–28.12.2026. '+entries.length+' копий по HTTP. Ставки не изменены.')
+   const intro=text('Правительство РФ · 21–'+through+'.12.2026. Документов в поиске · '+entries.length+'. По копиям суммы не меняются.')
    let more
    if(watch){
-    intro.textContent='Правительство РФ · 21–28.12.2026. По HTTP совпало '+watch.equal+' из '+entries.length+' PDF. Ставки не изменены.'
+    const outside=entries.length-watch.results.length
+    intro.textContent+=' Совпали копии PDF · '+watch.equal+' из '+entries.length+'.'
+    if(outside>0)intro.textContent+=' В эту сверку ещё не вошли '+outside+' документов.'
     more=el('details',null,'iprAmend')
     more.dataset.iprCheck='files'
     const label=field('summary','Как проверены документы','proof')
-    more.append(label,text('Сверка '+stamp(watch.at)+'. Совпало приоритетных файлов · '+watch.priority+' из '+entries.filter(r=>r.level==='P').length+'. Всего совпало страниц · '+fmt(watch.pages)+'.'),
+    more.append(label,text('Проверка по HTTP · '+stamp(watch.at)+'. Документов в сверке · '+watch.results.length+'. Совпало приоритетных файлов · '+watch.priority+' из '+entries.filter(r=>r.level==='P'&&codes.has(r.id)).length+'. Всего совпало страниц · '+fmt(watch.pages)+'.'),
       text('Изменились реквизиты · '+watch.modified+'. Нет в указателе · '+watch.missing+'. Отличаются файлы · '+watch.changed+'. Не завершена загрузка · '+watch.unread+'.'),
-      text('Дополнительно, за пределами исходного указателя и подборки · '+watch.other+'. Они не включены в этот поиск.'),
-      text('Проверка выявляет изменения. Перед расчётом нужен официальный акт с подтверждёнными сроками и условиями.'))
+      text('Других записей в указателе на момент этой сверки · '+watch.other+'.'),
+      text('Совпадение копий не подтверждает действие акта.'))
     if(previous?.querySelector('[data-ipr-check="files"]')?.open)more.open=true
    }
    box.append(intro)
-   const warning=text('Темы составлены по распознанному тексту, возможны ошибки. Сверьте оригинал акта, дату действия и условия для вашей поставки.')
+   const warning=text('При распознавании текста возможны ошибки. Сверьте оригинал и срок действия.')
    wrap.append(clear)
    box.append(wrap,count,list,nav)
    if(more)box.append(more)
@@ -118,7 +120,7 @@
     const n=matches.length
     if(!Number.isInteger(start)||start<0||start>=n)start=0
     wrap.dataset.offset=String(start)
-    count.textContent=n?'Документы '+(start+1)+'–'+Math.min(start+per,n)+' из '+n:'Совпадений нет. Сбросьте фильтры или измените запрос. Здесь собраны публикации с 21 по 28 декабря 2026 года.'
+    count.textContent=n?'Документы '+(start+1)+'–'+Math.min(start+per,n)+' из '+n:'Нет совпадений. Сбросьте фильтры или уточните запрос.'
     list.replaceChildren()
     if(!ref&&code&&n)list.append(text('Совпали первые цифры кода. Проверьте полный код, описание и область применения.'))
     for(const x of matches.slice(start,start+per)){
@@ -127,10 +129,10 @@
      card.append(el('b',x.title),text(topics[x.level]+' · опубликовано '+fmtDate(x.date)))
      const value=codes.get(x.id)
      if(watch&&value!=='S'){
-      const flag=el('b',marks[value]||'Не подтверждено')
+      const flag=el('b',marks[value]||'Акт не входил в эту сверку.')
       flag.style.color='#743600'
-      flag.dataset.iprResult=value||'U'
-      card.append(flag,text('Далее приведена архивная тема, прочитайте первоисточник.'))
+      flag.dataset.iprResult=value||'outside'
+      card.append(flag)
      }
      if(ref&&x.id===ref.id){
       card.append(el('b',ref.name),text(pointerMessage(ref)))
@@ -143,8 +145,7 @@
      const url=outdoor(base+'document/'+x.id,'Публикация '+x.id)
      pdf.dataset.iprNode='reading-pdf-'+x.id
      url.dataset.iprNode='reading-page-'+x.id
-     pdf.setAttribute('aria-label',x.title+' · PDF на странице '+where+' в новой вкладке')
-     url.setAttribute('aria-label',x.title+' · публикация '+x.id+' в новой вкладке')
+     for(const a of [pdf,url])a.setAttribute('aria-label',a.textContent+' · '+x.title+' в новой вкладке')
      if(value==='S'){
       const flag=text(marks.S)
       flag.dataset.iprResult='S'
