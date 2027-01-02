@@ -5,6 +5,7 @@ from __future__ import annotations
 import json, os, re, sys, time
 from pathlib import Path as P
 import urllib.request as request
+from http.client import IncompleteRead
 from .core import ROOT, SCHEMA, sha, day, digest, put, read, decode, now, require, Refuse
 from . import dailylog, standby, sitebadge, pulse
 from .distribute import PUBLIC, CHECK, seal_files
@@ -331,9 +332,15 @@ def web_read(expected,reader,tag):
     pulse.confirm(restored,badge_files.get('status.html'),badge_files['data/manifest.json'],badge_files.get('reserve.json'),
                   ip=ip,eac=eac,table=table_meta,guide=guide,offline=offline)
     source_status.verify(badge_files.get(source_status.FILE),html,badge_files['data/manifest.json'])
-    for key in ('data/manifest.json','index.html','reserve.json','status.html',source_status.FILE,'import-pro.zip','trois.json','trois.json.gz','eac.json','ett-table.json','ett-table.json.gz','fts-guide.json','fts-guide.json.gz',*sorted(packets)):
-        if key not in files:continue
-        require(sha(reader(key,LIMIT,''))==files[key],'Обычный адрес отдаёт другую версию')
+    # Query strings and ordinary paths may reach different cache entries.
+    # Include tariff snapshots, deltas, supplement blocks and lazy scripts.
+    # Use the sealed allowlist, never names supplied by the visitor.
+    require(reader(CHECK,1_000_000,'')==table,'По обычному адресу другой список файлов')
+    for key in sorted(files,key=lambda k:(k!='data/manifest.json',k!='index.html',k)):
+        plain=reader(key,LIMIT,'')
+        require(type(plain)is bytes and 0<len(plain)<LIMIT and sha(plain)==files[key],
+                'Обычный адрес отдаёт другую версию')
+    require(reader(CHECK,1_000_000,'')==table,'При проверке обычных адресов сменился сайт')
     require(reader(CHECK,1_000_000,tag+'-1')==table,'Во время чтения сменился сайт')
     return dict(site=expected,files=len(files),bytes=size,manifest=files['data/manifest.json'],html=files['index.html'],active=desc)
 def retries(expected,run,reader=public_file,sleep=time.sleep,waits=(0,10,25,50,90)):
@@ -342,7 +349,7 @@ def retries(expected,run,reader=public_file,sleep=time.sleep,waits=(0,10,25,50,9
     for i,w in enumerate(waits,1):
         if w:sleep(w)
         try:return {**web_read(ident(expected),reader,f'{run}-{i}'),'readAttempt':i}
-        except (OSError,ValueError,KeyError,TypeError)as e:
+        except (OSError,ValueError,KeyError,TypeError,IncompleteRead)as e:
             if i==len(waits):raise Refuse('Сайт не подтвердил этот выпуск. Проверьте GitHub Pages и повторите redeploy.')from e
     raise Refuse('Нет попыток сверки')
 def write_summary(body):

@@ -294,6 +294,45 @@ class ReadBack(Case):
         self.assertEqual(r['files'],11);self.assertEqual(r['active'],h.point(V1))
         self.assertIn(('index.html',''),got);self.assertIn(('data/manifest.json',''),got)
         self.assertEqual(got[0],(h.CHECK,'123-1'));self.assertEqual(got[-1],(h.CHECK,'123-1-1'))
+    def test_check_each_default_url_once_between_matching_inventories(self):
+        self.prepare()
+        paths=[]
+        def fetch(key,limit,tag):
+            if not tag:paths.append(key)
+            return self.read(key,limit,tag)
+        h.web_read(self.pin,fetch,'123-1')
+        expected=h.remote_map((self.site/h.CHECK).read_bytes(),self.pin)
+        self.assertEqual(paths[0],h.CHECK)
+        self.assertEqual(paths[-1],h.CHECK)
+        self.assertCountEqual(paths[1:-1],expected.keys())
+        for path in expected:
+            with self.subTest(path=path):
+                def stale(key,limit,tag):
+                    return b'from previous release' if not tag and key==path else self.read(key,limit,tag)
+                self.assertRaises(Refuse,h.web_read,self.pin,stale,'123-1')
+    def test_default_inventory_cannot_change_before_or_after_assets(self):
+        self.prepare()
+        for stale_at in (1,2):
+            calls=[]
+            def switched(key,limit,tag):
+                if key==h.CHECK and not tag:
+                    calls.append(key)
+                    if len(calls)==stale_at:return b'other edition'
+                return self.read(key,limit,tag)
+            self.assertRaises(Refuse,h.web_read,self.pin,switched,'123-1')
+    def test_truncated_transfer_rechecks_the_entire_release(self):
+        self.prepare()
+        waits=[];calls=[]
+        def truncated(key,limit,tag):
+            if key==h.CHECK:calls.append(tag)
+            if not tag and key.startswith('data/snapshots/') and not waits:
+                raise h.IncompleteRead(b'fragment',17)
+            return self.read(key,limit,tag)
+        result=h.retries(self.pin,123,truncated,waits.append)
+        self.assertEqual(result['readAttempt'],2)
+        self.assertEqual(waits,[10])
+        self.assertIn('123-2',calls)
+        self.assertEqual(calls[-1],'123-2-1')
     def test_wrong_plain_index(self):
         self.prepare()
         def stale(k,n,t):return b'older'if not t and k=='index.html'else self.read(k,n,t)
